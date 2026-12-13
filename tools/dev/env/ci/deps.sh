@@ -42,6 +42,7 @@ case "$os:$id" in
       build-essential gcc g++ clang $rt lld llvm cmake ninja-build pkg-config ccache \
       flex libfl-dev bison file ca-certificates \
       libx11-dev libxt-dev libxmu-dev libxext-dev libxft-dev libxpm-dev \
+      libxrandr-dev libxinerama-dev \
       libxrender-dev libfontconfig-dev libfreetype-dev libpng-dev libjpeg-dev \
       x11proto-dev xbitmaps check \
       xvfb xauth xfonts-base xdotool xserver-xephyr locales \
@@ -54,7 +55,8 @@ case "$os:$id" in
       gcc gcc-c++ clang lld llvm cmake ninja-build pkgconf-pkg-config ccache \
       flex libfl-devel bison byacc file findutils which \
       'pkgconfig(x11)' 'pkgconfig(xt)' 'pkgconfig(xmu)' 'pkgconfig(xext)' \
-      'pkgconfig(xft)' 'pkgconfig(xpm)' 'pkgconfig(xrender)' \
+      'pkgconfig(xft)' 'pkgconfig(xpm)' 'pkgconfig(xrandr)' \
+      'pkgconfig(xinerama)' 'pkgconfig(xrender)' \
       'pkgconfig(fontconfig)' 'pkgconfig(freetype2)' 'pkgconfig(libpng)' \
       'pkgconfig(libjpeg)' 'pkgconfig(xproto)' 'pkgconfig(xbitmaps)' \
       'pkgconfig(check)' \
@@ -67,6 +69,7 @@ case "$os:$id" in
       build-base gcc g++ clang lld cmake ninja pkgconf ccache \
       flex flex-dev bison file linux-headers \
       libx11-dev libxt-dev libxmu-dev libxext-dev libxft-dev libxpm-dev \
+      libxrandr-dev libxinerama-dev \
       libxrender-dev fontconfig-dev freetype-dev libpng-dev \
       libjpeg-turbo-dev xorgproto xbitmaps check-dev \
       xvfb xvfb-run xauth font-misc-misc xdotool xorg-server-xephyr \
@@ -79,7 +82,8 @@ case "$os:$id" in
     $SUDO pacman -Syu --noconfirm --needed \
       base-devel gcc clang lld llvm cmake ninja pkgconf ccache \
       flex bison file \
-      libx11 libxt libxmu libxext libxft libxpm libxrender fontconfig \
+      libx11 libxt libxmu libxext libxft libxpm libxrandr libxinerama \
+      libxrender fontconfig \
       freetype2 libpng libjpeg-turbo xorgproto xbitmaps check \
       xorg-server-xvfb xorg-xauth xorg-fonts-misc \
       xdotool xorg-server-xephyr \
@@ -88,7 +92,8 @@ case "$os:$id" in
   FreeBSD:*)
     $SUDO env ASSUME_ALWAYS_YES=yes pkg install -y \
       cmake ninja pkgconf ccache bison flex \
-      libX11 libXt libXmu libXext libXft libXpm libXrender fontconfig \
+      libX11 libXt libXmu libXext libXft libXpm libXrandr libXinerama \
+      libXrender fontconfig \
       freetype2 png jpeg-turbo xorgproto xbitmaps check \
       xorg-vfbserver xauth xorg-fonts-miscbitmaps font-alias xdotool xephyr \
       "$@"
