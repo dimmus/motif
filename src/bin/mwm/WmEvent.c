@@ -2419,11 +2419,11 @@ void PullExposureEvents (void)
 
 	if (event.xany.window == ACTIVE_ROOT)
 	{
-	    dispatchEvent = WmDispatchWsEvent (&event);
+	    WmDispatchWsEvent (&event);
 	}
 	else
 	{
-	    dispatchEvent = WmDispatchClientEvent (&event);
+	    WmDispatchClientEvent (&event);
 	}
 	__attribute__((fallthrough));
     default:

@@ -6,6 +6,8 @@
 2	src/bin/mwm/WmCmd.c	Logic error: Uninitialized argument value
 13	src/bin/mwm/WmCmd.c	Unused code: Dead assignment
 1	src/bin/mwm/WmCmd.c	Unused code: Dead nested assignment
+3	src/bin/mwm/WmEvent.c	Logic error: Dereference of null pointer
+1	src/bin/mwm/WmEwmh.c	Memory error: Memory leak
 2	src/bin/mwm/WmFeedback.c	Logic error: Dereference of null pointer
 1	src/bin/mwm/WmFunction.c	Logic error: Dangerous construct in a vforked process
 1	src/bin/mwm/WmFunction.c	Security: Potential insecure implementation-specific behavior in call 'vfork'
@@ -15,9 +17,13 @@
 1	src/bin/mwm/WmInitWs.c	API: Argument with 'nonnull' attribute passed null
 3	src/bin/mwm/WmKeyFocus.c	Logic error: Dereference of null pointer
 5	src/bin/mwm/WmMenu.c	Logic error: Dereference of null pointer
+2	src/bin/mwm/WmPresence.c	Logic error: Dereference of null pointer
 1	src/bin/mwm/WmResParse.c	Logic error: Dereference of null pointer
 1	src/bin/mwm/WmResource.c	Logic error: Dereference of null pointer
+3	src/bin/mwm/WmWinConf.c	Logic error: Dereference of null pointer
 4	src/bin/mwm/WmWinInfo.c	Logic error: Dereference of null pointer
+3	src/bin/mwm/WmWinList.c	Logic error: Dereference of null pointer
+1	src/bin/mwm/WmWrkspace.c	Unused code: Dead assignment
 1	src/bin/utils/makestrs.c	API: Argument with 'nonnull' attribute passed null
 1	src/bin/utils/makestrs.c	Logic error: Dereference of null pointer
 1	src/bin/utils/makestrs.c	Memory error: Memory leak

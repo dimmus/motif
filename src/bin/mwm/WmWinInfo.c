@@ -2076,7 +2076,10 @@ WmICCCMToXmString (XTextProperty *wmNameProp)
 			"Window manager received unknown property as clientTitle/iconTitle: %.100s. Property ignored."),
 		      XGetAtomName(DISPLAY, wmNameProp->encoding));
 	  }
-	  Warning(msg);
+		  Warning(msg);
+		  break;
+
+      default:
 	  break;
       }
 

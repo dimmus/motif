@@ -1419,7 +1419,7 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     XtGetValues (pIBD->scrolledWidget, getArgs, i);
 
     
-    if (strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical))
+    if (strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical) != 0)
     {
 	
 	/*
@@ -1454,7 +1454,7 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     }
     
     
-    if (strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szhorizontal))
+    if (strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szhorizontal) != 0)
     {
 	
 	/*

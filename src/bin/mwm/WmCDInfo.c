@@ -1335,9 +1335,12 @@ Boolean GetDepressInfo (ClientData *pcd, int part, int *pX, int *pY, unsigned in
 			    tmp = eBevel - *pInvertWidth;
 			    *pX += tmp;
 			    *pWidth -= tmp;
-			}
-			break;
-		} /* end switch */
+			    }
+			    break;
+
+			    default:
+			    break;
+			} /* end switch */
 	    } /* end case "title bar part" */	
 	    break;
 

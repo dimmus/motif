@@ -194,7 +194,7 @@ Pixmap GetNamedPixmap (Screen *scr, String iconName,
 Pixmap MakeNamedIconPixmap (ClientData *pCD, String iconName)
 {
   Pixmap pixmap;
-  unsigned int width, height;
+  unsigned int width = 0, height = 0;
 
   if (iconName)
     {

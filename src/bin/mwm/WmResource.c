@@ -2779,8 +2779,14 @@ int DefaultWsColorSetId (WmWorkspaceData *pWS)
 	{
 	    case XmCO_BLACK_WHITE:
 	    case XmCO_LOW_COLOR:
-		rval = 1 +
-		  (pSD->pInactivePixelSet-pSD->pPixelData)/sizeof(XmPixelSet);
+		/*
+		 * The inactive pixel set directly follows the active
+		 * one here, so the set id is 1.  (The historical
+		 * expression divided the already element-counted
+		 * pointer difference by the element size again, which
+		 * always yielded 0 and the same 1.)
+		 */
+		rval = 1;
 		break;
 
 	    case XmCO_MEDIUM_COLOR:
@@ -3279,7 +3285,6 @@ WriteOutXrmColors (WmScreenData *pSD)
     if (pSD->pActivePixelSet)
     {
 	tpixset = pSD->pActivePixelSet;
-	spixset = pSD->pSecondaryPixelSet;
 
 	if (pSD->colorUse == XmCO_BLACK_WHITE)
 	{
@@ -3894,7 +3899,7 @@ ResCat (String s1, String s2, String s3, String s4)
 	 *  as opposed to:  Mwm*iconImageForeground:   <pixel_val>
 	 *
 	 */
-    if (s1 && strcmp(s1, WM_RESOURCE_CLASS)) {
+    if (s1 && strcmp(s1, WM_RESOURCE_CLASS) != 0) {
 	    strncat((char *)wmGD.tmpBuffer, s1, count);
 	    count -= strlen(s1);
 	}
@@ -5619,6 +5624,7 @@ _WmGetDynamicDefault (Widget widget, unsigned char type, String defaultColor, Pi
 		      case WmBGC: newValue = pSD->pPixelData[i].bg; break;
 		      case WmTSC: newValue = pSD->pPixelData[i].ts; break;
 		      case WmBSC: newValue = pSD->pPixelData[i].bs; break;
+		      default: break;
 		      }
 
 		    ok = True;
@@ -5636,6 +5642,7 @@ _WmGetDynamicDefault (Widget widget, unsigned char type, String defaultColor, Pi
 	  case WmBGC: newValue = WhitePixelOfScreen (newScreen); break;
 	  case WmTSC: newValue = WhitePixelOfScreen (newScreen); break;
 	  case WmBSC: newValue = BlackPixelOfScreen (newScreen); break;
+	  default: break;
 	  }
     }
 	return;
@@ -5978,7 +5985,7 @@ void SetupDefaultResources(WmScreenData *pSD)
 	/*
 	 * Print warning if user is NOT using "DefaultKeyBindings".
 	 */
-	if (strcmp (pSD->keyBindings, defaultKeyBindingsName))
+	if (strcmp (pSD->keyBindings, defaultKeyBindingsName) != 0)
 	{
 	   MWarning (((char *)GETMESSAGE(62, 67, "Key bindings %s not found, using builtin key bindings\n")),
 	   pSD->keyBindings);
@@ -5991,7 +5998,7 @@ void SetupDefaultResources(WmScreenData *pSD)
 	/*
 	 * Print warning if user is NOT using "DefaultButtonBindings".
 	 */
-	if (strcmp (pSD->buttonBindings, defaultButtonBindingsName))
+	if (strcmp (pSD->buttonBindings, defaultButtonBindingsName) != 0)
 	{
 	   MWarning (((char *)GETMESSAGE(62, 68, "Button bindings %s not found, using builtin button bindings\n")),
 		     pSD->buttonBindings);

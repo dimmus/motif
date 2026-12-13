@@ -338,6 +338,9 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    }
         }
 	break;
+
+    default:
+	break;
     }
 
 	UpdateEwmhClientState(pCD);

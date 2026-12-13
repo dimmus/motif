@@ -432,6 +432,8 @@ static void ProcessMoveResize(ClientData *pCD,
 			case SIZE_LEFT:
 			wmGD.configPart = FRAME_RESIZE_W;
 			break;
+			default:
+			break;
 		};
 		
 		if(dir == MOVE) {
@@ -691,19 +693,19 @@ void UpdateEwmhClientList(WmScreenData *pSD)
 	ClientListEntry *e = pSD->clientList;
 	Window *wlist;
 	unsigned int n = 0;
-	
-	if(!e){
+
+	while(e) {
+		if(e->type != MINIMIZED_STATE) n++;
+		e = e->nextSibling;
+	}
+
+	if(!n){
 		XChangeProperty(DISPLAY,pSD->rootWindow,
 			ewmh_atoms[_NET_CLIENT_LIST],
 			XA_WINDOW,32,PropModeReplace,NULL,0);
 		return;
 	}
-	
-	while(e) {
-		if(e->type != MINIMIZED_STATE) n++;
-		e = e->nextSibling;
-	}
-	
+
 	wlist = malloc(sizeof(Window) * n);
 	if(!wlist){
 		Warning("Failed to allocate memory for _NET_CLIENT_LIST\n");
@@ -918,7 +920,7 @@ static Pixmap GetIconPixmap(const ClientData *pCD)
 			g[3] = fptr.b[1];
 			b[3] = fptr.b[0];
 
-			na = (float)((a[0] + a[1] + a[2] + a[3]) / 4) / 256;
+			na = ((a[0] + a[1] + a[2] + a[3]) / 4.0f) / 256;
 			r[0] = (r[0] + r[1] + r[2] + r[3]) / 4;
 			g[0] = (g[0] + g[1] + g[2] + g[3]) / 4;
 			b[0] = (b[0] + b[1] + b[2] + b[3]) / 4;

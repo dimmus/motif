@@ -2397,6 +2397,8 @@ void AdjustCoordinatesToGravity(ClientData *pCD, int gravity, int *px, int *py,
 		case SouthEastGravity:
 		*px -= ((*pwidth) - cw) - pCD->clientOffset.x;
 		break;
+		default:
+		break;
 	}
 
 	switch(gravity){
@@ -2417,6 +2419,8 @@ void AdjustCoordinatesToGravity(ClientData *pCD, int gravity, int *px, int *py,
 		case SouthGravity:
 		case SouthWestGravity:
 		*py -= ((*pheight) - ch) - pCD->clientOffset.y;
+		break;
+		default:
 		break;
 	}
 

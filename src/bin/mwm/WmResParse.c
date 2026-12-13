@@ -755,8 +755,8 @@ Boolean FindSessionMatch(int commandArgc, char **commandArgv,
 	{
 	    if ((clientMachine) &&
 		(pSD->pSessionItems[count].clientMachine) &&
-		(strcmp(clientMachine, 
-			pSD->pSessionItems[count].clientMachine)))
+		(strcmp(clientMachine,
+			pSD->pSessionItems[count].clientMachine) != 0))
 	    {
 		/*
 		 * This item has clientMachine string but the 
@@ -767,7 +767,7 @@ Boolean FindSessionMatch(int commandArgc, char **commandArgv,
             for (argNum = 0; argNum < commandArgc ; argNum++)
             {
                 if(strcmp(commandArgv[argNum],
-                          pSD->pSessionItems[count].commandArgv[argNum]))
+                          pSD->pSessionItems[count].commandArgv[argNum]) != 0)
 
                 {
                     /*
@@ -3032,7 +3032,7 @@ static void ParseButtonSet (WmScreenData *pSD, unsigned char *lineP)
 
     if (((string = GetString (&lineP)) == NULL) ||
         (pSD->buttonBindings == NULL) ||
-        strcmp ((char *)string, pSD->buttonBindings))
+        strcmp ((char *)string, pSD->buttonBindings) != 0)
     {
         return;
     }
@@ -3437,7 +3437,7 @@ static void ParseKeySet (WmScreenData *pSD, unsigned char *lineP)
 
     if (((string = GetString (&lineP)) == NULL) ||
         (pSD->keyBindings == NULL) ||
-        strcmp ((char *)string, pSD->keyBindings))
+        strcmp ((char *)string, pSD->keyBindings) != 0)
     {
         return;
     }
@@ -3697,7 +3697,8 @@ GetNextLine (void)
 	chlen = mblen((char *)parseP, MB_CUR_MAX);
 	if(chlen==-1) string = NULL;
 
-	while ((*parseP != '\0') &&
+	while ((string != NULL) &&
+	       (*parseP != '\0') &&
                ((chlen = mblen ((char *)parseP, MB_CUR_MAX)) > 0) &&
 	       (*parseP != '\n') &&
 	       (string - line < MAXLINE))

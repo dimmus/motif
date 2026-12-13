@@ -308,7 +308,7 @@ static void setClientDBName(void)
 	{
 	    int numSuffix;
 
-	    numSuffix = atoi(ptr) + 1;
+	    numSuffix = (int)strtol(ptr, NULL, 10) + 1;
 	    sprintf(ptr, "%d", numSuffix);
 
 	    /* Success!  We're all done here. */
@@ -524,14 +524,14 @@ static Boolean findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 	    if ((resourcePtr = getXSMPResource(pCD, WMSAVE_X, xPositionStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientX = atoi(resourcePtr);
+		pCD->clientX = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_X;
 	    }
 
 	    if ((resourcePtr = getXSMPResource(pCD, WMSAVE_Y, yPositionStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientY = atoi(resourcePtr);
+		pCD->clientY = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_Y;
 	    }
 
@@ -539,7 +539,7 @@ static Boolean findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		 getXSMPResource(pCD, WMSAVE_ICON_X, iconXPosStr))
 		!= (char *)NULL)
 	    {
-		ICON_X(pCD) = atoi(resourcePtr);
+		ICON_X(pCD) = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_ICON_X;
 	    }
 
@@ -547,7 +547,7 @@ static Boolean findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		 getXSMPResource(pCD, WMSAVE_ICON_Y, iconYPosStr))
 		!= (char *)NULL)
 	    {
-		ICON_Y(pCD) = atoi(resourcePtr);
+		ICON_Y(pCD) = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_ICON_Y;
 	    }
 
@@ -555,7 +555,7 @@ static Boolean findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 					       widthSizeStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientWidth = atoi(resourcePtr);
+		pCD->clientWidth = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_WIDTH;
 	    }
 
@@ -563,7 +563,7 @@ static Boolean findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 					       heightSizeStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientHeight = atoi(resourcePtr);
+		pCD->clientHeight = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_HEIGHT;
 	    }
 
@@ -654,7 +654,7 @@ static Bool cmpProxyClientProc(XrmDatabase *clientDB,
 	(strcmp(wmCommand, proxyClientInfo->wmCommand) != 0) ||
 	((clientScreen =
 	  getClientResource(clientID, screenStr)) == (char *)NULL) ||
-	(atoi(clientScreen) != proxyClientInfo->screen))
+	(strtol(clientScreen, NULL, 10) != proxyClientInfo->screen))
 	return FALSE;
 
     /* So far so good.  If WM_CLIENT_MACHINE missing from either, */
@@ -724,7 +724,7 @@ static Boolean findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		 getClientResource(proxyClientID, xPositionStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientX = atoi(resourcePtr);
+		pCD->clientX = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_X;
 	    }
 
@@ -732,7 +732,7 @@ static Boolean findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		 getClientResource(proxyClientID, yPositionStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientY = atoi(resourcePtr);
+		pCD->clientY = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_Y;
 	    }
 
@@ -740,7 +740,7 @@ static Boolean findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		 getClientResource(proxyClientID, widthSizeStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientWidth = atoi(resourcePtr);
+		pCD->clientWidth = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_WIDTH;
 	    }
 
@@ -748,7 +748,7 @@ static Boolean findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		 getClientResource(proxyClientID, heightSizeStr))
 		!= (char *)NULL)
 	    {
-		pCD->clientHeight = atoi(resourcePtr);
+		pCD->clientHeight = strtol(resourcePtr, NULL, 10);
 		pCD->clientFlags |= SM_HEIGHT;
 	    }
 
@@ -1167,7 +1167,7 @@ void LoadClientIconPositions(ClientData *pCD)
 		     getXSMPResource(pCD, WMSAVE_ICON_X, resourceBuf))
 		    != (char *)NULL)
 		{
-		    pCD->pWsList[i].iconX = atoi(resourcePtr);
+		    pCD->pWsList[i].iconX = strtol(resourcePtr, NULL, 10);
 		    pCD->clientFlags |= SM_ICON_X;
 		}
 
@@ -1176,7 +1176,7 @@ void LoadClientIconPositions(ClientData *pCD)
 		     getXSMPResource(pCD, WMSAVE_ICON_Y, resourceBuf))
 		    != (char *)NULL)
 		{
-		    pCD->pWsList[i].iconY = atoi(resourcePtr);
+		    pCD->pWsList[i].iconY = strtol(resourcePtr, NULL, 10);
 		    pCD->clientFlags |= SM_ICON_Y;
 		}
 	    }
@@ -1201,7 +1201,7 @@ void LoadClientIconPositions(ClientData *pCD)
 			 getClientResource(proxyClientID, resourceBuf))
 			!= (char *)NULL)
 		    {
-			pCD->pWsList[i].iconX = atoi(resourcePtr);
+			pCD->pWsList[i].iconX = strtol(resourcePtr, NULL, 10);
 			pCD->clientFlags |= SM_ICON_X;
 		    }
 
@@ -1210,7 +1210,7 @@ void LoadClientIconPositions(ClientData *pCD)
 			 getClientResource(proxyClientID, resourceBuf))
 			!= (char *)NULL)
 		    {
-			pCD->pWsList[i].iconY = atoi(resourcePtr);
+			pCD->pWsList[i].iconY = strtol(resourcePtr, NULL, 10);
 			pCD->clientFlags |= SM_ICON_Y;
 		    }
 		}

@@ -347,7 +347,7 @@ MappingEventHandler(
  * 
  *************************************<->***********************************/
 
-void InitWmGlobal (int argc, char *argv [], char *environ [])
+void InitWmGlobal (int argc, char *argv [], char *envp [])
 {
     XSetWindowAttributes sAttributes;
     int scr;
@@ -380,7 +380,7 @@ void InitWmGlobal (int argc, char *argv [], char *environ [])
     savedArgc = argc;
     CopyArgv (argc, argv);
 
-    wmGD.environ = environ;
+    wmGD.environ = envp;
 
     /* set our name */
     if ((wmGD.mwmName = (char*)strrchr (wmGD.argv[0], '/')) != NULL)

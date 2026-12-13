@@ -22,7 +22,7 @@
  * Floor, Boston, MA 02110-1301 USA
 */ 
 
-void InitWmGlobal (int argc, char *argv [], char *environ []);
+void InitWmGlobal (int argc, char *argv [], char *envp []);
 void InitWmScreen (WmScreenData *pSD, int sNum);
 void InitWmWorkspace (WmWorkspaceData *pWS, WmScreenData *pSD);
 void ProcessMotifWmInfo (Window rootWindowOfScreen);

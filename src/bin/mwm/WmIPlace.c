@@ -177,43 +177,77 @@ static Boolean InitIconPlacementData(WmScreenData *pSD,
     {
 	do
 	{
-	    if (useMargin)
+	    /*
+	     * A single column has no inter-icon spacing to compute
+	     * (and would divide by zero); the screen may also be
+	     * narrower than one icon, in which case the count is
+	     * floored at one below.
+	     */
+	    if (useMargin && tmp.placementCols > 1)
 	    {
-	        iSpaceX = 
+	        iSpaceX =
 		    (sW - (2 * pSD->iconPlacementMargin) -
-			  (tmp.placementCols * pSD->iconWidth)) /
-			      (tmp.placementCols - 1);
+		      (tmp.placementCols * pSD->iconWidth)) /
+		          (tmp.placementCols - 1);
+	    }
+	    else if (tmp.placementCols > 0)
+	    {
+	        iSpaceX =
+		    (sW - (tmp.placementCols * pSD->iconWidth)) /
+		       tmp.placementCols;
 	    }
 	    else
 	    {
-	        iSpaceX = 
-		    (sW - (tmp.placementCols * pSD->iconWidth)) /
-			       tmp.placementCols;
+		tmp.placementCols = 1;
+		iSpaceX = 0;
 	    }
 	    if (iSpaceX < MINIMUM_ICON_SPACING)
 	    {
 	        tmp.placementCols--;
+		/* a screen narrower than one icon: one column, no spacing */
+		if (tmp.placementCols < 1)
+		{
+		    tmp.placementCols = 1;
+		    iSpaceX = MINIMUM_ICON_SPACING;
+		}
 	    }
 	}
 	while (iSpaceX < MINIMUM_ICON_SPACING);
 
 	do
 	{
-	    if (useMargin)
+	    /*
+	     * A single row has no inter-icon spacing to compute (and
+	     * would divide by zero); the screen may also be shorter
+	     * than one icon, in which case the count is floored at one
+	     * below.
+	     */
+	    if (useMargin && tmp.placementRows > 1)
 	    {
 	        iSpaceY = (sH - (2 * pSD->iconPlacementMargin) -
-		       (tmp.placementRows * pSD->iconHeight)) /
-				  (tmp.placementRows - 1);
+	       (tmp.placementRows * pSD->iconHeight)) /
+			  (tmp.placementRows - 1);
+	    }
+	    else if (tmp.placementRows > 0)
+	    {
+	        iSpaceY =
+		    (sH - (tmp.placementRows * pSD->iconHeight)) /
+				    tmp.placementRows;
 	    }
 	    else
 	    {
-	        iSpaceY = 
-		    (sH - (tmp.placementRows * pSD->iconHeight)) /
-					    tmp.placementRows;
+		tmp.placementRows = 1;
+		iSpaceY = 0;
 	    }
 	    if (iSpaceY < MINIMUM_ICON_SPACING)
 	    {
 	        tmp.placementRows--;
+		/* a screen shorter than one icon: one row, no spacing */
+		if (tmp.placementRows < 1)
+		{
+		    tmp.placementRows = 1;
+		    iSpaceY = MINIMUM_ICON_SPACING;
+		}
 	    }
 	}
 	while (iSpaceY < MINIMUM_ICON_SPACING);
@@ -562,6 +596,9 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
 		diffY = pIPD->iPlaceH / 2;
 		break;
 	    }
+
+	    default:
+	    break;
 	}
 
 
@@ -668,6 +705,9 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
 		    }
 		    break;
 		}
+
+		default:
+		break;
 	    }
 
 	    if (P_ICON_BOX(pCD))
@@ -884,7 +924,10 @@ void PackRootIcons (void)
 	    	{
 				/* advance to next non-null entry */
 				while (++iOld < IPData->totalPlaces &&
-					!IPData->placeList[iOld].pCD);
+					!IPData->placeList[iOld].pCD)
+				{
+					/* scan */
+				}
 	    	}
 
 	    	if (iOld < IPData->totalPlaces && iOld != iNew)

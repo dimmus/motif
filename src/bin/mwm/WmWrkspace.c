@@ -441,7 +441,10 @@ WmWorkspaceData* CreateWorkspace(
      */
     if (pSD->numWsDataAllocated <= pSD->numWorkspaces)
     {
-	iActiveWS = (pSD->pActiveWS - pSD->pWS) / sizeof (WmWorkspaceData);
+	/* pointer difference is already the element index (the
+	 * historical division by the element size made this 0 and
+	 * moved the active workspace to the first one on realloc) */
+	iActiveWS = (int)(pSD->pActiveWS - pSD->pWS);
 	pSD->numWsDataAllocated += WS_ALLOC_AMOUNT;
 	pSD->pWS = (WmWorkspaceData *) XtRealloc ((char *)pSD->pWS,
 		    pSD->numWsDataAllocated * sizeof(WmWorkspaceData));
@@ -1003,7 +1006,6 @@ void PutClientIntoWorkspace(WmWorkspaceData *pWS, ClientData *pCD )
 				(pCD->pSD->numWorkspaces * sizeof(WsClientData)));
 
 		/* intialized new data */
-		j = pCD->sizeWsList - 1;
 		for (j=1; j <= iAdded; j++)
 		{
 			k = pCD->sizeWsList - j;

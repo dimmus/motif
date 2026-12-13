@@ -3194,8 +3194,6 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 	 * sibling transient windows.
 	 */
 
-	restackTransients = False;
-
 
 /*
  * Fix for 5325 - The following code has been reorganized to cause the
@@ -3609,7 +3607,7 @@ Boolean F_Screen (String args, ClientData *pCD, XEvent *event)
     }
     else
     {
-	scr = atoi (args);
+	scr = (int)strtol (args, NULL, 10);
 	inc = 0;
     }
 

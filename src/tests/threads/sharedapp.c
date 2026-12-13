@@ -34,10 +34,11 @@
 #include <Xm/ToggleB.h>
 
 /* The watchdog detects a true deadlock, where no progress is ever made.
- * On slow emulated CI machines (qemu s390x) the workload legitimately
- * takes longer than on native hardware: MOTIF_TEST_WATCHDOG scales the
- * deadline there (see .github/workflows/build.yml). */
-#define WATCHDOG_SECONDS_DEFAULT 300
+ * On slow machines the workload legitimately takes longer than on fast
+ * ones (qemu s390x, sanitizer builds on loaded CI runners): the default
+ * is sized for the slowest of those, and MOTIF_TEST_WATCHDOG overrides
+ * it (see .github/workflows/build.yml). */
+#define WATCHDOG_SECONDS_DEFAULT 900
 static long watchdog_seconds = WATCHDOG_SECONDS_DEFAULT;
 
 static Widget form;

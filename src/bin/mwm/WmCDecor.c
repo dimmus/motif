@@ -1333,8 +1333,11 @@ static void CreateStretcherWindows (ClientData *pcd)
 		    break;
 
 	    case STRETCH_WEST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_W, 
+		    GetFramePartInfo (pcd, FRAME_RESIZE_W,
 				      &x, &y, &width, &height);
+		    break;
+
+	    default:
 		    break;
 	}
 

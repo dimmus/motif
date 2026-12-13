@@ -817,6 +817,9 @@ void StretcherCorner (RList *prTop, RList *prBot, int x, int y, int cnum, unsign
 		(*piBot)++;
 
 		break;
+
+	default:
+		break;
     }
 } /* END OF FUNCTION StretcherCorner */
 

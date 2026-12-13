@@ -125,10 +125,12 @@ static void ProcessChangeBackdrop(WmScreenData *psd, const char *param)
 			case 3:
 			file_name = p;
 			break;
-		}						
+			default:
+			break;
+		}
 		n++;
 	}
-	
+
 	if(n < 3) {
 		Warning("Missing parameters in Change Backdrop request.");
 		XtFree(psz_param);
@@ -195,11 +197,13 @@ static void ProcessNameWorkspace(WmScreenData *pSD, const char *param)
 			case 0:
 			ws_id = (Atom) strtol(p, NULL, 0);
 			break;
-			
+
 			case 1:
 			title = p;
 			break;
-		}						
+			default:
+			break;
+		}
 		n++;
 	}
 

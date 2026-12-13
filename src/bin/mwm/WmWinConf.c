@@ -4109,6 +4109,9 @@ void UpdateMarqueeSelectData (WmScreenData *pSD)
 	    marqueeAnchor = ANCHOR_NW;
 	}
 	break;
+
+      default:
+	break;
     }
 
     if ((wmGD.marqueeSelectGranularity > 0) &&
