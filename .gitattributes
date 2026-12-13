@@ -1,0 +1,3 @@
+# The desktop screenshot is only rendered by README.md on GitHub; it is
+# not needed in release tarballs, which export-ignore it.
+doc/CDE_desktop.png export-ignore
