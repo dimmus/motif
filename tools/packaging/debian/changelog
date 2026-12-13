@@ -1,3 +1,12 @@
+motif (2.5.1-1) unstable; urgency=medium
+
+  * Package Motif 2.5.1: the libraries are SONAME 6, the Motif 1.2 and
+    pre-2.0 compatibility layer is removed, and the startup, text
+    drawing and list scrolling are measurably faster (CHANGELOG.md has
+    the details and the numbers).
+
+ -- dimmus <dmitri.chudinov@gmail.com>  Sun, 13 Dec 2026 10:45:00 +0500
+
 motif (2.5.0-1) unstable; urgency=medium
 
   * Package Motif 2.5.0: libxm6, libmrm6, libuil6, libmotif-common,

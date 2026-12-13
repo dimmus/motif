@@ -1,7 +1,7 @@
 %bcond check 1
 
 Name:           motif
-Version:        2.5.0
+Version:        2.5.1
 Release:        1%{?dist}
 Summary:        X11 widget toolkit libraries, window manager and UIL compiler
 
@@ -130,6 +130,11 @@ rm -rf %{buildroot}%{_datadir}/doc/motif %{buildroot}%{_datadir}/Xm
 %{_mandir}/man5/Traits.5*
 
 %changelog
+* Sun Dec 13 2026 dimmus <dmitri.chudinov@gmail.com> - 2.5.1-1
+- Package Motif 2.5.1.  Faster startup, text drawing and list scrolling;
+  the Motif 1.2/pre-2.0 compatibility layer is removed (CHANGELOG.md has
+  the details).
+
 * Sun Oct 04 2026 dimmus <dmitri.chudinov@gmail.com> - 2.5.0-1
 - Package Motif 2.5.0.  The SONAMEs are libXm.so.6, libMrm.so.6 and
   libUil.so.6; programs built against Motif 2.3 must be rebuilt.

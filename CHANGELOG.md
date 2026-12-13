@@ -5,6 +5,8 @@ upstream release (December 2017).  The git history has the details.
 
 ## Unreleased
 
+## 2.5.1 (2026-12-13)
+
 ### Compatibility
 
 - The libraries are SONAME 6 (`libXm.so.6`, `libMrm.so.6`,
