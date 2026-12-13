@@ -62,7 +62,7 @@ typedef struct {
    unsigned int   resource;
    long           mgtMask;
    WmFunction     wmFunction;
-   Boolean       (*parseProc)();
+   Boolean       (*parseProc)(unsigned char **, WmFunction, void *);
 } FunctionTableEntry;
 
 
@@ -2425,7 +2425,7 @@ void PullExposureEvents (void)
 	{
 	    dispatchEvent = WmDispatchClientEvent (&event);
 	}
-
+	__attribute__((fallthrough));
     default:
 	dispatchEvent = True;
    } 

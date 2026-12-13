@@ -1641,21 +1641,23 @@ void DrawOutline (int x, int y, unsigned int width, unsigned int height)
     static int  lastOutlineY = 0;
     static int  lastOutlineWidth = 0;
     static int  lastOutlineHeight = 0;
-    XSegment  outline[SEGS_PER_DRAW];
+    XSegment  *outline;
 
 
-    if (x == lastOutlineX && y == lastOutlineY && 
+    if (x == lastOutlineX && y == lastOutlineY &&
 	width == lastOutlineWidth && height == lastOutlineHeight)
     {
 	return;		/* no change */
     }
 
     if (lastOutlineWidth || lastOutlineHeight) {
+	outline = (XSegment *)XtMalloc (SEGS_PER_DRAW * sizeof (XSegment));
 	SetOutline (outline, lastOutlineX, lastOutlineY, lastOutlineWidth,
 	    lastOutlineHeight, wmGD.outlineWidth);
 
-    	XDrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC, 
+    	XDrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
 			outline, SEGS_PER_DRAW);
+	XtFree ((char *) outline);
     }
 
     lastOutlineX = x;
@@ -1664,12 +1666,13 @@ void DrawOutline (int x, int y, unsigned int width, unsigned int height)
     lastOutlineHeight = height;
 
     if (lastOutlineWidth || lastOutlineHeight) {
-
+	outline = (XSegment *)XtMalloc (SEGS_PER_DRAW * sizeof (XSegment));
 	SetOutline (outline, lastOutlineX, lastOutlineY, lastOutlineWidth,
 	    lastOutlineHeight, wmGD.outlineWidth);
 
-    	XDrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC, 
+    	XDrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
 			outline, SEGS_PER_DRAW);
+	XtFree ((char *) outline);
     }
 } /* END OF FUNCTION  DrawOutline */
 

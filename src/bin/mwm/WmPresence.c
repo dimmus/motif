@@ -1709,28 +1709,28 @@ XmString ShortenXmString(XmString xmstr, size_t max_chrs, Boolean ltor)
 	mblen(NULL, 0);
 	
 	if(ltor) {
-		int i;
+		int mi;
 		size_t n, nskip = nchrs - (max_chrs - 3);
-		
-		for(n = 0, i = 0; n < nskip; n++) { 
-			i += mblen(sz + i, nbytes - i);
+
+		for(n = 0, mi = 0; n < nskip; n++) {
+			mi += mblen(sz + mi, nbytes - mi);
 		}
-		nbytes = strlen(sz + i);
+		nbytes = strlen(sz + mi);
 		result = malloc(nbytes + 4);
 		if(!result) return NULL;
-		sprintf(result, "...%s", sz + i);
+		sprintf(result, "...%s", sz + mi);
 	} else {
-		int i;
+		int mi;
 		size_t n, nskip = nchrs - (nchrs - (max_chrs - 3));
-		
-		for(n = 0, i = 0; n < nskip; n++) { 
-			i += mblen(sz + i, nbytes - i);
+
+		for(n = 0, mi = 0; n < nskip; n++) {
+			mi += mblen(sz + mi, nbytes - mi);
 		}
-		result = malloc(i + 4);
+		result = malloc(mi + 4);
 		if(!result) return NULL;
-		strncpy(result, sz, i);
-		result[i] = '\0';
-		strcat(result, "...");	
+		strncpy(result, sz, mi);
+		result[mi] = '\0';
+		strcat(result, "...");
 	}
 	
 	new_xmstr = XmStringGenerate(result, NULL, XmMULTIBYTE_TEXT, NULL);

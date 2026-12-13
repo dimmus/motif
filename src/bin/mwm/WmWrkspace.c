@@ -655,22 +655,22 @@ void DeleteWorkspace(WmWorkspaceData *pWS)
 	 */
 	if (iNextWs > 0)
 	{
-	    WmWorkspaceData *pWSdest;
-	    WmWorkspaceData *pWSsrc;
+	    WmWorkspaceData *pWSd;
+	    WmWorkspaceData *pWSs;
 	    int j;
 
-	    pWSdest = pWS;
-	    pWSsrc = &(pSD->pWS[iNextWs]);
+	    pWSd = pWS;
+	    pWSs = &(pSD->pWS[iNextWs]);
 
 	    for (j=iNextWs; j < pSD->numWorkspaces; j++)
 	    {
-		memcpy (pWSdest, pWSsrc, sizeof(WmWorkspaceData));
-		if (pSD->pActiveWS == pWSsrc)
+		memcpy (pWSd, pWSs, sizeof(WmWorkspaceData));
+		if (pSD->pActiveWS == pWSs)
 		{
-		    pSD->pActiveWS = pWSdest;
+		    pSD->pActiveWS = pWSd;
 		}
-		pWSdest++;
-		pWSsrc++;
+		pWSd++;
+		pWSs++;
 	    }
 	}
 

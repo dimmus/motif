@@ -575,7 +575,7 @@ void UpdateFeedbackText (WmScreenData *pSD, int x, int y, unsigned int width, un
 
     if (pSD->fbStyle & FB_SIZE) 
     {
-	snprintf (buffer,20,     "%4dx%-4d", width, height);
+	snprintf (buffer,20,     "%4ux%-4u", width, height);
 	if(pSD->fbSize) XmStringFree(pSD->fbSize);
 	pSD->fbSize = XmStringCreateLocalized(buffer);
 	XmStringExtent(pSD->feedbackAppearance.renderTable,

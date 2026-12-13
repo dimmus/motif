@@ -3699,14 +3699,17 @@ GetNextLine (void)
 
 	while ((*parseP != '\0') &&
                ((chlen = mblen ((char *)parseP, MB_CUR_MAX)) > 0) &&
-	       (*parseP != '\n'))
-	/* copy all but NULL and newlines to line buffer */
+	       (*parseP != '\n') &&
+	       (string - line < MAXLINE))
+	/* copy all but NULL and newlines to line buffer, truncating
+	 * like the file branch above so a hostile or overlong string
+	 * cannot run past the fixed line buffer */
 	{
 	    while (chlen--)
 	    {
 	        *(string++) = *(parseP++);
 	    }
-    }
+	}
 	if (string)
 	    *string = '\0';
 	if (*parseP == '\n')

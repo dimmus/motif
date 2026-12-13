@@ -250,6 +250,9 @@ endif()
 # which recreates them in MotifConfig.cmake.
 pkg_check_modules(MOTIF_XT REQUIRED IMPORTED_TARGET x11 xt)
 pkg_check_modules(MOTIF_XEXT REQUIRED IMPORTED_TARGET xext xmu xpm)
+# Xrandr and Xinerama: used by mwm for multi-monitor support
+pkg_check_modules(MOTIF_XRANDR REQUIRED IMPORTED_TARGET xrandr)
+pkg_check_modules(MOTIF_XINERAMA REQUIRED IMPORTED_TARGET xinerama)
 set(MOTIF_X11_TARGETS PkgConfig::MOTIF_XT PkgConfig::MOTIF_XEXT)
 
 # Required by the font code even without Xft
