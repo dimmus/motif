@@ -439,9 +439,16 @@ void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD)
 
 	/*
 	 * Remove the client and icon entries from the window list.
+	 * Unlink only entries that are actually linked in: tearing
+	 * down a client that never made it onto the list (destroyed
+	 * while being managed) must not splice the list around the
+	 * zeroed entry.
 	 */
 
-	if (!pWsc->pIconBox && pWsc->iconFrameWin)
+	if (!pWsc->pIconBox && pWsc->iconFrameWin &&
+	    ((pSD->clientList == &pCD->iconEntry) ||
+	     (pCD->iconEntry.prevSibling &&
+	      pCD->iconEntry.prevSibling->nextSibling == &pCD->iconEntry)))
 	{
 	    if (pCD->iconEntry.prevSibling)
 	    {
@@ -463,24 +470,29 @@ void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD)
 	    }
 	}
 
-	if (pCD->clientEntry.prevSibling)
+	if ((pSD->clientList == &pCD->clientEntry) ||
+	    (pCD->clientEntry.prevSibling &&
+	     pCD->clientEntry.prevSibling->nextSibling == &pCD->clientEntry))
 	{
-	    pCD->clientEntry.prevSibling->nextSibling =
+	    if (pCD->clientEntry.prevSibling)
+	    {
+		pCD->clientEntry.prevSibling->nextSibling =
 						pCD->clientEntry.nextSibling;
-	}
-	else
-	{
-	    pSD->clientList = pCD->clientEntry.nextSibling;
-	}
+	    }
+	    else
+	    {
+		pSD->clientList = pCD->clientEntry.nextSibling;
+	    }
 
-	if (pCD->clientEntry.nextSibling)
-	{
-	    pCD->clientEntry.nextSibling->prevSibling =
+	    if (pCD->clientEntry.nextSibling)
+	    {
+		pCD->clientEntry.nextSibling->prevSibling =
 						pCD->clientEntry.prevSibling;
-	}
-	else
-	{
-	    pSD->lastClient = pCD->clientEntry.prevSibling;
+	    }
+	    else
+	    {
+		pSD->lastClient = pCD->clientEntry.prevSibling;
+	    }
 	}
     }
 	UpdateEwmhClientList(pSD);

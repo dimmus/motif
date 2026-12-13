@@ -26,6 +26,7 @@
  * Included Files:
  */
 #include "WmGlobal.h"
+#include <X11/Xutil.h>
 /*
  * include extern functions
  */
@@ -811,6 +812,57 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 } /* END OF FUNCTION WmDispatchMenuEvent */
 
 
+/*************************************<->*************************************
+ *
+ *  WsOwnWindow (pSD, window)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  True for the window manager's own auxiliary windows (the confirm,
+ *  feedback and workspace presence dialogs).  They are toolkit
+ *  transient shells on mwm's behalf: not override-redirect, so their
+ *  maps arrive as MapRequests on the root window, but they must never
+ *  be adopted as clients.
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pSD    = screen data of the screen the window appeared on
+ *  window = the window of the MapRequest
+ *
+ *************************************<->***********************************/
+
+static Boolean WsOwnWindow (WmScreenData *pSD, Window window)
+{
+    Window leader = None;
+    Window own[3];
+    int i, n = 0;
+
+    if (!XGetTransientForHint (DISPLAY, window, &leader))
+    {
+	return False;
+    }
+
+    if (pSD->screenTopLevelW)
+	own[n++] = XtWindow (pSD->screenTopLevelW);
+    if (wmGD.topLevelW)
+	own[n++] = XtWindow (wmGD.topLevelW);
+    if (wmGD.topLevelW1)
+	own[n++] = XtWindow (wmGD.topLevelW1);
+
+    for (i = 0; i < n; i++)
+    {
+	if (leader == own[i])
+	{
+	    return True;
+	}
+    }
+    return False;
+
+} /* END OF FUNCTION WsOwnWindow */
+
+
 
 /*************************************<->*************************************
  *
@@ -944,10 +996,11 @@ Boolean WmDispatchWsEvent (XEvent *event)
 
 	    if ((XFindContext (DISPLAY, event->xmaprequest.window,
 		    wmGD.windowContextType, (XPointer*)&pCD)) &&
-		(pSD = GetScreenForWindow (event->xmaprequest.window)))
+		(pSD = GetScreenForWindow (event->xmaprequest.window)) &&
+		!WsOwnWindow (pSD, event->xmaprequest.window))
 	    {
 	    /*
-         * The window is not yet managed and it's parented to a 
+         * The window is not yet managed and it's parented to a
 		 * screen/root window that we manage. Start to manage the
 		 * new window.  Management details are dependent on the
 		 * type of the window.  For a typical top-level application

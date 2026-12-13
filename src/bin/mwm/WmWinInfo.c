@@ -238,10 +238,15 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
 
     /*
-     * Listen for property change events on the window so that we keep 
-     * in sync with the hints.
+     * Listen for property change events on the window so that we keep
+     * in sync with the hints, and for structure changes so that the
+     * destruction of the client window is reported to us directly
+     * (SubstructureNotify on the base window alone lost it for the
+     * first client managed on a screen, which left a stale entry in
+     * _NET_CLIENT_LIST).
      */
-    sAttributes.event_mask = (PropertyChangeMask | ColormapChangeMask);    
+    sAttributes.event_mask = (PropertyChangeMask | ColormapChangeMask |
+			      StructureNotifyMask);
     XChangeWindowAttributes (DISPLAY, pCD->client, CWEventMask,
         &sAttributes);
 
