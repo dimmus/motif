@@ -31,9 +31,6 @@
 *  this originaly comes from Colas Nahaboo as a part of Wool                  *
 *                                                                             *
 \*****************************************************************************/
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 LFUNC(AtomMake, xpmHashAtom, (char *name, void *data));
 LFUNC(HashTableGrows, int, (xpmHashTable * table));
@@ -68,15 +65,6 @@ static xpmHashAtom AtomMake(            /* makes an atom */
 #define INITIAL_HASH_SIZE 256 /* should be enough for colors */
 #define HASH_TABLE_GROWS size = size * 2;
 /* aho-sethi-ullman's HPJ (sizes should be primes)*/
-#ifdef notdef
-#  define HASH_FUNCTION \
-    hash <<= 4; \
-    hash += *hp++; \
-    if (hash2 = hash & 0xf0000000) \
-      hash ^= (hash2 >> 24) ^ hash2;
-#  define INITIAL_HASH_SIZE 4095 /* should be 2^n - 1 */
-#  define HASH_TABLE_GROWS size = size << 1 + 1;
-#endif
 /* GNU emacs function */
 /*
 #define HASH_FUNCTION 	  hash = (hash << 3) + (hash >> 28) + *hp++;

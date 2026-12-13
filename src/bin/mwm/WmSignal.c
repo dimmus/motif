@@ -23,14 +23,6 @@
 /*
  * Motif Release 1.2
 */
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmSignal.c /main/6 1996/10/17 16:20:07 drk $"
-#endif
-#endif
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
 /*
  * Included Files:
@@ -61,95 +53,6 @@ static char rcsid[] = "$XConsortium: WmSignal.c /main/6 1996/10/17 16:20:07 drk 
  * Global Variables:
  */
 
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  AbortWmSignalHandler ()
- *
- *
- *  Description:
- *  -----------
- *  This function is called on receipt of a fatal signal. We reset
- *  the keyboard focus to pointer root before aborting.
- *
- *************************************<->***********************************/
-static void
-AbortWmSignalHandler (int sig)
-{
-    struct sigaction sa;
-
-    /*
-     * Set input focus back to pointer root
-     */
-    XSetInputFocus(DISPLAY, PointerRoot, RevertToPointerRoot, CurrentTime);
-    XSync (DISPLAY, False);
-    XCloseDisplay (DISPLAY);
-
-    /*
-     * Invoke the default handler
-     */
-    (void) sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-    sa.sa_handler = SIG_DFL;
-    (void) sigaction (sig, &sa, (struct sigaction *) 0);
-
-    kill (getpid(), sig);
-
-} /* END OF FUNCTION AbortSignalHandler */
-
-
-/*************************************<->*************************************
- *
- *  RestoreDefaultSignalHandlers ()
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the signal handlers for the window manager.
- *
- *************************************<->***********************************/
-
-void
-RestoreDefaultSignalHandlers (void)
-{
-    struct sigaction sa;
-    struct sigaction osa;
-
-    /*
-     * Restore default action for signals we're interested in.
-     */
-
-    (void) sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-    sa.sa_handler = SIG_DFL;
-
-    if ((sigaction (SIGINT, (struct sigaction *) 0, &osa) != 0) ||
-	(osa.sa_handler != SIG_IGN))
-    {
-	(void) sigaction (SIGINT, &sa, (struct sigaction *) 0);
-    }
-
-    if ((sigaction (SIGHUP, (struct sigaction *) 0, &osa) != 0) ||
-	(osa.sa_handler != SIG_IGN))
-    {
-	(void) sigaction (SIGHUP, &sa, (struct sigaction *) 0);
-    }
-
-    (void) sigaction (SIGQUIT, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGTERM, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGPIPE, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGCHLD, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGILL, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGFPE, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGBUS, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGSEGV, &sa, (struct sigaction *) 0);
-#ifdef SIGSYS
-    (void) sigaction (SIGSYS, &sa, (struct sigaction *) 0);
-#endif
-}
-#endif /* WSM */
 
 
 /*
@@ -182,61 +85,6 @@ void SetupWmSignalHandlers (int dummy)
     quitSignalId = XtAppAddSignal (wmGD.mwmAppContext, QuitWmSignalCallback,
 				   NULL);
 
-#ifdef WSM
-    struct sigaction 	sa;
-    struct sigaction 	osa;
-
-    /*
-     * Catch software signals that we ask the user about
-     * before quitting.
-     */
-    (void) sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-    sa.sa_handler = QuitWmSignalHandler;
-
-    if ((sigaction (SIGINT, (struct sigaction *) 0, &osa) != 0) ||
-	(osa.sa_handler != SIG_IGN))
-    {
-	(void) sigaction (SIGINT, &sa, (struct sigaction *) 0);
-    }
-
-    if ((sigaction (SIGHUP, (struct sigaction *) 0, &osa) != 0) ||
-	(osa.sa_handler != SIG_IGN))
-    {
-	(void) sigaction (SIGHUP, &sa, (struct sigaction *) 0);
-    }
-
-    (void) sigaction (SIGQUIT, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGTERM, &sa, (struct sigaction *) 0);
-
-    /*
-     * Ignore child death
-     */
-
-#ifdef SA_NOCLDWAIT
-    sa.sa_flags = SA_NOCLDWAIT;  /* Don't create zombies */
-#else
-    sa.sa_flags = 0;
-#endif
-    sa.sa_handler = SIG_IGN;
-    (void) sigaction (SIGCHLD, &sa, (struct sigaction *) 0);
-    sa.sa_flags = 0;
-
-    /*
-     * Catch other fatal signals so we can reset the
-     * keyboard focus to pointer root before aborting
-     */
-    sa.sa_handler = AbortWmSignalHandler;
-
-    (void) sigaction (SIGILL, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGFPE, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGBUS, &sa, (struct sigaction *) 0);
-    (void) sigaction (SIGSEGV, &sa, (struct sigaction *) 0);
-#ifdef SIGSYS
-    (void) sigaction (SIGSYS, &sa, (struct sigaction *) 0);
-#endif
-
-#else /* not WSM - original mwm code*/
 
     signalHandler = signal (SIGINT, SIG_IGN);
     if (signalHandler != SIG_IGN)
@@ -255,7 +103,6 @@ void SetupWmSignalHandlers (int dummy)
     signal (SIGTERM, QuitWmSignalHandler);
 
     signal (SIGCHLD, ChildProcSignalHandler);
-#endif /* WSM */
 
 
 } /* END OF FUNCTION SetupWmSignalHandlers */

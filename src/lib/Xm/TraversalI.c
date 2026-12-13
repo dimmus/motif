@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: TraversalI.c /main/13 1997/10/13 11:28:33 cshi $"
-#  endif
-#endif
 #include "ScrolledWI.h"
 #include "TravActI.h"
 #include "TraversalI.h"
@@ -103,12 +95,6 @@ static void DeleteFromTabList(XmTravGraph graph, int indx);
 static Boolean LastControl(Widget w, XmTraversalDirection dir, XmTravGraph graph);
 static XmTraversalDirection LocalDirection(Widget w, XmTraversalDirection direction);
 /********    End Static Function Declarations    ********/
-#ifdef DEBUG_TRAVERSAL
-static void PrintControl(XmTraversalNode node);
-static void PrintTab(XmTraversalNode node);
-static void PrintGraph(XmTraversalNode node);
-static void PrintNodeList(XmTravGraph list);
-#endif /* DEBUG_TRAVERSAL */
 static XmTravGraph SortReferenceGraph;
 
 XmNavigability _XmGetNavigability(Widget wid)
@@ -849,9 +835,6 @@ Boolean _XmNewTravGraph(XmTravGraph trav_list, Widget top_wid, Widget init_curre
   SortNodeList(trav_list);
   SetInitialWidgets(trav_list);
   InitializeCurrent(trav_list, init_current, FALSE);
-#ifdef DEBUG_TRAVERSAL
-  PrintNodeList(trav_list);
-#endif
   return TRUE;
 }
 
@@ -1888,77 +1871,3 @@ static XmTraversalDirection LocalDirection(Widget w, XmTraversalDirection direct
       return (forward ? XmTRAVERSE_UP : XmTRAVERSE_DOWN);
   }
 }
-#ifdef DEBUG_TRAVERSAL
-#  define WNAME(node) (XtName(node->any.widget))
-#  define CNAME(node) (node->any.widget->core.widget_class->core_class.class_name)
-
-static void PrintControl(XmTraversalNode node)
-{
-  printf("%X: control %s \"%s\", (%d,%d), parent: %X, next: %X, prev: %X, up: %X, down: %X\n",
-         node,
-         CNAME(node),
-         WNAME(node),
-         node->any.rect.x,
-         node->any.rect.y,
-         node->any.tab_parent.link,
-         node->any.next,
-         node->any.prev,
-         node->control.up,
-         node->control.down);
-}
-
-static void PrintTab(XmTraversalNode node)
-{
-  printf("%X: tab %s \"%s\", (%d,%d), parent: %X, next: %X, prev: %X\n",
-         node,
-         CNAME(node),
-         WNAME(node),
-         node->any.rect.x,
-         node->any.rect.y,
-         node->any.tab_parent.link,
-         node->any.next,
-         node->any.prev);
-}
-
-static void PrintGraph(XmTraversalNode node)
-{
-  char *gr_str;
-  if (node->any.type == XmCONTROL_GRAPH_NODE)
-    gr_str = "ctl_graph";
-  else
-    gr_str = "tab_graph";
-  printf("%X: %s %s \"%s\", (%d,%d), parent: %X, sub_head: %X, sub_tail: %X, next: %X, prev: %X\n",
-         node,
-         gr_str,
-         CNAME(node),
-         WNAME(node),
-         node->any.rect.x,
-         node->any.rect.y,
-         node->any.tab_parent.link,
-         node->graph.sub_head,
-         node->graph.sub_tail,
-         node->any.next,
-         node->any.prev);
-}
-
-static void PrintNodeList(XmTravGraph list)
-{
-  XmTraversalNode ptr = list->head;
-  unsigned idx;
-  for (idx = 0; idx < list->num_entries; idx++) {
-    switch (ptr->any.type) {
-      case XmTAB_GRAPH_NODE:
-      case XmCONTROL_GRAPH_NODE:
-        PrintGraph(ptr);
-        break;
-      case XmTAB_NODE:
-        PrintTab(ptr);
-        break;
-      case XmCONTROL_NODE:
-        PrintControl(ptr);
-        break;
-    }
-    ++ptr;
-  }
-}
-#endif /* DEBUG_TRAVERSAL */

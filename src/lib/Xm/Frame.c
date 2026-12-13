@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$XConsortium: Frame.c /main/18 1996/10/15 15:01:45 cde-osf $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "GMUtilsI.h"
 #include "RepTypeI.h"
 #include "XmI.h"

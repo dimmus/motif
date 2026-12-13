@@ -20,15 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
 */
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: wmloutkey.c /main/8 1997/04/14 12:55:51 dbl $"
-#endif
-#endif
-
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
 /*
  * This module contains routines responsible for writing the .h files which

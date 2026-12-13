@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: ResConvert.c /main/29 1999/05/18 19:19:39 mgreess $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "MessagesI.h"
 #include "RepTypeI.h"
 #include "ResConverI.h"

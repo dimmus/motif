@@ -36,9 +36,6 @@
      XmGetIconFileName      (used by ImageCache)
    It is still Dt centric for the PATH variables and the local variables.
 */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include <X11/Xlocale.h>
 #include <dirent.h>
 #include <sys/types.h>

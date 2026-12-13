@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: ToggleB.c /main/43 1999/12/06 18:09:38 samborn $"
-#  endif
-#endif
 #include "ColorI.h"
 #include "LabelI.h"
 #include "MenuProcI.h"

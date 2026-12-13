@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$XConsortium: DialogSE.c /main/10 1995/07/14 10:19:03 drk $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include <Xm/BaseClassP.h>
 #include <Xm/DialogSEP.h>
 #include <Xm/Xm.h> /* To make cpp on Sun happy. CR 5943 */

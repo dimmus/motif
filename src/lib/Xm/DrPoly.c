@@ -25,9 +25,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "RegionI.h"
 #include "XmI.h"
 #include <Xm/DrawP.h>

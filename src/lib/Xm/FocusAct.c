@@ -25,9 +25,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "PrimitiveI.h"
 #include "UniqueEvnI.h"
 #include "XmI.h"

@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Messages.c /main/23 1997/03/19 11:49:58 dbl $"
-#  endif
-#endif
 /* Define _XmConst before including MessagesI.h, so that the
  * declarations will be in agreement with the definitions.
  */

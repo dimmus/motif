@@ -21,9 +21,6 @@
  * Floor, Boston, MA 02110-1301 USA
  *
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XmI.h"
 #include <Xm/ColumnP.h>
 #include <Xm/Label.h>

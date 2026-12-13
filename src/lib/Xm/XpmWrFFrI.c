@@ -34,9 +34,6 @@
  * The code related to AMIGA has been added by
  * Lorens Younes (d93-hyo@nada.kth.se) 4/96
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 #ifndef NO_ZPIPE
 #  include "errno.h"
@@ -97,9 +94,6 @@ int XpmWriteFileFromXpmImage(const char *filename, XpmImage *image, XpmInfo *inf
   /* figure out a name */
   if (filename) {
     if (!(name = strrchr(filename, '/'))
-#ifdef AMIGA
-        && !(name = strrchr(filename, ':'))
-#endif
     )
       name = filename;
     else

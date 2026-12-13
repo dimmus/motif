@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$XConsortium: Simple.c /main/11 1995/09/19 23:08:54 cde-sun $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XmI.h"
 #include <X11/StringDefs.h>
 #include <Xm/CascadeBG.h>

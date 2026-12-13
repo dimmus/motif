@@ -96,11 +96,6 @@ typedef struct {
   XtPointer screenInfo;  /* extension */
   XtPointer user_data;
   Pixmap insensitive_stipple_bitmap;
-#  ifdef DEFAULT_GLYPH_PIXMAP
-  Pixmap default_glyph_pixmap;
-  unsigned int default_glyph_pixmap_width;
-  unsigned int default_glyph_pixmap_height;
-#  endif
   XtPointer inUsePixmaps;
 } XmScreenPart, *XmScreenPartPtr;
 

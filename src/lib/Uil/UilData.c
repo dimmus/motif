@@ -20,15 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
 */
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: UilData.c /main/14 1999/04/16 10:41:44 mgreess $"
-#endif
-#endif
-
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
 
 /*

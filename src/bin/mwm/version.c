@@ -20,16 +20,7 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: version.c /main/14 1999/10/12 09:32:45 mgreess $"
-#endif
-#endif
 
 /* An external definition, so that the what(1) string stays in the
  * binary; MWM_VERSION is the project version, set by CMakeLists.txt. */

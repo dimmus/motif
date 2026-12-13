@@ -34,9 +34,6 @@
  * Part of this code has been taken from the ppmtoxpm.c file written by Mark
  * W. Snitily but has been modified for my special need
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 #include <ctype.h>
 /*

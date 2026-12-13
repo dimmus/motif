@@ -34,16 +34,10 @@
  * OVERLAYED_LAYOUT - Controls if the overlayed layout is supported
  *
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "TabBoxI.h"
 #include "XmI.h"
 #include <Xm/TabBoxP.h>
 #include <stdlib.h>
-#ifdef SCROLLED_LAYOUT
-#  include <Xm/ArrowB.h>
-#endif
 #include <Xm/DrawUtils.h>
 #include <Xm/PrimitiveP.h>
 #include <Xm/TabStackP.h>
@@ -131,10 +125,6 @@ static Boolean CvtStringToTabMode
     _ARGS((Display *, XrmValue *, Cardinal *, XrmValue *, XrmValue *, XtPointer *));
 static Boolean CvtStringToTabEdge
     _ARGS((Display *, XrmValue *, Cardinal *, XrmValue *, XrmValue *, XtPointer *));
-#ifdef SCROLLED_LAYOUT
-static Boolean CvtStringToArrowPlacement
-    _ARGS((Display *, XrmValue *, Cardinal *, XrmValue *, XrmValue *, XtPointer *));
-#endif
 static Boolean CvtStringToTabList
     _ARGS((Display *, XrmValue *, Cardinal *, XrmValue *, XrmValue *, XtPointer *));
 static void CvtDestroyTabList _ARGS((XtAppContext, XrmValue *, XtPointer, XrmValue *, Cardinal *));
@@ -483,15 +473,6 @@ static XtResource resources[] = {
      XtOffsetOf(XmTabBoxRec, tab_box.num_stacks),
      XmRImmediate,
      (XtPointer)5},
-#ifdef SCROLLED_LAYOUT
-    {XmNtabArrowPlacement,
-     XmCTabArrowPlacement,
-     XmRTabArrowPlacement,
-     sizeof(int),
-     XtOffsetOf(XmTabBoxRec, tab_box.arrow_placement),
-     XmRImmediate,
-     (XtPointer)XmTAB_ARROWS_ON_LEFT},
-#endif
     {XmNtabEdge,
      XmCTabEdge,
      XmRTabEdge,
@@ -720,10 +701,6 @@ static void ClassInitialize(void)
   XtSetTypeConverter(XmRString, XmRTabMode, CvtStringToTabMode, NULL, 0, XtCacheNone, NULL);
   XtSetTypeConverter(XmRString, XmRTabEdge, CvtStringToTabEdge, NULL, 0, XtCacheNone, NULL);
   XtSetTypeConverter(XmRString, XmRTabSide, CvtStringToTabSide, NULL, 0, XtCacheNone, NULL);
-#ifdef SCROLLED_LAYOUT
-  XtSetTypeConverter(
-      XmRString, XmRTabArrowPlacement, CvtStringToArrowPlacement, NULL, 0, XtCacheNone, NULL);
-#endif
   XtSetTypeConverter(
       XmRString, XmRTabList, CvtStringToTabList, NULL, 0, XtCacheNone, CvtDestroyTabList);
 }
@@ -751,12 +728,6 @@ static void Initialize(Widget request, Widget set, ArgList arg_list, Cardinal *a
   _XmFilterArgs(arg_list, *arg_cnt, xm_std_filter, &filtered_args, &num_filtered_args);
   XmTabBox__canvas(st) = XtCreateManagedWidget(
       "canvas", xmTabCanvasWidgetClass, set, filtered_args, num_filtered_args);
-#ifdef SCROLLED_LAYOUT
-  XmTabBox__left_arrow(st) = XtCreateWidget(
-      "leftArrow", xmArrowButtonWidgetClass, set, filtered_args, num_filtered_args);
-  XmTabBox__right_arrow(st) = XtCreateWidget(
-      "rightArrow", xmArrowButtonWidgetClass, set, filtered_args, num_filtered_args);
-#endif
   XtFree((XtPointer)filtered_args);
   XmTabBox__bitmap(st) = XmUNSPECIFIED_PIXMAP;
   XmTabBox__bitmap_width(st) = XmTabBox__bitmap_height(st) = 0;
@@ -1165,10 +1136,6 @@ static Boolean SetValues(
   if (XmTabBox__inited(s_tab) && XmTabBox__canvas(s_tab) != NULL) {
     _XmFilterArgs(arg_list, *arg_cnt, xm_std_filter, &filtered_args, &num_filtered_args);
     XtSetValues(XmTabBox__canvas(s_tab), filtered_args, num_filtered_args);
-#ifdef SCROLLED_LAYOUT
-    XtSetValues(XmTabBox__left_arrow(s_tab), filtered_args, num_filtered_args);
-    XtSetValues(XmTabBox__right_arrow(s_tab), filtered_args, num_filtered_args);
-#endif
     XtFree((XtPointer)filtered_args);
   }
   if (XmTabBox_tab_list(c_tab) != XmTabBox_tab_list(s_tab)) {
@@ -1224,9 +1191,6 @@ static Boolean SetValues(
       cfield(tab_margin_height) != sfield(tab_margin_height) ||
       cfield(tab_label_spacing) != sfield(tab_label_spacing) ||
       cfield(tab_corner_percent) != sfield(tab_corner_percent) ||
-#ifdef SCROLLED_LAYOUT
-      cfield(arrow_placement) != sfield(arrow_placement) ||
-#endif
       cfield(tab_edge) != sfield(tab_edge) || cfield(tab_offset) != sfield(tab_offset) ||
       cfield(highlight_thickness) != sfield(highlight_thickness))
   {
@@ -3636,20 +3600,6 @@ static Boolean CvtStringToTabMode(Display *dpy,
   {
     result = XmTABS_STACKED_STATIC;
   }
-#ifdef SCROLLED_LAYOUT
-  else if (XmCompareISOLatin1(str, "SCROLLED") == 0 ||
-           XmCompareISOLatin1(str, "XmTABS_SCROLLED") == 0)
-  {
-    result = XmTABS_SCROLLED;
-  }
-#endif
-#ifdef OVERLAYED_LAYOUT
-  else if (XmCompareISOLatin1(str, "OVERLAYED") == 0 ||
-           XmCompareISOLatin1(str, "XmTABS_OVERLAYED") == 0)
-  {
-    result = XmTABS_OVERLAYED;
-  }
-#endif
   else {
     XtDisplayStringConversionWarning(dpy, str, XmRTabMode);
     return (False);
@@ -3688,36 +3638,6 @@ static Boolean CvtStringToTabEdge(Display *dpy,
   }
   XiCvtDone(int, result);
 }
-#ifdef SCROLLED_LAYOUT
-static Boolean CvtStringToArrowPlacement(Display *dpy,
-                                         XrmValue *arg_list,
-                                         Cardinal *arg_cnt,
-                                         XrmValue *from,
-                                         XrmValue *to,
-                                         XtPointer *data)
-{
-  static int result = XmTAB_ARROWS_ON_LEFT;
-  String str = (String)(from->addr);
-  if (XmCompareISOLatin1(str, "left") == 0 || XmCompareISOLatin1(str, "tab_arrows_on_left") == 0) {
-    result = XmTAB_ARROWS_ON_LEFT;
-  }
-  else if (XmCompareISOLatin1(str, "right") == 0 ||
-           XmCompareISOLatin1(str, "tab_arrows_on_right") == 0)
-  {
-    result = XmTAB_ARROWS_ON_RIGHT;
-  }
-  else if (XmCompareISOLatin1(str, "split") == 0 ||
-           XmCompareISOLatin1(str, "tab_arrows_split") == 0)
-  {
-    result = XmTAB_ARROWS_SPLIT;
-  }
-  else {
-    XtDisplayStringConversionWarning(dpy, str, XmRTabArrowPlacement);
-    return (False);
-  }
-  XiCvtDone(int, result);
-}
-#endif /* SCROLLED_LAYOUT */
 static Boolean CvtStringToTabList(Display *dpy,
                                   XrmValue *arg_list,
                                   Cardinal *arg_cnt,
@@ -7850,22 +7770,6 @@ int _XiGetTabIndex(Widget tab, int row, int column)
   return (GetTabIndex((XmTabBoxWidget)tab, row, column));
 }
 
-int _XmTabBoxGetTabWidth(Widget widget, int idx)
-{
-  XmTabBoxWidget tab = (XmTabBoxWidget)widget;
-  if (!XmIsTabBox(widget) || idx < 0 || idx > _XmTabbedStackListCount(XmTabBox_tab_list(tab)))
-    return (-1);
-  return (XmTabBox__actual(tab)[idx].width);
-}
-
-int _XmTabBoxGetTabHeight(Widget widget, int idx)
-{
-  XmTabBoxWidget tab = (XmTabBoxWidget)widget;
-  if (!XmIsTabBox(widget) || idx < 0 || idx > _XmTabbedStackListCount(XmTabBox_tab_list(tab)))
-    return (-1);
-  return (XmTabBox__actual(tab)[idx].height);
-}
-
 static Widget XiGCParent(XmTabBoxWidget tab)
 {
   Widget parent = XtParent(tab);
@@ -7959,36 +7863,6 @@ Widget _XmTabBoxCanvas(Widget widget)
   if (!XmIsTabBox(widget))
     return (NULL);
   return (XmTabBox__canvas(tab));
-}
-
-int _XmTabBoxGetMaxTabWidth(Widget widget)
-{
-  XmTabBoxWidget tab = (XmTabBoxWidget)widget;
-  int i, max = 0, cnt;
-  XRectangle *wanted;
-  if (!XmIsTabBox(widget))
-    return (0);
-  cnt = _XmTabbedStackListCount(XmTabBox_tab_list(tab));
-  wanted = XmTabBox__wanted(tab);
-  for (i = 0; i < cnt; ++i) {
-    AssignMax(max, (int)wanted[i].width);
-  }
-  return (max);
-}
-
-int _XmTabBoxGetMaxTabHeight(Widget widget)
-{
-  XmTabBoxWidget tab = (XmTabBoxWidget)widget;
-  int i, max = 0, cnt;
-  XRectangle *wanted;
-  if (!XmIsTabBox(widget))
-    return (0);
-  cnt = _XmTabbedStackListCount(XmTabBox_tab_list(tab));
-  wanted = XmTabBox__wanted(tab);
-  for (i = 0; i < cnt; ++i) {
-    AssignMax(max, (int)wanted[i].height);
-  }
-  return (max);
 }
 
 int XmTabBoxXYToIndex(Widget widget, int x, int y)

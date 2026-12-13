@@ -58,10 +58,8 @@ typedef struct {
   XtCallbackList expose_callback;
   XtCallbackList input_callback;
   unsigned char resize_policy;
-#  ifndef XM_PART_BC
   XtCallbackList convert_callback;
   XtCallbackList destination_callback;
-#  endif
 } XmDrawingAreaPart;
 
 /****************************************************************

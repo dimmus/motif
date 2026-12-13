@@ -27,32 +27,21 @@
  * Motif Release 1.2.2
 */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 # define MAKE_MENU(pSD, pCD, mName, iC, aC, moreItems, sysMenu) \
 	MakeMenu(pSD, pCD, mName, iC, aC, moreItems, sysMenu)
 # define CREATE_MENU_WIDGET(pSD, pCD, mName, parent, fTLP, tSpec, moreItems) \
 	CreateMenuWidget(pSD, pCD, mName, parent, fTLP, tSpec, moreItems)
-#else
-# define MAKE_MENU(pSD, pCD, mName, iC, aC, moreItems, sysMenu) \
-	MakeMenu(pSD, mName, iC, aC, moreItems, sysMenu)
-# define CREATE_MENU_WIDGET(pSD, pCD, mName, parent, fTLP, tSpec, moreItems) \
-	CreateMenuWidget(pSD, mName, parent, fTLP, tSpec, moreItems)
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 extern void ActivateCallback (Widget w, XtPointer client_data,
 			      XtPointer call_data);
 extern Widget CreateMenuWidget (WmScreenData *pSD,
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 				ClientData *pCD,
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 				String menuName, Widget parent,
 				Boolean fTopLevelPane, MenuSpec *topMenuSpec,
 				MenuItem *moreMenuItems);
 extern void FreeCustomMenuSpec (MenuSpec *menuSpec);
 extern MenuSpec *MakeMenu (WmScreenData *pSD,
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 			   ClientData *pCD,
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 			   String menuName,
 			   Context initialContext, Context accelContext,
 			   MenuItem *moreMenuItems, Boolean fSystemMenu);
@@ -63,7 +52,6 @@ extern void TraversalOff (MenuSpec *menuSpec);
 extern void TraversalOn (MenuSpec *menuSpec);
 extern void UnpostMenu (MenuSpec *menuSpec);
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 extern void InsertTreeOnAllClients (WmScreenData *pSD, CmdTree *tree,
 				    Atom selection, Context active_context,
 				    Boolean in_line);
@@ -78,7 +66,6 @@ extern void ModifyClientCommandTree (WmScreenData *pSD, ClientData *pCD,
 				     String newname);
 extern void DestroyMenuSpecWidgets (MenuSpec *menuspec);
 extern void DestroyMenuSpec (WmScreenData *pSD, CARD32 commandID);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 extern MenuSpec *DuplicateMenuSpec (MenuSpec *menuSpec);
 

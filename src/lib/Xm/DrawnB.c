@@ -20,17 +20,9 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: DrawnB.c /main/20 1999/04/29 13:05:14 samborn $"
-#  endif
-#endif
 /*
  * Include files & Static Routine Definitions
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "LabelI.h"
 #include "MenuProcI.h"
 #include "MenuStateI.h"

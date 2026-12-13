@@ -31,23 +31,10 @@
 *  Developed by Arnaud Le Hors                                                *
 \*****************************************************************************/
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifndef CXPMPROG
-#  if 0
-/* Official version number */
-static char *RCS_Version = "$XpmVersion: 3.4k $";
-/* Internal version number */
-static char *RCS_Id = "Id: xpm.shar,v 3.71 1998/03/19 19:47:14 lehors Exp $";
-#  endif
-#  ifdef HAVE_CONFIG_H
-#    include <config.h>
-#  endif
 #  include "XpmI.h"
-#endif
 #include <ctype.h>
-#ifndef CXPMPROG
 #  define Getc(data, file) getc(file)
 #  define Ungetc(data, c, file) ungetc(c, file)
-#endif
 static int ParseComment(xpmData *data)
 {
   if (data->type == XPMBUFFER) {

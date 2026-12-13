@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.1
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmWinState.c /main/6 1996/06/20 09:39:39 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -53,16 +44,10 @@ static char rcsid[] = "$XConsortium: WmWinState.c /main/6 1996/06/20 09:39:39 rs
 #include "WmIPlace.h"
 #include "WmIconBox.h"
 #include "WmKeyFocus.h"
-#ifdef PANELIST
-#include "WmPanelP.h"  /* for typedef in WmManage.h */
-#endif /* PANELIST */
 #include "WmManage.h"
 #include "WmProperty.h"
 #include "WmWinInfo.h"
 #include "WmWinList.h"
-#ifdef WSM
-#include "WmWrkspace.h"
-#endif /* WSM */
 
 
 /*
@@ -70,9 +55,6 @@ static char rcsid[] = "$XConsortium: WmWinState.c /main/6 1996/06/20 09:39:39 rs
  */
 
 #include "WmWinState.h"
-#ifdef PANELIST
-static void SlideWindowOut (ClientData *pCD);
-#endif /* PANELIST */
 static void UnmapClients (ClientData *pCD, unsigned int event_mask);
 static void SetupWindowStateWithEventMask (ClientData *pCD, int newState, Time setTime, unsigned int event_mask);
 
@@ -122,9 +104,6 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
     ClientData *pcdLeader;
     int currentState;
     WmScreenData *pSD = PSD_FOR_CLIENT(pCD);
-#ifdef WSM
-    Boolean notShowing = (newState & UNSEEN_STATE);
-#endif /* WSM */
 
     currentState = pCD->clientState;
     if (currentState == newState)
@@ -141,9 +120,6 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
      */
 
     pcdLeader = (pCD->transientLeader) ? FindTransientTreeLeader (pCD) : pCD;
-#ifdef WSM
-    SetClientWsIndex (pCD);
-#endif /* WSM */
 
     if (pCD->transientLeader)
     {
@@ -151,12 +127,6 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    (newState != WITHDRAWN_STATE))
 	{
 	    newState = MINIMIZED_STATE;
-#ifdef WSM
-	    if (notShowing)
-	    {
-		newState |= UNSEEN_STATE;
-	    }
-#endif /* WSM */
 	}
 	else if ((newState == MINIMIZED_STATE) &&
 		 (pcdLeader->clientState != MINIMIZED_STATE))
@@ -164,22 +134,10 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    if (currentState == WITHDRAWN_STATE)
 	    {
 		newState = NORMAL_STATE;
-#ifdef WSM
-	    if (notShowing)
-	    {
-		newState |= UNSEEN_STATE;
-	    }
-#endif /* WSM */
 	    }
 	    else
 	    {
 		newState = currentState;
-#ifdef WSM
-	    if (notShowing)
-	    {
-		newState |= UNSEEN_STATE;
-	    }
-#endif /* WSM */
 	    }
 	}
 	if (newState == currentState)
@@ -191,11 +149,7 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
     switch (newState)
     {
 
-#ifdef WSM
-        case UNSEEN_STATE | WITHDRAWN_STATE:
-#else
 	case WITHDRAWN_STATE:
-#endif /* WSM */
 	{
 	    /*
 	     * Free window manager resources (frame and icon).  The
@@ -210,13 +164,6 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	case MAXIMIZED_STATE:
 	{
 	    SetupWindowStateWithEventMask (pCD, newState, setTime, event_mask);
-#ifdef WSM
-	    XMapWindow (DISPLAY, pCD->client);
-	    XMapWindow (DISPLAY, pCD->clientFrameWin);
-#if defined(PANELIST)
-            WmStopWaiting();   /* in WmIPC.c */
-#endif /* PANELIST */
-#endif /* WSM */
 	    break;
 	}
 
@@ -282,20 +229,7 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 
 	    if (ICON_FRAME_WIN(pCD))
 	    {
-#ifdef WSM
-		if (pCD->clientState & UNSEEN_STATE)
-		{
-		    if (pCD->iconWindow)
-		    {
-			XMapWindow (DISPLAY, pCD->iconWindow);
-		    }
-		    XMapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
-		}
-
-		ShowAllIconsForMinimizedClient (pCD);
-#else /* WSM */
 		ShowIconForMinimizedClient (pSD->pActiveWS, pCD);
-#endif /* WSM */
 	    }
 
 	    SetClientWMState (pCD, IconicState, MINIMIZED_STATE);
@@ -324,59 +258,6 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    break;
 	}
 
-#ifdef WSM
-
-        case UNSEEN_STATE | NORMAL_STATE:
-        case UNSEEN_STATE | MAXIMIZED_STATE:
-        case UNSEEN_STATE | MINIMIZED_STATE:
-	{
-	    if (wmGD.keyboardFocus == pCD)
-	    {
-		/*
-		 * Give up the keyboard focus
-		 */
-		Do_Focus_Key ((ClientData *)NULL,
-			CurrentTime, ALWAYS_SET_FOCUS);
-		SetKeyboardFocus (NULL, 0);
-	    }
-
-	    if (!(pCD->clientState & UNSEEN_STATE) &&
-		 (((pCD->clientState & ~UNSEEN_STATE) == NORMAL_STATE) ||
-		  ((pCD->clientState & ~UNSEEN_STATE) == MAXIMIZED_STATE)))
-	    {
-		/* unmap main client and all transients */
-		UnmapClients (pcdLeader, event_mask);
-
-	    }
-
-	    if (pCD->clientFrameWin)
-	    {
-		if (!P_ICON_BOX(pCD))
-		{
-		    if (ICON_FRAME_WIN(pCD))
-		    {
-			XUnmapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
-		    }
-		    if (pCD->iconWindow)
-			XUnmapWindow (DISPLAY, pCD->iconWindow);
-		}
-	    }
-
-	    switch (newState & ~UNSEEN_STATE)
-	    {
-	    case MINIMIZED_STATE:
-		SetClientWMState (pCD, IconicState, newState);
-		break;
-
-	    case NORMAL_STATE:
-	    case MAXIMIZED_STATE:
-	    default:
-		SetClientWMState (pCD, NormalState, newState);
-		break;
-	    }
-        }
-	break;
-#endif /* WSM */
     }
 
 } /* END OF FUNCTION SetClientStateWithEventMask */
@@ -415,12 +296,7 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 	Time setTime, unsigned int event_mask)
 {
     int currentState;
-#ifdef WSM
-    int wsI, iplace;
-    WmWorkspaceData *pWS_i;
-#else /* WSM */
     WmWorkspaceData *pWS = PSD_FOR_CLIENT(pCD)->pActiveWS;
-#endif /* WSM */
     WmScreenData *pSD = PSD_FOR_CLIENT(pCD);
 
     currentState = pCD->clientState;
@@ -507,28 +383,11 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 			XMaskEvent(DISPLAY, event_mask, &event);
 			XUngrabPointer(DISPLAY,CurrentTime);
 		}
-#ifdef WSM
-	        if (wmGD.iconAutoPlace)
-	        {
-                    for (wsI = 0; wsI < pCD->numInhabited; wsI++)
-		    {
-			iplace = pCD->pWsList[wsI].iconPlace;
-			if (iplace != NO_ICON_PLACE)
-			{
-			    pWS_i = GetWorkspaceData (pCD->pSD,
-						pCD->pWsList[wsI].wsID);
-			    pWS_i->IPData.placeList[iplace].pCD =
-				    NULL;
-			}
-		    }
-	        }
-#else /* WSM */
 	        if ((wmGD.iconAutoPlace) && (ICON_PLACE(pCD) != NO_ICON_PLACE))
 	        {
 		    pWS->IPData.placeList[ICON_PLACE(pCD)].pCD =
 			NULL;
 	        }
-#endif /* WSM */
 	    }
 
 	    if (clearIconFocus)
@@ -553,37 +412,12 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 	     */
 
 	    pCD->clientState = newState;
-#ifdef WSM
-		    wmGD.bSuspendSecondaryRestack = True;
-#endif /* WSM */
 	    F_Raise (NULL, pCD, NULL);
-#ifdef WSM
-		    wmGD.bSuspendSecondaryRestack = False;
-#endif /* WSM */
 	}
 
 	if ( (!(pCD->clientFlags & ICON_BOX)) ||
 	     ((pCD->clientFlags & ICON_BOX) && (!(firstTime))) )
 	{
-#ifdef PANELIST
-	  if ((currentState == WITHDRAWN_STATE) &&
-	      (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL) &&
-	      !(pCD->transientChildren))
-	  {
-	      if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUB_RESTORED)
-	      {
-		  pCD->dtwmBehaviors &= ~DtWM_BEHAVIOR_SUB_RESTORED;
-		  pCD->dtwmBehaviors &= ~DtWM_BEHAVIOR_SUBPANEL;
-		  XMapWindow (DISPLAY, pCD->client);
-		  XMapWindow (DISPLAY, pCD->clientFrameWin);
-	      }
-	      else
-	      {
-		  SlideWindowOut (pCD);
-	      }
-	  }
-	  else
-#endif /* PANELIST */
 	    MapClientWindows (pCD);
 	}
 
@@ -769,16 +603,7 @@ static void UnmapClients (ClientData *pCD, unsigned int event_mask)
 void SetClientWMState (ClientData *pCD, int wmState, int mwmState)
 {
     ClientData *pNext;
-#ifdef WSM
-    Boolean bToUnseen;
 
-    bToUnseen = (mwmState & UNSEEN_STATE) != 0;
-    mwmState &= ~UNSEEN_STATE;
-#endif /* WSM */
-
-#ifdef WSM
-    SetClientWsIndex (pCD);
-#endif /* WSM */
     pNext = pCD->transientChildren;
     while (pNext)
     {
@@ -787,509 +612,22 @@ void SetClientWMState (ClientData *pCD, int wmState, int mwmState)
 	    SetClientWMState (pNext, wmState, mwmState);
 	}
 
-#ifdef WSM
-        SetClientWsIndex (pNext);
-#endif /* WSM */
 	SetWMState (pNext->client, wmState, ICON_FRAME_WIN(pNext));
 	if (pNext->maxConfig && mwmState == NORMAL_STATE)
 	{
 	    pNext->clientState = MAXIMIZED_STATE;
 	}
-#ifdef WSM
-	else if (!pNext->maxConfig && mwmState == MAXIMIZED_STATE)
-	{
-	    pNext->clientState = NORMAL_STATE;
-	}
-#endif /* WSM */
 	else
 	{
 	    pNext->clientState = mwmState;
 	}
-#ifdef WSM
-	if (bToUnseen)
-	    pNext->clientState |= UNSEEN_STATE;
-#endif /* WSM */
 	pNext = pNext->transientSiblings;
     }
 
     SetWMState (pCD->client, wmState, ICON_FRAME_WIN(pCD));
     pCD->clientState = mwmState;
-#ifdef WSM
-    if (bToUnseen)
-	pCD->clientState |= UNSEEN_STATE;
-#endif /* WSM */
 
 } /* END OF FUNCTION SetClientWMState */
-
-#ifdef PANELIST
-
-#define SLIDE_UP_PERCENTAGE	5
-#define SLIDE_UP_DIVISOR	(100/SLIDE_UP_PERCENTAGE)
-#define SLIDE_UP_INTERVAL	15
-
-/******************************<->*************************************
- *
- * void SlideOutTimerProc (client_data, id)
- *
- *  Description:
- *  -----------
- *  An XtTimerCallbackProc to process slide up mapping of a panel
- *
- *  Inputs:
- *  ------
- *  client_data = pointer to a SlideOutRec
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- ******************************<->***********************************/
-void
-SlideOutTimerProc ( XtPointer client_data, XtIntervalId *id)
-{
-    SlideOutRec *pSOR = (SlideOutRec *) client_data;
-    Boolean bDone = False;
-
-    if (pSOR)
-    {
-	/*
-	 * compute next increment;
-	 */
-	switch (pSOR->direction)
-	{
-	    case SLIDE_NORTH:
-		if (pSOR->mapping)
-		{
-		    pSOR->currY -= pSOR->incHeight;
-		    pSOR->currHeight += pSOR->incHeight;
-		    if ((pSOR->currY < pSOR->pCD->frameInfo.y) ||
-			(pSOR->currHeight > pSOR->pCD->frameInfo.height))
-		    {
-			pSOR->currY = pSOR->pCD->frameInfo.y;
-			pSOR->currHeight = pSOR->pCD->frameInfo.height;
-		    }
-		    bDone = (pSOR->currY == pSOR->pCD->frameInfo.y);
-		}
-		else
-		{
-		    pSOR->currY += pSOR->incHeight;
-		    if (pSOR->incHeight >= pSOR->currHeight)
-		    {
-			pSOR->currHeight = 0;
-			bDone = True;
-		    }
-		    else
-		    {
-			pSOR->currHeight -= pSOR->incHeight;
-		    }
-		}
-		break;
-
-	    case SLIDE_SOUTH:
-		if (pSOR->mapping)
-		{
-		    pSOR->currHeight += pSOR->incHeight;
-		    if (pSOR->currHeight > pSOR->pCD->frameInfo.height)
-		    {
-			pSOR->currHeight = pSOR->pCD->frameInfo.height;
-		    }
-		    bDone =
-		      (pSOR->currHeight == pSOR->pCD->frameInfo.height);
-		}
-		else
-		{
-		    if (pSOR->incHeight >= pSOR->currHeight)
-		    {
-			pSOR->currHeight = 0;
-			bDone = True;
-		    }
-		    else
-		    {
-			pSOR->currHeight -= pSOR->incHeight;
-		    }
-		}
-		break;
-	}
-
-	/*
-	 * do next slide-up
-	 */
-	if (pSOR->currHeight > 0)
-	{
-	    XMoveResizeWindow (DISPLAY, pSOR->coverWin,
-		pSOR->currX, pSOR->currY,
-		pSOR->currWidth, pSOR->currHeight);
-
-	    XMoveResizeWindow (DISPLAY, pSOR->pCD->clientFrameWin,
-	        pSOR->currX, pSOR->currY,
-		pSOR->currWidth, pSOR->currHeight);
-	}
-
-	/*
-	 * See if we need to continue
-	 */
-	if (bDone)
-	{
-	    if (!pSOR->mapping)
-	    {
-		/* Time to really unmanage the slide-up */
-		XtUnmanageChild (pSOR->wSubpanel);
-	    }
-            else
-            {
-                WmSubpanelPosted (DISPLAY1, pSOR->pCD->client);
-                SendConfigureNotify(pSOR->pCD);
-            }
-
-	    /* done! clean up */
-	    XDestroyWindow (DISPLAY, pSOR->coverWin);
-	    pSOR->pCD->pSOR = NULL;
-	    XtFree ((char *)pSOR);
-	    wmGD.iSlideUpsInProgress -= 1;
-	}
-	else
-	{
-	    /* re-arm the timer */
-	    XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
-			    SlideOutTimerProc, (XtPointer)pSOR);
-	    XSync (DISPLAY, False);
-	}
-    }
-
-} /* END OF FUNCTION SlideOutTimerProc */
-
-
-
-/*************************************<->*************************************
- *
- *  SlideWindowOut (pCD)
- *
- *
- *  Description:
- *  -----------
- *  Maps a window with a slide-out effect.
- *
- *
- *  Inputs:
- *  ------
- *  pCD	= pointer to  client data
- *
- *  Comment:
- *  -------
- *  Only supports slide-up or slide-down
- *
- *************************************<->***********************************/
-
-static void
-SlideWindowOut (ClientData *pCD)
-{
-    SlideOutRec *pSOR;
-
-    if (pCD->pSOR)
-    {
-	pSOR = pCD->pSOR;
-
-	/*
-	 *  Hmmm. We're already sliding this window.
-	 *  If we're supposed to go in the other direction,
-	 *  then turn it around.
-	 */
-	if (pSOR->mapping == True)
-	{
-	    /*
-	     * We're already mapping this guy, ignore this
-	     * and finish what we've already got going.
-	     */
-	    return;
-	}
-	else
-	{
-	    /*
-	     * We're not mapping this guy. Reverse course!!
-	     */
-	    pSOR->mapping = True;
-
-	    /* insure the client window is mapped */
-	    XMapWindow (DISPLAY, pCD->client);
-
-	    /* handle the rest on the next timeout */
-	    return;
-	}
-    }
-
-    /* map the primary window */
-    XMapWindow (DISPLAY, pCD->client);
-    pSOR = (SlideOutRec *) XtMalloc (sizeof(SlideOutRec));
-    if (pSOR)
-    {
-	/*
-	 * Compute this ahead of time so we can check against
-	 * the window size. If the window is short, we'll
-	 * just map it, avoiding a lot of processing.
-	 */
-	pSOR->incHeight = (Dimension) (DisplayHeight(DISPLAY,
-			SCREEN_FOR_CLIENT(pCD))/SLIDE_UP_DIVISOR);
-    }
-
-    if ((pCD->slideDirection != SLIDE_NOT) && pSOR &&
-	(pSOR->incHeight < pCD->frameInfo.height))
-    {
-	XSetWindowAttributes window_attribs;
-	XWindowChanges window_changes;
-	unsigned long mask;
-
-	/*
-	 * Set up data for processing slide up
-	 */
-	pSOR->pCD = pCD;
-	pSOR->interval = SLIDE_UP_INTERVAL;
-	pSOR->direction = pCD->slideDirection;
-	pSOR->mapping = True;
-	pSOR->wSubpanel = NULL;
-	pSOR->pCD->pSOR = pSOR;
-
-	switch (pSOR->direction)
-	{
-	    case SLIDE_NORTH:
-		pSOR->incWidth = 0;
-		pSOR->currWidth = pCD->frameInfo.width;
-		pSOR->currHeight = pSOR->incHeight;
-		pSOR->currX = pCD->frameInfo.x;
-		pSOR->currY = pCD->frameInfo.y +
-		    (pCD->frameInfo.height - pSOR->currHeight);
-		break;
-
-	    case SLIDE_SOUTH:
-		pSOR->incWidth = 0;
-		pSOR->currWidth = pCD->frameInfo.width;
-		pSOR->currHeight = pSOR->incHeight;
-		pSOR->currX = pCD->frameInfo.x;
-		pSOR->currY = pCD->frameInfo.y;
-		break;
-	}
-
-	/*
-	 * Create screening window to hide the slide-up from button
-	 * events until it is all the way up.
-	 */
-	mask = CWOverrideRedirect;
-	window_attribs.override_redirect = True;
-	pSOR->coverWin = XCreateWindow(DISPLAY,
-			    RootWindow (DISPLAY, SCREEN_FOR_CLIENT(pCD)),
-			    pSOR->currX, pSOR->currY,
-			    pSOR->currWidth, pSOR->currHeight, 0,
-			    CopyFromParent,InputOnly,CopyFromParent,
-			    mask, &window_attribs);
-
-	/*
-	 * Put screen window above the slide-up client
-	 */
-        mask = CWStackMode | CWSibling;
-        window_changes.stack_mode = Above;
-        window_changes.sibling = pCD->clientFrameWin;
-        XConfigureWindow (DISPLAY, pSOR->coverWin, mask, &window_changes);
-
-	/*
-	 * Start slide-up processing
-	 */
-	XMoveResizeWindow (DISPLAY, pSOR->coverWin, pSOR->currX, pSOR->currY,
-	    pSOR->currWidth, pSOR->currHeight);
-	XMoveResizeWindow (DISPLAY, pCD->clientFrameWin,
-	    pSOR->currX, pSOR->currY, pSOR->currWidth, pSOR->currHeight);
-	XMapWindow (DISPLAY, pSOR->coverWin);
-	XMapWindow (DISPLAY, pCD->clientFrameWin);
-	XSync (DISPLAY, False);
-
-	XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
-			SlideOutTimerProc, (XtPointer)pSOR);
-
-	wmGD.iSlideUpsInProgress += 1;
-
-    }
-    else
-    {
-	/*
-	 * Not sliding because no direction specified or our window
-	 * is just a little guy.
-	 */
-	XMapWindow (DISPLAY, pCD->clientFrameWin);
-	if (pSOR)
-	{
-	    XtFree ((char *) pSOR);
-	    pCD->pSOR = NULL;
-	}
-    }
-
-} /* END OF FUNCTION SlideOutWindow */
-
-
-
-/*************************************<->*************************************
- *
- *  SlideSubpanelBackIn (pCD, wSubpanel)
- *
- *
- *  Description:
- *  -----------
- *  Slides a subpanel back in
- *
- *
- *  Inputs:
- *  ------
- *  pCD	= pointer to  client data
- *  wSubpanel = subpanel widget to unmanage
- *
- *  Comment:
- *  -------
- *
- *************************************<->***********************************/
-
-void
-SlideSubpanelBackIn (ClientData *pCD, Widget wSubpanel)
-{
-    SlideOutRec *pSOR;
-
-    if (pCD->pSOR)
-    {
-	pSOR = pCD->pSOR;
-
-	/*
-	 *  Hmmm. We're already sliding this window.
-	 *  If we're supposed to go in the other direction,
-	 *  then turn it around.
-	 */
-	if (pSOR->mapping == False)
-	{
-	    /*
-	     * We're already unmapping this guy, ignore this
-	     * and finish what we've already got going.
-	     */
-	    return;
-	}
-	else
-	{
-	    /*
-	     * We're mapping this guy. Reverse course!!
-	     */
-	    pSOR->mapping = False;
-	    pSOR->wSubpanel = wSubpanel;
-
-	    /* handle the rest on the next timeout */
-	    return;
-	}
-    }
-
-    pSOR = (SlideOutRec *) XtMalloc (sizeof(SlideOutRec));
-    if (pSOR)
-    {
-	/*
-	 * Compute this ahead of time to check if our window
-	 * is short. If it is, we'll just unmap it, avoiding
-	 * a lot of extra work.
-	 */
-	pSOR->incHeight = (Dimension) (DisplayHeight(DISPLAY,
-		SCREEN_FOR_CLIENT(pCD))/SLIDE_UP_DIVISOR);
-    }
-
-    if ((pCD->slideDirection != SLIDE_NOT) && pSOR &&
-	(pSOR->incHeight < pCD->frameInfo.height))
-    {
-	XSetWindowAttributes window_attribs;
-	XWindowChanges window_changes;
-	unsigned long mask;
-
-	/*
-	 * Set up data for processing slide up
-	 */
-	pSOR->pCD = pCD;
-	pSOR->interval = SLIDE_UP_INTERVAL;
-	pSOR->direction = pCD->slideDirection;
-	pSOR->mapping = False;
-	pSOR->wSubpanel = wSubpanel;
-	pSOR->pCD->pSOR = pSOR;
-
-	pSOR->incWidth = 0;
-	pSOR->currWidth = pCD->frameInfo.width;
-	pSOR->currHeight = pCD->frameInfo.height;
-	pSOR->currX = pCD->frameInfo.x;
-	pSOR->currY = pCD->frameInfo.y;
-
-	switch (pSOR->direction)
-	{
-	    case SLIDE_NORTH:
-		pSOR->currHeight -= pSOR->incHeight;
-		pSOR->currY += pSOR->incHeight;
-		break;
-
-	    case SLIDE_SOUTH:
-		pSOR->currHeight -= pSOR->incHeight;
-		break;
-	}
-
-	/*
-	 * Create screening window to hide the slide-up from button
-	 * events until it is all the way up.
-	 */
-	mask = CWOverrideRedirect;
-	window_attribs.override_redirect = True;
-	pSOR->coverWin = XCreateWindow(DISPLAY,
-			    RootWindow (DISPLAY, SCREEN_FOR_CLIENT(pCD)),
-			    pSOR->currX, pSOR->currY,
-			    pSOR->currWidth, pSOR->currHeight, 0,
-			    CopyFromParent,InputOnly,CopyFromParent,
-			    mask, &window_attribs);
-
-	/*
-	 * Put screen window above the slide-up client
-	 */
-	mask = CWStackMode | CWSibling;
-	window_changes.stack_mode = Above;
-	window_changes.sibling = pCD->clientFrameWin;
-	XConfigureWindow (DISPLAY, pSOR->coverWin, mask, &window_changes);
-
-	/*
-	 * Start slide-up processing
-	 */
-	XMapWindow (DISPLAY, pSOR->coverWin);
-
-	if (pSOR->currHeight > 0)
-	{
-	    XMoveResizeWindow (DISPLAY, pCD->clientFrameWin,
-		pSOR->currX, pSOR->currY,
-		pSOR->currWidth, pSOR->currHeight);
-
-	    XMoveResizeWindow (DISPLAY, pSOR->coverWin,
-		pSOR->currX, pSOR->currY,
-		pSOR->currWidth, pSOR->currHeight);
-
-	    XSync (DISPLAY, False);
-	}
-
-	XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
-			SlideOutTimerProc, (XtPointer)pSOR);
-
-	wmGD.iSlideUpsInProgress += 1;
-
-    }
-    else
-    {
-	/*
-	 * Not sliding because no direction specified or our window
-	 * is just a little guy.
-	 */
-	/* Just unmanage the slide-up */
-	XtUnmanageChild (wSubpanel);
-	if (pSOR)
-	{
-	    XtFree ((char *) pSOR);
-	    pCD->pSOR = NULL;
-	}
-    }
-
-} /* END OF FUNCTION SlideOutWindow */
-#endif /* PANELIST */
 
 
 /*************************************<->*************************************
@@ -1387,27 +725,14 @@ void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 	    CvtIconPlaceToPosition (&pWS->IPData, ICON_PLACE(pCD),
 				    &ICON_X(pCD), &ICON_Y(pCD));
 
-#ifndef WSM
 	    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pCD),
 		ICON_X(pCD), ICON_Y(pCD));
-#endif /* WSM */
 
         }
 
         pWS->IPData.placeList[ICON_PLACE(pCD)].pCD = pCD;
     }
 
-#ifdef WSM
-    /*
-     * If icon on root window and this workspace is active, the
-     * make sure it's in the right place.
-     */
-    if ((pWS == pSD->pActiveWS) && !P_ICON_BOX(pCD))
-    {
-	XMoveWindow (DISPLAY, ICON_FRAME_WIN(pCD),
-	    ICON_X(pCD), ICON_Y(pCD));
-    }
-#endif /* WSM */
     if (pCD->iconWindow)
     {
         XMapWindow (DISPLAY, pCD->iconWindow);
@@ -1458,60 +783,8 @@ void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 			     &pCD->clientEntry);
 	}
 
-#ifdef WSM
-        if (pWS == pSD->pActiveWS)
-	{
-	    XMapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
-	}
-#else /* WSM */
 	XMapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
-#endif /* WSM */
     }
 
 } /* END OF FUNCTION ShowIconForMinimizedClient */
 
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  ShowAllIconsForMinimizedClient (pCD)
- *
- *
- *  Description:
- *  -----------
- *  This function places icons in all the workspaces for the minimized
- *  client. Since there is only one clientState per client (not per
- *  workspace), this loops over all workspace in which the client
- *  resides and places an icon in each.
- *
- *
- *  Inputs:
- *  ------
- *  pCD	= pointer to  client data
- *
- *  Comments:
- *  ---------
- *  This operates by setting up the currentWsc index for each workspace
- *  and calling ShowIconForMinimizedClient, which makes heavy use of
- *  the macros that use the currentWsc index.
- *
- *************************************<->***********************************/
-
-void ShowAllIconsForMinimizedClient (ClientData *pCD)
-{
-    int saveWsc = pCD->currentWsc;
-    int tmpWsc;
-    WmWorkspaceData *pWS;
-
-    for (tmpWsc = 0; tmpWsc < pCD->numInhabited; tmpWsc++)
-    {
-	pCD->currentWsc = tmpWsc;
-	pWS = GetWorkspaceData (PSD_FOR_CLIENT(pCD),
-				    pCD->pWsList[tmpWsc].wsID);
-	ShowIconForMinimizedClient(pWS, pCD);
-    }
-
-    pCD->currentWsc = saveWsc;
-
-} /* END OF FUNCTION ShowAllIconsForMinimizedClient */
-#endif /* WSM */

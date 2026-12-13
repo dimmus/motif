@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: LabelG.c /main/24 1999/01/26 15:31:18 mgreess $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "BaseClassI.h"
 #include "CacheI.h"
 #include "ColorI.h"
@@ -1395,24 +1387,6 @@ static void Initialize(Widget req, Widget new_w, ArgList args, Cardinal *num_arg
     LabG_Alignment(new_w) = XmALIGNMENT_CENTER;
   if (!XmRepTypeValidValue(XmRID_PIXMAP_PLACEMENT, LabG_PixmapPlacement(new_w), new_w))
     LabG_PixmapPlacement(new_w) = XmPIXMAP_LEFT;
-#ifndef NO_XM_1_2_BC
-  /*
-   * Some pre-Motif 2.0 XmManager subclasses may be bypassing the
-   * synthetic resouce GetValues hook and passing us the manager's raw
-   * string_direction field (which is now a layout_direction).  Fixup
-   * the common/simple cases.
-   */
-  switch (LabG_StringDirection(lw)) {
-    case XmLEFT_TO_RIGHT:
-    case XmRIGHT_TO_LEFT:
-      /* These string directions are erroneous uses of layout directions. */
-      LabG_StringDirection(lw) = XmDirectionToStringDirection(LabG_StringDirection(lw));
-      break;
-    default:
-      /* Other unknown layout directions will still get a warning. */
-      break;
-  }
-#endif
   /* If layout_direction is set, it overrides string_direction.
    * If string_direction is set, but not layout_direction, use
    *	string_direction value.

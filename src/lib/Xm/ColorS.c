@@ -24,9 +24,6 @@
 /************************************************************
  *       INCLUDE FILES
  ************************************************************/
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "ColorSP.h"
 #include "XmI.h"
 #include <Xm/ButtonBox.h>
@@ -84,9 +81,6 @@ static void CreateSelectorRadio(XmColorSelectorWidget, ArgList, Cardinal);
 static void CreateColorWindow(XmColorSelectorWidget, ArgList, Cardinal);
 static void NoPrivateColormaps(XmColorSelectorWidget, Pixel, XColor, char *);
 static void PrivateColormaps(XmColorSelectorWidget, Pixel, XColor, char *);
-#ifdef notdef
-static void CreateTypes(XmColorSelectorWidget, Widget, ArgList, Cardinal);
-#endif
 static int CmpColors(const void *, const void *);
 static char *find_name(char *);
 static int GetVisual(XmColorSelectorWidget);

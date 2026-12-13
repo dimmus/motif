@@ -15,8 +15,8 @@ Environment; The Open Group released it under the LGPL in 2012.
 
 This tree continues Motif 2.3.8, the last upstream release, as version
 **2.5.0**.  It keeps the Motif 2.x API but is **not binary compatible**
-with 2.3.8: the libraries have SONAME 5 (`libXm.so.5`, `libMrm.so.5`,
-`libUil.so.5`) and programs built against 2.3.8 have to be recompiled.
+with 2.3.8: the libraries have SONAME 6 (`libXm.so.6`, `libMrm.so.6`,
+`libUil.so.6`) and programs built against 2.3.8 have to be recompiled.
 See [CHANGELOG.md](CHANGELOG.md) for what changed and
 [SECURITY.md](SECURITY.md) for the security fixes and how to report
 vulnerabilities.
@@ -316,7 +316,7 @@ src/bin/wml      the WML tools that generate the UIL compiler tables
 src/bin/utils    build-time tools (makestrs, mkcatdefs, mkmsgcat)
 src/examples     example programs
 src/tests        the tests, fuzzers, benchmarks and layout A/B harness
-include          config.h.in and stub CDE headers for the build
+include          stub CDE headers for the build
 data             sample key bindings, bitmaps and the pkg-config templates
 localized        translated message catalogs
 doc              manual pages and documentation

@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: MessageB.c /main/18 1999/10/13 16:17:09 mgreess $"
-#  endif
-#endif
 #include "BulletinBI.h"
 #include "GeoUtilsI.h"
 #include "ImageCachI.h"

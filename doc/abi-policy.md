@@ -8,17 +8,22 @@ has to break it.  It covers `libXm`, `libMrm` and `libUil`.
 
 | Library | SONAME        | Version node | File version |
 |---------|---------------|--------------|--------------|
-| libXm   | `libXm.so.5`  | `XM_2.5`     | 5.0.0        |
-| libMrm  | `libMrm.so.5` | `MRM_2.5`    | 5.0.0        |
-| libUil  | `libUil.so.5` | `UIL_2.5`    | 5.0.0        |
+| libXm   | `libXm.so.6`  | `XM_2.6`     | 6.0.0        |
+| libMrm  | `libMrm.so.6` | `MRM_2.6`    | 6.0.0        |
+| libUil  | `libUil.so.6` | `UIL_2.6`    | 6.0.0        |
 
 Upstream Motif 2.3 ships SONAME 4.  This tree is not binary compatible
-with it, so it uses SONAME 5; the reasons are listed next to
-`MOTIF_SOVERSION` in the top-level `CMakeLists.txt`.  In short, the
-instance records of every widget and gadget changed size, and the
-`_XmStrings` tables were re-ordered.  Programs and widgets built against
-2.3.x must be rebuilt.  libMrm and libUil link libXm, so all three
-change SONAME together.
+with it, so it uses SONAME 6; the reasons for the first bump (4 → 5)
+are listed next to `MOTIF_SOVERSION` in the top-level `CMakeLists.txt`.
+In short, the instance records of every widget and gadget changed size,
+and the `_XmStrings` tables were re-ordered.  The second bump (5 → 6)
+removed the Motif 1.2/2.0 backward-compatibility layer: the `Obso*.c`
+sources, their 117 exported symbols and the `NO_XM_1_2_BC` runtime
+fix-ups (see the release notes).  Programs and widgets built against
+2.3.x must be rebuilt; those built against this tree's SONAME 5 also
+have to be rebuilt if they use any symbol the compatibility layer
+carried.  libMrm and libUil link libXm, so all three change SONAME
+together.
 
 ## What is the API
 
@@ -120,10 +125,10 @@ working with a newer one.  So:
   previous one, named after the release that adds them:
 
   ```
-  XM_2.6 {
+  XM_2.7 {
     global:
       XmNewFunction;
-  } XM_2.5;
+  } XM_2.6;
   ```
 
   Every function or variable that an installed header declares must be
@@ -236,9 +241,10 @@ all their types in its debug information
 
 What `abi-check.sh upstream-2.3.8` finds between upstream 2.3.8, in its
 default configuration (which defines `OM22_COMPATIBILITY`), and this
-tree, on x86-64.  These are the differences that SONAME 5 stands for;
-the script and `tools/dev/env/ci/abi/upstream-2.3.8.suppr` suppress
-them, so that the CI job reports any other one.
+tree, on x86-64.  These were the differences that SONAME 5 stood for,
+and still hold under SONAME 6; the script and
+`tools/dev/env/ci/abi/upstream-2.3.8.suppr` suppress them, so that the
+CI job reports any other one.
 
 - The SONAMEs: `libXm.so.4`, `libMrm.so.4`, `libUil.so.4` upstream.
 - The exported symbols: of upstream's 3181 libXm, 329 libMrm and 434

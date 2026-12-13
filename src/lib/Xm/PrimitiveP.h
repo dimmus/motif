@@ -92,18 +92,11 @@ typedef struct _XmPrimitivePart {
   GC top_shadow_GC;
   GC bottom_shadow_GC;
   /* New fields in Motif 2.0 */
-#  ifndef XM_PART_BC
   XtCallbackList convert_callback; /* Selection convert callback */
   XtCallbackList popup_handler_callback;
   XmDirection layout_direction;
-#  endif
 } XmPrimitivePart;
-#  ifdef XM_PART_BC
-extern XmDirection XmPrimLayoutDir;
-#    define XmPrim_layout_direction(w) (XmPrimLayoutDir)
-#  else
 #    define XmPrim_layout_direction(w) ((w)->primitive.layout_direction)
-#  endif
 typedef struct _XmPrimitiveRec {
   CorePart core;
   XmPrimitivePart primitive;

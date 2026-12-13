@@ -30,9 +30,6 @@
 *                                                                             *
 *  Developed by Arnaud Le Hors                                                *
 \*****************************************************************************/
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 
 void xpmCreatePixmapFromImage(Display *display, Drawable d, XImage *ximage, Pixmap *pixmap_return)

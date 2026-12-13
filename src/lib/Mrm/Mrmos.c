@@ -24,16 +24,7 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: Mrmos.c /main/7 1996/11/13 14:03:33 drk $"
-#endif
-#endif
 
 #include <X11/Intrinsic.h>
 

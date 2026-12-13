@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: VendorS.c /main/21 1999/08/09 10:49:41 mgreess $"
-#  endif
-#endif
 /* Make sure all wm properties can make it out of the resource manager */
 #include <Xm/AccColorT.h>
 #include <Xm/AtomMgr.h>
@@ -149,10 +141,6 @@ static XmDirection GetDirection(Widget);
 static void GetColors(Widget widget, XmAccessColorData color_data);
 static unsigned char GetUnitType(Widget);
 /********    End Static Function Declarations    ********/
-#ifdef DEBUG_GRABS
-static void PrintModal(XmModalData modal);
-static void PrintXmGrabs(Widget wid);
-#endif /* DEBUG_GRABS */
 char _XmVersionString[] = XmVERSION_STRING;
 static XmDestroyGrabList destroy_list;
 static unsigned short destroy_list_size;
@@ -791,13 +779,6 @@ static void AddGrab(XmVendorShellExtObject ve,
   modals[position].springLoaded = springLoaded;
   xmDisplay->display.numModals++;
   XtAddGrab((Widget)shell, exclusive, springLoaded);
-#ifdef DEBUG_GRABS
-  printf("AddGrab: XtAddGrab( %s, excl: %d, spring: %d); grabber: %s\n",
-         shell->core.name,
-         exclusive,
-         springLoaded,
-         origKid ? origKid->ext.logicalParent->core.name : "NULL");
-#endif
   /* If the shell gets destroyed, we don't have to worry about removing
    * the Xt grab, but we do have to remove the ve from the list of modals.
    * Should the client_data be ve or origKid?
@@ -831,10 +812,6 @@ static void RemoveGrab(XmVendorShellExtObject ve, Boolean being_destroyed, Widge
     }
     XtRemoveCallback(shell, XmNdestroyCallback, RemoveGrabCallback, (XtPointer)ve);
   }
-#ifdef DEBUG_GRABS
-  printf("\n**** Entering RemoveGrab on %s (0x%x) ****\n", shell->core.name, ve);
-  PrintXmGrabs((Widget)shell);
-#endif
   xmDisplay = (XmDisplay)XmGetXmDisplay(XtDisplay(shell));
   modals = xmDisplay->display.modals;
   numModals = xmDisplay->display.numModals;
@@ -842,17 +819,11 @@ static void RemoveGrab(XmVendorShellExtObject ve, Boolean being_destroyed, Widge
     if ((modals[i].wid == shell) && (modals[i].ve == ve))
       numRemoves++;
   }
-#ifdef DEBUG_GRABS
-  printf("RemoveGrab: numRemoves: %d\n", numRemoves);
-#endif
   if (numRemoves == 0)
     return;
   if (!being_destroyed)
     for (i = 0; i < numRemoves; i++) {
       XtRemoveGrab((Widget)shell);
-#ifdef DEBUG_GRABS
-      printf("RemoveGrab: XtRemoveGrab( %s)\n", ((Widget)shell)->core.name);
-#endif
     }
   /* Add back all the grabs that were flushed by the removes */
   /*
@@ -894,20 +865,10 @@ static void RemoveGrab(XmVendorShellExtObject ve, Boolean being_destroyed, Widge
       modals[i] = modals[i + incr];
       if (!(modals[i].wid->core.being_destroyed)) {
         XtAddGrab(modals[i].wid, modals[i].exclusive, modals[i].springLoaded);
-#ifdef DEBUG_GRABS
-        printf("RemoveGrab: XtAddGrab( %s, excl: %d, spring: %d)\n",
-               modals[i].wid->core.name,
-               modals[i].exclusive,
-               modals[i].springLoaded);
-#endif
       }
     }
   }
   xmDisplay->display.numModals -= numRemoves;
-#ifdef DEBUG_GRABS
-  printf("\n**** Leaving RemoveGrab on %s (0x%x) ****\n", shell->core.name, ve);
-  PrintXmGrabs((Widget)shell);
-#endif
 }
 
 /* ARGSUSED */
@@ -1081,10 +1042,6 @@ static void PopupCallback(Widget shellParent, XtPointer closure, XtPointer callD
   ve->vendor.grab_kind = grab_kind;
   if (grabCousins)
     AddCousinsToGrabList((Widget)ve->desktop.parent, (Widget)ve, (Widget)ve);
-#ifdef DEBUG_GRABS
-  printf("\n**** After popup: ****\n");
-  PrintXmGrabs(shellParent);
-#endif
 }
 
 /************************************************************************
@@ -1100,10 +1057,6 @@ static void PopdownCallback(Widget shellParent, /* unused */
   XmVendorShellExtObject ve = (XmVendorShellExtObject)closure;
   if (ve->vendor.grab_kind != XtGrabNone)
     RemoveGrab(ve, False, NULL);
-#ifdef DEBUG_GRABS
-  printf("\n**** After popdown: ****\n");
-  PrintXmGrabs(shellParent);
-#endif
 }
 
 static Widget GetNextShell(Widget vw)
@@ -2553,26 +2506,3 @@ void _XmDefaultVisualResources(Widget widget)
     }
   }
 }
-#ifdef DEBUG_GRABS
-static void PrintModal(XmModalData modal)
-{
-  printf("log_p: %s, grabber: %s, excl: %d, spring: %d, ve: 0x%x\n",
-         modal->wid->core.name,
-         (modal->grabber ? modal->grabber->ext.logicalParent->core.name : "NULL"),
-         modal->exclusive,
-         modal->springLoaded,
-         modal->ve);
-}
-
-static void PrintXmGrabs(Widget wid)
-{
-  XmDisplay disp = (XmDisplay)XmGetXmDisplay(XtDisplay(wid));
-  XmModalData modals = disp->display.modals;
-  Cardinal nmodals = disp->display.numModals;
-  Cardinal cnt = 0;
-  while (cnt < nmodals) {
-    PrintModal(&(modals[cnt]));
-    ++cnt;
-  }
-}
-#endif /* DEBUG_GRABS */

@@ -143,13 +143,6 @@ set(XM_SRCS2
     Log.c
 )
 
-set(XM_OBSO_SRCS
-    Obso1_2.c
-    ObsoStr.c
-    ObsoXme.c
-    Obso2_0.c
-)
-
 set(XM_XPM_SRCS
     XpmAttrib.c
     XpmCrIFrDat.c
@@ -303,7 +296,6 @@ add_custom_target(xm_strings ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/XmStrDefs.c
 set(XM_ALL_SRCS
     ${XM_SRCS1}
     ${XM_SRCS2}
-    ${XM_OBSO_SRCS}
     ${XM_XPM_SRCS}
     ${XM_NEW_WID_SRCS}
     ${XM_EXTRA_SRCS}

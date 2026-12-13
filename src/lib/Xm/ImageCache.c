@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: ImageCache.c /main/44 1998/10/06 17:26:25 samborn $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "BitmapsI.h"   /* for built-in images */
 #include "ColorI.h"     /* for _XmSearchColorCache() */
 #include "HashI.h"      /* for hash table routines. */
@@ -1617,32 +1609,6 @@ static Boolean CleanPixmapMapProc(XmHashKey key, /* unused */
   /* never return True: remove all pixmap keyed on this print shell */
   return False;
 }
-#ifdef XP_DEBUG
-static Boolean PrintPixmapMapProc(XmHashKey key, /* unused */
-                                  XtPointer value,
-                                  XtPointer data)
-{
-  PixmapData *entry = (PixmapData *)value;
-  CleanKey *ck = (CleanKey *)data;
-  printf("entry->screen %d\n", entry->screen);
-  printf("entry->print_shell %d\n", entry->print_shell);
-  printf("entry->image_name %s\n", entry->image_name);
-  printf("entry->pixmap %d\n\n", entry->pixmap);
-  return False;
-}
-
-static Boolean PrintGCMapProc(XmHashKey key, /* unused */
-                              XtPointer value,
-                              XtPointer data)
-{
-  GCData *entry = (GCData *)value;
-  CleanKey *ck = (CleanKey *)data;
-  printf("entry->screen %d\n", entry->screen);
-  printf("entry->print_shell %d\n", entry->print_shell);
-  printf("entry->gc %d\n\n", entry->gc);
-  return False;
-}
-#endif
 /******
  This is called from PrintShell.Destroy to invalidate the
  GCs and Pixmap used for a given print shell and from Screen.destroy,

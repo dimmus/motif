@@ -40,9 +40,6 @@
  * Lorens Younes (d93-hyo@nada.kth.se) 4/96
  */
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 #include <ctype.h>
 LFUNC(xpmVisualType, int, (Visual * visual));
@@ -52,7 +49,6 @@ LFUNC(AllocColor,
 LFUNC(FreeColors,
       int,
       (Display * display, Colormap colormap, Pixel *pixels, int n, void *closure));
-#ifndef FOR_MSW
 LFUNC(SetCloseColor,
       int,
       (Display * display,
@@ -68,9 +64,6 @@ LFUNC(SetCloseColor,
        int ncols,
        XpmAllocColorFunc allocColor,
        void *closure));
-#else
-/* let the window system take care of close colors */
-#endif
 LFUNC(SetColor,
       int,
       (Display * display,
@@ -112,7 +105,6 @@ LFUNC(CreateColors,
        unsigned int *nalloc_pixels,
        Pixel *used_pixels,
        unsigned int *nused_pixels));
-#ifndef FOR_MSW
 LFUNC(ParseAndPutPixels,
       int,
       (xpmData * data,
@@ -126,24 +118,6 @@ LFUNC(ParseAndPutPixels,
        Pixel *image_pixels,
        XImage *mask,
        Pixel *mask_pixels));
-#else /* FOR_MSW */
-LFUNC(ParseAndPutPixels,
-      int,
-      (Display * dc,
-       xpmData *data,
-       unsigned int width,
-       unsigned int height,
-       unsigned int ncolors,
-       unsigned int cpp,
-       XpmColor *colorTable,
-       xpmHashTable *hashtable,
-       XImage *image,
-       Pixel *image_pixels,
-       XImage *mask,
-       Pixel *mask_pixels));
-#endif
-#ifndef FOR_MSW
-#  ifndef AMIGA
 /* XImage pixel routines */
 LFUNC(PutImagePixels,
       void,
@@ -192,26 +166,6 @@ LFUNC(PutPixel16LSB, int, (XImage * ximage, int x, int y, unsigned long pixel));
 LFUNC(PutPixel8, int, (XImage * ximage, int x, int y, unsigned long pixel));
 LFUNC(PutPixel1MSB, int, (XImage * ximage, int x, int y, unsigned long pixel));
 LFUNC(PutPixel1LSB, int, (XImage * ximage, int x, int y, unsigned long pixel));
-#  else  /* AMIGA */
-LFUNC(APutImagePixels,
-      void,
-      (XImage * ximage,
-       unsigned int width,
-       unsigned int height,
-       unsigned int *pixelindex,
-       Pixel *pixels));
-#  endif /* AMIGA */
-#else    /* FOR_MSW */
-/* FOR_MSW pixel routine */
-LFUNC(MSWPutImagePixels,
-      void,
-      (Display * dc,
-       XImage *image,
-       unsigned int width,
-       unsigned int height,
-       unsigned int *pixelindex,
-       Pixel *pixels));
-#endif   /* FOR_MSW */
 #if !HAVE_STRCASECMP
 FUNC(xpmstrcasecmp, int, (char *s1, char *s2));
 
@@ -238,8 +192,6 @@ int xpmstrcasecmp(char *s1, char *s2)
  */
 static int xpmVisualType(Visual *visual)
 {
-#ifndef FOR_MSW
-#  ifndef AMIGA
   switch (visual->class) {
     case StaticGray:
     case GrayScale:
@@ -254,14 +206,6 @@ static int xpmVisualType(Visual *visual)
     default:
       return (XPM_COLOR);
   }
-#  else
-  /* set the key explicitly in the XpmAttributes to override this */
-  return (XPM_COLOR);
-#  endif
-#else
-  /* there should be a similar switch for MSW */
-  return (XPM_COLOR);
-#endif
 }
 
 typedef struct {
@@ -293,7 +237,6 @@ static int AllocColor(Display *display,
   status = XAllocColor(display, colormap, xcolor);
   return status != 0 ? 1 : 0;
 }
-#ifndef FOR_MSW
 /*
  * set a close color in case the exact one can't be set
  * return 0 if success, 1 otherwise.
@@ -436,11 +379,6 @@ static int SetCloseColor(Display *display,
             * re-read... */
       if (n == ITERATIONS - 1)
         XGrabServer(display);
-#  if 0
-	    if (visual->class == DirectColor) {
-		/* TODO */
-	    } else
-#  endif
       XQueryColors(display, colormap, cols, ncols);
     }
   }
@@ -452,10 +390,6 @@ static int SetCloseColor(Display *display,
                    ((attributes->valuemask & XpmRGBCloseness) && \
                     (attributes->red_closeness != 0 || attributes->green_closeness != 0 || \
                      attributes->blue_closeness != 0)))
-#else
-/* FOR_MSW part */
-/* nothing to do here, the window system does it */
-#endif
 /*
  * set the color pixel related to the given colorname,
  * return 0 if success, 1 otherwise.
@@ -485,7 +419,6 @@ static int SetColor(Display *display,
     if (status < 0) /* parse color failed */
       return (1);
     if (status == 0) {
-#ifndef FOR_MSW
       if (USE_CLOSECOLOR)
         return (SetCloseColor(display,
                               colormap,
@@ -501,26 +434,17 @@ static int SetColor(Display *display,
                               allocColor,
                               closure));
       else
-#endif /* ndef FOR_MSW */
         return (1);
     }
     else
       alloc_pixels[(*nalloc_pixels)++] = xcolor.pixel;
     *image_pixel = xcolor.pixel;
-#ifndef FOR_MSW
     *mask_pixel = 1;
-#else
-    *mask_pixel = RGB(0, 0, 0);
-#endif
     used_pixels[(*nused_pixels)++] = xcolor.pixel;
   }
   else {
     *image_pixel = 0;
-#ifndef FOR_MSW
     *mask_pixel = 0;
-#else
-    *mask_pixel = RGB(255, 255, 255);
-#endif
     /* store the color table index */
     *mask_pixel_index = color_index;
   }
@@ -585,36 +509,15 @@ static int CreateColors(Display *display,
     closure = attributes->color_closure;
   else
     closure = NULL;
-#ifndef FOR_MSW
   if (USE_CLOSECOLOR) {
     /* originally from SetCloseColor */
-#  if 0
-	if (visual->class == DirectColor) {
-	    /*
-	     * TODO: Implement close colors for DirectColor visuals. This is
-	     * difficult situation. Chances are that we will never get here,
-	     * because any machine that supports DirectColor will probably
-	     * also support TrueColor (and probably PseudoColor). Also,
-	     * DirectColor colormaps can be very large, so looking for close
-	     * colors may be too slow.
-	     */
-	} else {
-#  endif
     unsigned int i;
-#  ifndef AMIGA
     ncols = visual->map_entries;
-#  else
-    ncols = colormap->Count;
-#  endif
     cols = (XColor *)XpmCalloc(ncols, sizeof(XColor));
     for (i = 0; i < ncols; ++i)
       cols[i].pixel = i;
     XQueryColors(display, colormap, cols, ncols);
-#  if 0
-	}
-#  endif
   }
-#endif /* ndef FOR_MSW */
   switch (key) {
     case XPM_MONO:
       default_index = 2;
@@ -884,8 +787,6 @@ int XpmCreateImageFromXpmImage(Display *display,
                                &ximage);
     if (ErrorStatus != XpmSuccess)
       RETURN(ErrorStatus);
-#ifndef FOR_MSW
-#  ifndef AMIGA
     /*
      * set the ximage data using optimized functions for ZPixmap
      */
@@ -900,12 +801,6 @@ int XpmCreateImageFromXpmImage(Display *display,
       PutImagePixels32(ximage, image->width, image->height, image->data, image_pixels);
     else
       PutImagePixels(ximage, image->width, image->height, image->data, image_pixels);
-#  else /* AMIGA */
-    APutImagePixels(ximage, image->width, image->height, image->data, image_pixels);
-#  endif
-#else /* FOR_MSW */
-    MSWPutImagePixels(display, ximage, image->width, image->height, image->data, image_pixels);
-#endif
   }
   /* create the shape mask image */
   if (mask_pixel_index != XpmUndefPixel && shapeimage_return) {
@@ -913,15 +808,7 @@ int XpmCreateImageFromXpmImage(Display *display,
         display, visual, 1, bitmap_format, image->width, image->height, &shapeimage);
     if (ErrorStatus != XpmSuccess)
       RETURN(ErrorStatus);
-#ifndef FOR_MSW
-#  ifndef AMIGA
     PutImagePixels1(shapeimage, image->width, image->height, image->data, mask_pixels);
-#  else /* AMIGA */
-    APutImagePixels(shapeimage, image->width, image->height, image->data, mask_pixels);
-#  endif
-#else /* FOR_MSW */
-    MSWPutImagePixels(display, shapeimage, image->width, image->height, image->data, mask_pixels);
-#endif
   }
   XpmFree(image_pixels);
   XpmFree(mask_pixels);
@@ -1012,8 +899,6 @@ static int CreateXImage(Display *display,
   }
   return (XpmSuccess);
 }
-#ifndef FOR_MSW
-#  ifndef AMIGA
 /*
  * The functions below are written from X11R5 MIT's code (XImUtil.c)
  *
@@ -1246,42 +1131,6 @@ static void PutImagePixels32(XImage *image,
   unsigned int *iptr;
   unsigned int y;
   Pixel pixel;
-#    ifdef WITHOUT_SPEEDUPS
-  unsigned int x;
-  unsigned char *addr;
-  data = (unsigned char *)image->data;
-  iptr = pixelindex;
-#      if !defined(WORD64) && !defined(LONG64)
-  if (*((char *)&byteorderpixel) == image->byte_order) {
-    for (y = 0; y < height; y++)
-      for (x = 0; x < width; x++, iptr++) {
-        addr = &data[ZINDEX32(x, y, image)];
-        *((unsigned long *)addr) = pixels[*iptr];
-      }
-  }
-  else
-#      endif
-      if (image->byte_order == MSBFirst)
-    for (y = 0; y < height; y++)
-      for (x = 0; x < width; x++, iptr++) {
-        addr = &data[ZINDEX32(x, y, image)];
-        pixel = pixels[*iptr];
-        addr[0] = pixel >> 24;
-        addr[1] = pixel >> 16;
-        addr[2] = pixel >> 8;
-        addr[3] = pixel;
-      }
-  else
-    for (y = 0; y < height; y++)
-      for (x = 0; x < width; x++, iptr++) {
-        addr = &data[ZINDEX32(x, y, image)];
-        pixel = pixels[*iptr];
-        addr[0] = pixel;
-        addr[1] = pixel >> 8;
-        addr[2] = pixel >> 16;
-        addr[3] = pixel >> 24;
-      }
-#    else /* WITHOUT_SPEEDUPS */
   unsigned int bpl = image->bytes_per_line;
   unsigned char *data_ptr, *max_data;
   data = (unsigned char *)image->data;
@@ -1326,7 +1175,6 @@ static void PutImagePixels32(XImage *image,
       }
       data += bpl;
     }
-#    endif /* WITHOUT_SPEEDUPS */
 }
 
 /*
@@ -1341,26 +1189,6 @@ static void PutImagePixels16(XImage *image,
   unsigned char *data;
   unsigned int *iptr;
   unsigned int y;
-#    ifdef WITHOUT_SPEEDUPS
-  unsigned int x;
-  unsigned char *addr;
-  data = (unsigned char *)image->data;
-  iptr = pixelindex;
-  if (image->byte_order == MSBFirst)
-    for (y = 0; y < height; y++)
-      for (x = 0; x < width; x++, iptr++) {
-        addr = &data[ZINDEX16(x, y, image)];
-        addr[0] = pixels[*iptr] >> 8;
-        addr[1] = pixels[*iptr];
-      }
-  else
-    for (y = 0; y < height; y++)
-      for (x = 0; x < width; x++, iptr++) {
-        addr = &data[ZINDEX16(x, y, image)];
-        addr[0] = pixels[*iptr];
-        addr[1] = pixels[*iptr] >> 8;
-      }
-#    else  /* WITHOUT_SPEEDUPS */
   Pixel pixel;
   unsigned int bpl = image->bytes_per_line;
   unsigned char *data_ptr, *max_data;
@@ -1390,7 +1218,6 @@ static void PutImagePixels16(XImage *image,
       }
       data += bpl;
     }
-#    endif /* WITHOUT_SPEEDUPS */
 }
 
 /*
@@ -1405,14 +1232,6 @@ static void PutImagePixels8(XImage *image,
   char *data;
   unsigned int *iptr;
   unsigned int y;
-#    ifdef WITHOUT_SPEEDUPS
-  unsigned int x;
-  data = image->data;
-  iptr = pixelindex;
-  for (y = 0; y < height; y++)
-    for (x = 0; x < width; x++, iptr++)
-      data[ZINDEX8(x, y, image)] = pixels[*iptr];
-#    else  /* WITHOUT_SPEEDUPS */
   unsigned int bpl = image->bytes_per_line;
   char *data_ptr, *max_data;
   data = image->data;
@@ -1424,7 +1243,6 @@ static void PutImagePixels8(XImage *image,
       *(data_ptr++) = pixels[*(iptr++)];
     data += bpl;
   }
-#    endif /* WITHOUT_SPEEDUPS */
 }
 
 /*
@@ -1442,27 +1260,6 @@ static void PutImagePixels1(XImage *image,
     unsigned int *iptr;
     unsigned int y;
     char *data;
-#    ifdef WITHOUT_SPEEDUPS
-    unsigned int x;
-    data = image->data;
-    iptr = pixelindex;
-    if (image->bitmap_bit_order == MSBFirst)
-      for (y = 0; y < height; y++)
-        for (x = 0; x < width; x++, iptr++) {
-          if (pixels[*iptr] & 1)
-            data[ZINDEX1(x, y, image)] |= 0x80 >> (x & 7);
-          else
-            data[ZINDEX1(x, y, image)] &= ~(0x80 >> (x & 7));
-        }
-    else
-      for (y = 0; y < height; y++)
-        for (x = 0; x < width; x++, iptr++) {
-          if (pixels[*iptr] & 1)
-            data[ZINDEX1(x, y, image)] |= 1 << (x & 7);
-          else
-            data[ZINDEX1(x, y, image)] &= ~(1 << (x & 7));
-        }
-#    else  /* WITHOUT_SPEEDUPS */
     char value;
     char *data_ptr, *max_data;
     int bpl = image->bytes_per_line;
@@ -1525,7 +1322,6 @@ static void PutImagePixels1(XImage *image,
         }
         data += bpl;
       }
-#    endif /* WITHOUT_SPEEDUPS */
   }
 }
 
@@ -1562,59 +1358,6 @@ int XpmCreatePixmapFromXpmImage(Display *display,
   }
   return (ErrorStatus);
 }
-#  else  /* AMIGA */
-static void APutImagePixels(XImage *image,
-                            unsigned int width,
-                            unsigned int height,
-                            unsigned int *pixelindex,
-                            Pixel *pixels)
-{
-  unsigned int *data = pixelindex;
-  unsigned int x, y;
-  unsigned char *array;
-  XImage *tmp_img;
-  BOOL success = FALSE;
-  array = XpmMalloc((((width + 15) >> 4) << 4) * sizeof(*array));
-  if (array != NULL) {
-    tmp_img = AllocXImage((((width + 15) >> 4) << 4), 1, image->rp->BitMap->Depth);
-    if (tmp_img != NULL) {
-      for (y = 0; y < height; ++y) {
-        for (x = 0; x < width; ++x)
-          array[x] = pixels[*(data++)];
-        WritePixelLine8(image->rp, 0, y, width, array, tmp_img->rp);
-      }
-      FreeXImage(tmp_img);
-      success = TRUE;
-    }
-    XpmFree(array);
-  }
-  if (!success) {
-    for (y = 0; y < height; ++y)
-      for (x = 0; x < width; ++x)
-        XPutPixel(image, x, y, pixels[*(data++)]);
-  }
-}
-#  endif /* AMIGA */
-#else    /* FOR_MSW part follows */
-static void MSWPutImagePixels(Display *dc,
-                              XImage *image,
-                              unsigned int width,
-                              unsigned int height,
-                              unsigned int *pixelindex,
-                              Pixel *pixels)
-{
-  unsigned int *data = pixelindex;
-  unsigned int x, y;
-  HBITMAP obm;
-  obm = SelectObject(*dc, image->bitmap);
-  for (y = 0; y < height; y++) {
-    for (x = 0; x < width; x++) {
-      SetPixel(*dc, x, y, pixels[*(data++)]); /* data is [x+y*width] */
-    }
-  }
-  SelectObject(*dc, obm);
-}
-#endif   /* FOR_MSW */
 static int PutPixel1(XImage *ximage, int x, int y, unsigned long pixel)
 {
   char *src;
@@ -2062,9 +1805,6 @@ error:
   return (ErrorStatus);
 }
 static int ParseAndPutPixels(
-#ifdef FOR_MSW
-    Display *dc,
-#endif
     xpmData *data,
     unsigned int width,
     unsigned int height,
@@ -2084,18 +1824,6 @@ static int ParseAndPutPixels(
                * colors */
     {
       unsigned short colidx[256];
-#ifdef FOR_MSW
-      HDC shapedc;
-      HBITMAP obm, sobm;
-      if (shapeimage) {
-        shapedc = CreateCompatibleDC(*dc);
-        sobm = SelectObject(shapedc, shapeimage->bitmap);
-      }
-      else {
-        shapedc = NULL;
-      }
-      obm = SelectObject(*dc, image->bitmap);
-#endif
       if (ncolors > 256)
         return (XpmFileInvalid);
       bzero((char *)colidx, 256 * sizeof(short));
@@ -2107,28 +1835,14 @@ static int ParseAndPutPixels(
         for (x = 0; x < width; x++) {
           int c = xpmGetC(data);
           if (c > 0 && c < 256 && colidx[c] != 0) {
-#ifndef FOR_MSW
             XPutPixel(image, x, y, image_pixels[colidx[c] - 1]);
             if (shapeimage)
               XPutPixel(shapeimage, x, y, shape_pixels[colidx[c] - 1]);
-#else
-            SetPixel(*dc, x, y, image_pixels[colidx[c] - 1]);
-            if (shapedc) {
-              SetPixel(shapedc, x, y, shape_pixels[colidx[c] - 1]);
-            }
-#endif
           }
           else
             return (XpmFileInvalid);
         }
       }
-#ifdef FOR_MSW
-      if (shapedc) {
-        SelectObject(shapedc, sobm);
-        DeleteDC(shapedc);
-      }
-      SelectObject(*dc, obm);
-#endif
     } break;
     case (2): /* Optimize for double character
                * colors */
@@ -2166,18 +1880,9 @@ static int ParseAndPutPixels(
           if (cc1 > 0 && cc1 < 256) {
             int cc2 = xpmGetC(data);
             if (cc2 > 0 && cc2 < 256 && cidx[cc1] && cidx[cc1][cc2] != 0) {
-#ifndef FOR_MSW
               XPutPixel(image, x, y, image_pixels[cidx[cc1][cc2] - 1]);
               if (shapeimage)
                 XPutPixel(shapeimage, x, y, shape_pixels[cidx[cc1][cc2] - 1]);
-#else
-              SelectObject(*dc, image->bitmap);
-              SetPixel(*dc, x, y, image_pixels[cidx[cc1][cc2] - 1]);
-              if (shapeimage) {
-                SelectObject(*dc, shapeimage->bitmap);
-                SetPixel(*dc, x, y, shape_pixels[cidx[cc1][cc2] - 1]);
-              }
-#endif
             }
             else {
               FREE_CIDX;
@@ -2215,18 +1920,9 @@ static int ParseAndPutPixels(
             slot = xpmHashSlot(hashtable, buf);
             if (!*slot) /* no color matches */
               return (XpmFileInvalid);
-#ifndef FOR_MSW
             XPutPixel(image, x, y, image_pixels[HashColorIndex(slot)]);
             if (shapeimage)
               XPutPixel(shapeimage, x, y, shape_pixels[HashColorIndex(slot)]);
-#else
-            SelectObject(*dc, image->bitmap);
-            SetPixel(*dc, x, y, image_pixels[HashColorIndex(slot)]);
-            if (shapeimage) {
-              SelectObject(*dc, shapeimage->bitmap);
-              SetPixel(*dc, x, y, shape_pixels[HashColorIndex(slot)]);
-            }
-#endif
           }
         }
       }
@@ -2246,18 +1942,9 @@ static int ParseAndPutPixels(
                 break;
             if (a == ncolors) /* no color matches */
               return (XpmFileInvalid);
-#ifndef FOR_MSW
             XPutPixel(image, x, y, image_pixels[a]);
             if (shapeimage)
               XPutPixel(shapeimage, x, y, shape_pixels[a]);
-#else
-            SelectObject(*dc, image->bitmap);
-            SetPixel(*dc, x, y, image_pixels[a]);
-            if (shapeimage) {
-              SelectObject(*dc, shapeimage->bitmap);
-              SetPixel(*dc, x, y, shape_pixels[a]);
-            }
-#endif
           }
         }
       }

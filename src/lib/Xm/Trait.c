@@ -25,9 +25,6 @@
  * HISTORY
  */
 /* #define DEBUG */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "TraitI.h"
 #include "XmI.h"
 #include <X11/IntrinsicP.h>

@@ -28,9 +28,6 @@
  * action).  Everything else, XmNalignment included, is XmTextField's,
  * and the XmDataField* functions call the XmTextField* ones.
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "TextFI.h"
 #include "TextFSelI.h"
 #include "XmI.h"

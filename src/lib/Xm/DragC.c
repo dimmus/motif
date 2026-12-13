@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: DragC.c /main/29 1997/10/07 12:19:52 cshi $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #ifndef DEFAULT_WM_TIMEOUT
 #  define DEFAULT_WM_TIMEOUT 5000
 #endif

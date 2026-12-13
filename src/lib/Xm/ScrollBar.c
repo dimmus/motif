@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: ScrollBar.c /main/20 1997/03/10 14:52:28 dbl $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "ColorI.h"
 #include "MessagesI.h"
 #include "RepTypeI.h"
@@ -1356,29 +1348,6 @@ static void Redisplay(Widget wid, XEvent *event, Region region)
         XtHeight(sbw) -
             (2 * (sbw->primitive.highlight_thickness + sbw->primitive.shadow_thickness)));
   }
-#ifdef FUNKY_INSENSITIVE_VISUAL
-  else if (sbw->scrollBar.show_arrows) {
-    XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-    if (!(sbw->scrollBar.flags & ARROW1_AVAILABLE)) {
-      XFillRectangle(XtDisplay(sbw),
-                     XtWindow(sbw),
-                     sbw->scrollBar.unavailable_GC,
-                     sbw->scrollBar.arrow1_x,
-                     sbw->scrollBar.arrow1_y,
-                     sbw->scrollBar.arrow_width,
-                     sbw->scrollBar.arrow_height);
-    }
-    if (!(sbw->scrollBar.flags & ARROW2_AVAILABLE)) {
-      XFillRectangle(XtDisplay(sbw),
-                     XtWindow(sbw),
-                     sbw->scrollBar.unavailable_GC,
-                     sbw->scrollBar.arrow2_x,
-                     sbw->scrollBar.arrow2_y,
-                     sbw->scrollBar.arrow_width,
-                     sbw->scrollBar.arrow_height);
-    }
-  }
-#endif
   /* envelop primitive expose method for highlight */
   {
     XtExposeProc expose;
@@ -1871,24 +1840,34 @@ window background already, so we need to undo that */
       (new_w->scrollBar.maximum != current->scrollBar.maximum) ||
       (new_w->scrollBar.processing_direction != current->scrollBar.processing_direction))
   {
-    /* have to clear the current slider before setting the
-           new slider position and size */
-    if (XtIsRealized(nw))
-      XClearArea(XtDisplay((Widget)new_w),
-                 XtWindow((Widget)new_w),
-                 new_w->scrollBar.slider_x,
-                 new_w->scrollBar.slider_y,
-                 new_w->scrollBar.slider_width,
-                 new_w->scrollBar.slider_height,
-                 False);
-    /* recompute the slider size and draw in the pixmap */
-    CalcSliderRect(new_w,
-                   &(new_w->scrollBar.slider_x),
-                   &(new_w->scrollBar.slider_y),
-                   &(new_w->scrollBar.slider_width),
-                   &(new_w->scrollBar.slider_height));
-    /* redraw the slider in the pixmap */
-    DrawSliderPixmap(new_w);
+    short slider_x, slider_y, slider_width, slider_height;
+    Boolean moved;
+    /* recompute the slider size: when the range grows by one unit, as it
+     * does for each item a list adds, the slider keeps its rectangle most
+     * of the time, and then there is nothing to clear or to draw */
+    CalcSliderRect(new_w, &slider_x, &slider_y, &slider_width, &slider_height);
+    moved = (Boolean)((slider_x != new_w->scrollBar.slider_x) ||
+                      (slider_y != new_w->scrollBar.slider_y) ||
+                      (slider_width != new_w->scrollBar.slider_width) ||
+                      (slider_height != new_w->scrollBar.slider_height));
+    if (moved) {
+      /* have to clear the current slider before setting the
+                 new slider position and size */
+      if (XtIsRealized(nw))
+        XClearArea(XtDisplay((Widget)new_w),
+                   XtWindow((Widget)new_w),
+                   new_w->scrollBar.slider_x,
+                   new_w->scrollBar.slider_y,
+                   new_w->scrollBar.slider_width,
+                   new_w->scrollBar.slider_height,
+                   False);
+      new_w->scrollBar.slider_x = slider_x;
+      new_w->scrollBar.slider_y = slider_y;
+      new_w->scrollBar.slider_width = slider_width;
+      new_w->scrollBar.slider_height = slider_height;
+      /* redraw the slider in the pixmap */
+      DrawSliderPixmap(new_w);
+    }
     if (new_w->scrollBar.slider_size >= (new_w->scrollBar.maximum - new_w->scrollBar.minimum)) {
       new_w->scrollBar.flags &= ~SLIDER_AVAILABLE;
       /*
@@ -1905,7 +1884,7 @@ window background already, so we need to undo that */
         returnFlag = TRUE;
         new_w->scrollBar.flags |= SLIDER_AVAILABLE;
       }
-      else {
+      else if (moved) {
         /* directly use the pixmap that contains the slider
                        graphics, no need to call RedrawSliderWindow since the
                        cleararea and the calcrect have already been made */
@@ -2034,10 +2013,8 @@ static void Select(Widget wid, XEvent *event, String *params, Cardinal *num_para
        The endupdate is done in Release */
   XmDropSiteStartUpdate(wid);
   sbw->scrollBar.flags &= ~OPERATION_CANCELLED;
-#ifndef DEBUG_NO_SB_GRAB
   if (XtGrabKeyboard(wid, False, GrabModeAsync, GrabModeAsync, buttonEvent->time) == GrabSuccess)
     sbw->scrollBar.flags |= KEYBOARD_GRABBED;
-#endif
   XAllowEvents(XtDisplay(wid), AsyncPointer, CurrentTime);
   XAllowEvents(XtDisplay(wid), AsyncKeyboard, CurrentTime);
   if (!(sbw->scrollBar.flags & SLIDER_AVAILABLE))
@@ -2228,48 +2205,6 @@ static void Release(Widget wid,
     XtUngrabKeyboard(wid, ((XButtonPressedEvent *)event)->time);
     sbw->scrollBar.flags &= ~KEYBOARD_GRABBED;
   }
-#ifdef FUNKY_INSENSITIVE_VISUAL
-  if ((!(sbw->scrollBar.flags & ARROW1_AVAILABLE)) &&
-      (sbw->scrollBar.value > sbw->scrollBar.minimum))
-  {
-    XClearArea(XtDisplay(sbw),
-               XtWindow(sbw),
-               sbw->scrollBar.arrow1_x,
-               sbw->scrollBar.arrow1_y,
-               sbw->scrollBar.arrow_width,
-               sbw->scrollBar.arrow_height,
-               FALSE);
-    DRAWARROW(sbw,
-              sbw->primitive.top_shadow_GC,
-              sbw->primitive.bottom_shadow_GC,
-              sbw->scrollBar.arrow1_x,
-              sbw->scrollBar.arrow1_y,
-              sbw->scrollBar.arrow1_orientation);
-    sbw->scrollBar.flags |= ARROW1_AVAILABLE;
-  }
-  else if (sbw->scrollBar.value == sbw->scrollBar.minimum)
-    sbw->scrollBar.flags &= ~ARROW1_AVAILABLE;
-  if ((!(sbw->scrollBar.flags & ARROW2_AVAILABLE)) &&
-      (sbw->scrollBar.value < (sbw->scrollBar.maximum - sbw->scrollBar.slider_size)))
-  {
-    XClearArea(XtDisplay(sbw),
-               XtWindow(sbw),
-               sbw->scrollBar.arrow2_x,
-               sbw->scrollBar.arrow2_y,
-               sbw->scrollBar.arrow_width,
-               sbw->scrollBar.arrow_height,
-               FALSE);
-    DRAWARROW(sbw,
-              sbw->primitive.top_shadow_GC,
-              sbw->primitive.bottom_shadow_GC,
-              sbw->scrollBar.arrow2_x,
-              sbw->scrollBar.arrow2_y,
-              sbw->scrollBar.arrow2_orientation);
-    sbw->scrollBar.flags |= ARROW2_AVAILABLE;
-  }
-  else if (sbw->scrollBar.value == (sbw->scrollBar.maximum - sbw->scrollBar.slider_size))
-    sbw->scrollBar.flags &= ~ARROW2_AVAILABLE;
-#endif
   if (sbw->scrollBar.arrow1_selected) {
     sbw->scrollBar.arrow1_selected = False;
     DRAWARROW(sbw,
@@ -2298,27 +2233,6 @@ static void Release(Widget wid,
     ScrollCallback(
         sbw, XmCR_VALUE_CHANGED, sbw->scrollBar.value, event->xbutton.x, event->xbutton.y, event);
   }
-#ifdef FUNKY_INSENSITIVE_VISUAL
-  XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-  if (!(sbw->scrollBar.flags & ARROW1_AVAILABLE)) {
-    XFillRectangle(XtDisplay(sbw),
-                   XtWindow(sbw),
-                   sbw->scrollBar.unavailable_GC,
-                   sbw->scrollBar.arrow1_x,
-                   sbw->scrollBar.arrow1_y,
-                   sbw->scrollBar.arrow_width,
-                   sbw->scrollBar.arrow_height);
-  }
-  else if (!(sbw->scrollBar.flags & ARROW2_AVAILABLE)) {
-    XFillRectangle(XtDisplay(sbw),
-                   XtWindow(sbw),
-                   sbw->scrollBar.unavailable_GC,
-                   sbw->scrollBar.arrow2_x,
-                   sbw->scrollBar.arrow2_y,
-                   sbw->scrollBar.arrow_width,
-                   sbw->scrollBar.arrow_height);
-  }
-#endif
 }
 
 /************************************************************************
@@ -2651,61 +2565,6 @@ static void TopOrBottom(Widget wid,
           sbw, XmCR_TO_BOTTOM, sbp->value, buttonEvent->x, buttonEvent->y, (XEvent *)buttonEvent);
     }
   }
-#ifdef FUNKY_INSENSITIVE_VISUAL
-  XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-  if (sbp->value == sbp->minimum) {
-    XFillRectangle(XtDisplay(sbw),
-                   XtWindow(sbw),
-                   sbw->scrollBar.unavailable_GC,
-                   sbw->scrollBar.arrow1_x,
-                   sbw->scrollBar.arrow1_y,
-                   sbw->scrollBar.arrow_width,
-                   sbw->scrollBar.arrow_height);
-    sbw->scrollBar.flags &= ~ARROW1_AVAILABLE;
-    if (!(sbw->scrollBar.flags & ARROW2_AVAILABLE)) {
-      XClearArea(XtDisplay(sbw),
-                 XtWindow(sbw),
-                 sbw->scrollBar.arrow2_x,
-                 sbw->scrollBar.arrow2_y,
-                 sbw->scrollBar.arrow_width,
-                 sbw->scrollBar.arrow_height,
-                 FALSE);
-      DRAWARROW(sbw,
-                sbw->primitive.top_shadow_GC,
-                sbw->primitive.bottom_shadow_GC,
-                sbw->scrollBar.arrow2_x,
-                sbw->scrollBar.arrow2_y,
-                sbw->scrollBar.arrow2_orientation);
-      sbw->scrollBar.flags |= ARROW2_AVAILABLE;
-    }
-  }
-  else /* sbp->value == (sbp->maximum - sbp->slider_size) */ {
-    /*		XFillRectangle(XtDisplay(sbw), XtWindow(sbw),
-                        sbw->scrollBar.unavailable_GC,
-                        sbw->scrollBar.arrow2_x,
-                        sbw->scrollBar.arrow2_y,
-                        sbw->scrollBar.arrow_width,
-                        sbw->scrollBar.arrow_height);
-                        */
-    sbw->scrollBar.flags &= ~ARROW2_AVAILABLE;
-    if (!(sbw->scrollBar.flags & ARROW1_AVAILABLE)) {
-      XClearArea(XtDisplay(sbw),
-                 XtWindow(sbw),
-                 sbw->scrollBar.arrow1_x,
-                 sbw->scrollBar.arrow1_y,
-                 sbw->scrollBar.arrow_width,
-                 sbw->scrollBar.arrow_height,
-                 FALSE);
-      DRAWARROW(sbw,
-                sbw->primitive.top_shadow_GC,
-                sbw->primitive.bottom_shadow_GC,
-                sbw->scrollBar.arrow1_x,
-                sbw->scrollBar.arrow1_y,
-                sbw->scrollBar.arrow1_orientation);
-      sbw->scrollBar.flags |= ARROW1_AVAILABLE;
-    }
-  }
-#endif
 }
 
 /*********************************************************************
@@ -2753,19 +2612,6 @@ static void IncrementUpOrLeft(Widget wid, XEvent *event, String *params, Cardina
     new_value = sbw->scrollBar.minimum;
   if (new_value != sbw->scrollBar.value) {
     sbw->scrollBar.value = new_value;
-#ifdef FUNKY_INSENSITIVE_VISUAL
-    if ((sbw->scrollBar.value = new_value) == sbw->scrollBar.minimum) {
-      XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-      XFillRectangle(XtDisplay(sbw),
-                     XtWindow(sbw),
-                     sbw->scrollBar.unavailable_GC,
-                     sbw->scrollBar.arrow1_x,
-                     sbw->scrollBar.arrow1_y,
-                     sbw->scrollBar.arrow_width,
-                     sbw->scrollBar.arrow_height);
-      sbw->scrollBar.flags &= ~ARROW1_AVAILABLE;
-    }
-#endif
     if ((sbw->scrollBar.show_arrows) && (!(sbw->scrollBar.flags & ARROW2_AVAILABLE))) {
       XClearArea(XtDisplay(sbw),
                  XtWindow(sbw),
@@ -2833,21 +2679,6 @@ static void IncrementDownOrRight(Widget wid, XEvent *event, String *params, Card
     new_value = sbw->scrollBar.maximum - sbw->scrollBar.slider_size;
   if (new_value != sbw->scrollBar.value) {
     sbw->scrollBar.value = new_value;
-#ifdef FUNKY_INSENSITIVE_VISUAL
-    if ((sbw->scrollBar.value = new_value) ==
-        (sbw->scrollBar.maximum - sbw->scrollBar.slider_size))
-    {
-      XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-      XFillRectangle(XtDisplay(sbw),
-                     XtWindow(sbw),
-                     sbw->scrollBar.unavailable_GC,
-                     sbw->scrollBar.arrow2_x,
-                     sbw->scrollBar.arrow2_y,
-                     sbw->scrollBar.arrow_width,
-                     sbw->scrollBar.arrow_height);
-      sbw->scrollBar.flags &= ~ARROW2_AVAILABLE;
-    }
-#endif
     if ((sbw->scrollBar.show_arrows) && (!(sbw->scrollBar.flags & ARROW1_AVAILABLE))) {
       XClearArea(XtDisplay(sbw),
                  XtWindow(sbw),
@@ -2915,19 +2746,6 @@ static void PageUpOrLeft(Widget wid, XEvent *event, String *params, Cardinal *nu
     new_value = sbw->scrollBar.minimum;
   if (new_value != sbw->scrollBar.value) {
     sbw->scrollBar.value = new_value;
-#ifdef FUNKY_INSENSITIVE_VISUAL
-    if ((sbw->scrollBar.value = new_value) == sbw->scrollBar.minimum) {
-      XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-      XFillRectangle(XtDisplay(sbw),
-                     XtWindow(sbw),
-                     sbw->scrollBar.unavailable_GC,
-                     sbw->scrollBar.arrow1_x,
-                     sbw->scrollBar.arrow1_y,
-                     sbw->scrollBar.arrow_width,
-                     sbw->scrollBar.arrow_height);
-      sbw->scrollBar.flags &= ~ARROW1_AVAILABLE;
-    }
-#endif
     if ((sbw->scrollBar.show_arrows) && (!(sbw->scrollBar.flags & ARROW2_AVAILABLE))) {
       XClearArea(XtDisplay(sbw),
                  XtWindow(sbw),
@@ -2995,21 +2813,6 @@ static void PageDownOrRight(Widget wid, XEvent *event, String *params, Cardinal 
     new_value = sbw->scrollBar.maximum - sbw->scrollBar.slider_size;
   if (new_value != sbw->scrollBar.value) {
     sbw->scrollBar.value = new_value;
-#ifdef FUNKY_INSENSITIVE_VISUAL
-    if ((sbw->scrollBar.value = new_value) ==
-        (sbw->scrollBar.maximum - sbw->scrollBar.slider_size))
-    {
-      XSetClipMask(XtDisplay(sbw), sbw->scrollBar.unavailable_GC, None);
-      XFillRectangle(XtDisplay(sbw),
-                     XtWindow(sbw),
-                     sbw->scrollBar.unavailable_GC,
-                     sbw->scrollBar.arrow2_x,
-                     sbw->scrollBar.arrow2_y,
-                     sbw->scrollBar.arrow_width,
-                     sbw->scrollBar.arrow_height);
-      sbw->scrollBar.flags &= ~ARROW2_AVAILABLE;
-    }
-#endif
     if ((sbw->scrollBar.show_arrows) && (!(sbw->scrollBar.flags & ARROW1_AVAILABLE))) {
       XClearArea(XtDisplay(sbw),
                  XtWindow(sbw),

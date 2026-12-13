@@ -20,16 +20,7 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: MrmItopw.c /main/13 1996/11/13 13:59:22 drk $"
-#endif
-#endif
 
 
 /*

@@ -23,14 +23,6 @@
 /*
  * Motif Release 1.2.4
 */
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmCEvent.c /main/10 1996/08/09 15:05:39 rswiston $"
-#endif
-#endif
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
 
 /*
@@ -53,9 +45,6 @@ static char rcsid[] = "$XConsortium: WmCEvent.c /main/10 1996/08/09 15:05:39 rsw
 #include "WmFunction.h"
 #include "WmIDecor.h"
 #include "WmKeyFocus.h"
-#ifdef PANELIST
-#include "WmPanelP.h"
-#endif /* PANELIST */
 #include "WmManage.h"
 #include "WmMenu.h"
 #include "WmProperty.h"
@@ -64,9 +53,6 @@ static char rcsid[] = "$XConsortium: WmCEvent.c /main/10 1996/08/09 15:05:39 rsw
 #include "WmWinInfo.h"
 #include "WmWinList.h"
 #include "WmWinState.h"
-#ifdef WSM
-#include "WmWrkspace.h"
-#endif /* WSM */
 
 
 /*
@@ -174,9 +160,7 @@ void SetupCButtonBindings (Window window, ButtonSpec *buttonSpecs)
 Boolean WmDispatchClientEvent (XEvent *event)
 {
     ClientData * pCD = NULL;
-#ifndef	IBM_169380
     ClientData **cmap_window_data = NULL;
-#endif
     Boolean dispatchEvent = False;
 
     /*
@@ -184,15 +168,10 @@ Boolean WmDispatchClientEvent (XEvent *event)
      * an icon or a client window frame.
      */
 
-#ifndef IBM_169380
     if ((XFindContext (DISPLAY, event->xany.window, wmGD.windowContextType,
             (char **)&pCD)) &&
         (XFindContext (DISPLAY, event->xany.window, wmGD.cmapWindowContextType,
             (char **)&cmap_window_data)))
-#else
-    if (XFindContext (DISPLAY, event->xany.window, wmGD.windowContextType,
-	    (XtPointer *)&pCD))
-#endif
     {
 	/*
 	 *  Set active screen if we're not sure.
@@ -210,7 +189,6 @@ Boolean WmDispatchClientEvent (XEvent *event)
 	return (HandleEventsOnSpecialWindows (event));
     }
 
-#ifndef IBM_169380
     if (cmap_window_data)
     /*
      * Event is on a subwindow that is specified in one or more toplevel
@@ -237,7 +215,6 @@ Boolean WmDispatchClientEvent (XEvent *event)
         if (!pCD)
             pCD = cmap_window_data[0];
     }
-#endif
 
     /*
      *  Set active screen if this is not a FocusOut event.
@@ -251,10 +228,6 @@ Boolean WmDispatchClientEvent (XEvent *event)
     {
 	SetActiveScreen (PSD_FOR_CLIENT(pCD));
     }
-#ifdef WSM
-    /* Get workspace specific client data */
-    SetClientWsIndex (pCD);
-#endif /* WSM */
 
     /*
      * Handle events on top-level client windows.
@@ -337,19 +310,6 @@ Boolean WmDispatchClientEvent (XEvent *event)
 			BaseWinExposureProc (pCD);
 		    }
 		}
-#ifdef PANELIST
-		else if (pCD->clientFlags & FRONT_PANEL_BOX)
-		{
-	        /*
-		 *
-		 *  Then this client is the shell for the
-		 *  front panel and we want the toolkit to repaint
-		 *  it.
-		 *
-		 */
-		    dispatchEvent = True;
-		}
-#endif /* PANELIST */
 	    }
 	    break;
 	}
@@ -419,27 +379,7 @@ Boolean WmDispatchClientEvent (XEvent *event)
 	     * This is a request to change the state of the client window from
 	     * iconic (minimized) to normal.
 	     */
-#ifdef WSM
-            if (!ClientInWorkspace (ACTIVE_WS, pCD))
-	    {
-		if (pCD->absentMapBehavior == AMAP_BEHAVIOR_IGNORE)
-		{
-		    SetClientState (pCD, NORMAL_STATE|UNSEEN_STATE,
-				    GetTimestamp ());
-		}
-		else
-		{
-		    HonorAbsentMapBehavior(pCD);
-		    SetClientState (pCD, NORMAL_STATE, GetTimestamp ());
-		}
-	    }
-	    else
-	    {
-		SetClientState (pCD, NORMAL_STATE, GetTimestamp ());
-	    }
-#else /* WSM */
 	    SetClientState (pCD, NORMAL_STATE, GetTimestamp ());
-#endif /* WSM */
 	    break;
 	}
 
@@ -522,9 +462,6 @@ Boolean WmDispatchClientEvent (XEvent *event)
 Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
 {
     Boolean dispatchEvent = True;
-#ifdef WSM
-    WmScreenData *pSD;
-#endif /* WSM */
 
 
     /*
@@ -564,22 +501,6 @@ Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
 	}
 	dispatchEvent = False; /* don't have the toolkit dispatch the event */
     }
-#ifdef  WSM
-    else if (!XFindContext (DISPLAY, pEvent->xany.window,
-		    wmGD.mwmWindowContextType, (XtPointer *)&pSD))
-    {
-	if ((pEvent->type == PropertyNotify) &&
-	    (pEvent->xproperty.atom == wmGD.xa_DT_WM_REQUEST) &&
-	    (pEvent->xproperty.state == PropertyNewValue))
-	{
-	    HandleDtWmRequest (pSD, pEvent);
-	}
-	if (pEvent->type == ClientMessage)
-	{
-	    HandleDtWmClientMessage ((XClientMessageEvent *)pEvent);
-	}
-    }
-#endif /* WSM */
     else
     {
 	/*
@@ -899,12 +820,6 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 	    {
 		ProcessWmProtocols (pCD);
 	    }
-#ifdef WSM
-	    else if (propertyEvent->atom == wmGD.xa_DT_WORKSPACE_HINTS)
-	    {
-		(void) ProcessWorkspaceHints (pCD);
-	    }
-#endif /* WSM */
 	    else if (propertyEvent->atom == wmGD.xa_MWM_MESSAGES)
 	    {
 		if (pCD->protocolFlags & PROTOCOL_MWM_MESSAGES)
@@ -940,16 +855,12 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 		     * The client window has the colormap focus, install the
 		     * colormap.
 		     */
-#ifndef OLD_COLORMAP /* colormap */
 		    /*
 		     * We just changed the colormaps list,
 		     * so we need to re-run the whole thing.
 		     */
 		    pCD->clientCmapFlagsInitialized = 0;
 		    ProcessColormapList (ACTIVE_PSD, pCD);
-#else /* OSF original */
-		    WmInstallColormap (ACTIVE_PSD, pCD->clientColormap);
-#endif
 		}
 	    }
 	    break;
@@ -2064,9 +1975,6 @@ void HandleCEnterNotify (ClientData *pCD, XEnterWindowEvent *enterEvent)
  *	* the menu comes unposted, the new window has input focus, but no
  *	  client active decorations are changed.
  */
-#ifdef SGI_FOCUS_PATCH
-		    SetKeyboardFocus (pCD, REFRESH_LAST_FOCUS);
-#endif
 		}
 	    }
 	    if (wmGD.colormapFocusPolicy == CMAP_FOCUS_POINTER)
@@ -2483,9 +2391,7 @@ void HandleCConfigureRequest (ClientData *pCD, XConfigureRequestEvent *configure
 void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
 {
     int i;
-#ifndef	IBM_169380
     ClientData  **cmap_window_data;
-#endif
     Boolean newClientColormap = False;
 
 
@@ -2522,16 +2428,10 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
 	 * with the window.
 	 */
 
-#ifndef IBM_169380
         if ((pCD->clientCmapCount == 0) && (colorEvent->window == pCD->client))
-#endif
 	if (pCD->clientCmapCount == 0)
 	{
 	    /* no subwindow colormaps; change top-level window colormap */
-#ifdef  IBM_169380
-	    if (colorEvent->window == pCD->client)
-	    {
-#endif
 	        if (colorEvent->colormap == None)
 	        {
 	            /* use the workspace colormap */
@@ -2543,12 +2443,8 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
 	            pCD->clientColormap = colorEvent->colormap;
 		}
 		newClientColormap = True;
-#ifdef  IBM_169380
-	    }
-#endif
 	}
 
-#ifndef	IBM_169380
         if (!XFindContext (DISPLAY, colorEvent->window,
             wmGD.cmapWindowContextType, (char **)&cmap_window_data))
         {
@@ -2591,34 +2487,6 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
                 }
             }
         }
-#else
-	else
-	{
-	    /* there are subwindow colormaps */
-	    for (i = 0; i < pCD->clientCmapCount; i++)
-	    {
-		if (pCD->cmapWindows[i] == colorEvent->window)
-		{
-		    if (colorEvent->colormap == None)
-		    {
-			/* use the workspace colormap */
-			pCD->clientCmapList[i] =
-			    ACTIVE_PSD->workspaceColormap;
-		    }
-		    else
-		    {
-			pCD->clientCmapList[i] = colorEvent->colormap;
-		    }
-		    if (i == pCD->clientCmapIndex)
-		    {
-			newClientColormap = True;
-			pCD->clientColormap = pCD->clientCmapList[i];
-		    }
-		    break;
-		}
-	    }
-	}
-#endif	/* IBM_169380 */
 
 	if ((ACTIVE_PSD->colormapFocus == pCD) && newClientColormap &&
 	    ((pCD->clientState == NORMAL_STATE) ||
@@ -2677,12 +2545,6 @@ void HandleClientMessage (ClientData *pCD, XClientMessageEvent *clientEvent)
 	{
 	    newState = NORMAL_STATE;
 	}
-#ifdef WSM
-	if (!ClientInWorkspace (ACTIVE_WS, pCD))
-	{
-	    newState |= UNSEEN_STATE;
-	}
-#endif /* WSM */
 
 	SetClientState (pCD, newState, GetTimestamp ());
 

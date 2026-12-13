@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Primitive.c /main/25 1999/01/27 16:08:04 mgreess $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "BaseClassI.h"
 #include "ColorI.h"
 #include "MessagesI.h"
@@ -284,7 +276,6 @@ static XtResource resources[] = {
      XtOffsetOf(XmPrimitiveRec, primitive.user_data),
      XmRImmediate,
      (XtPointer)NULL},
-#ifndef XM_PART_BC
     {XmNpopupHandlerCallback,
      XmCCallback,
      XmRCallback,
@@ -306,11 +297,7 @@ static XtResource resources[] = {
      XtOffsetOf(XmPrimitiveRec, primitive.layout_direction),
      XmRCallProc,
      (XtPointer)_XmDirectionDefault},
-#endif
 };
-#ifdef XM_PART_BC
-XmDirection XmPrimLayoutDir = XmDEFAULT_DIRECTION;
-#endif
 /***************************************/
 /*  Definition for synthetic resources */
 static XmSyntheticResource syn_resources[] = {

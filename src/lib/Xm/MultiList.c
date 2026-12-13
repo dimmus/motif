@@ -1,6 +1,3 @@
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "I18ListI.h"
 #include "MessagesI.h"
 #include "XmI.h"

@@ -24,9 +24,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "MessagesI.h"
 #include "ScrollFramTI.h"
 #include "XmI.h"

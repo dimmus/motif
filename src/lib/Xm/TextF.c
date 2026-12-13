@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: TextF.c /main/65 1999/09/01 17:28:48 mgreess $"
-#  endif
-#endif
 #include "DestI.h"
 #include "DisplayI.h"
 #include "GMUtilsI.h"
@@ -2871,63 +2863,6 @@ static Boolean PrintableString(XmTextFieldWidget tf,
                                int n,
                                Boolean use_wchar) /* sometimes unused */
 {
-#ifdef SUPPORT_ZERO_WIDTH
-  /* some locales (such as Thai) have characters that are
-   * printable but non-spacing. These should be inserted,
-   * even if they have zero width.
-   */
-  if (tf->text.max_char_size == 1) {
-    int i;
-    if (!use_wchar) {
-      for (i = 0; i < n; i++) {
-        if (!isprint((unsigned char)str[i])) {
-          return False;
-        }
-      }
-    }
-    else {
-      char scratch[8];
-      wchar_t *ws = (wchar_t *)str;
-      for (i = 0; i < n; i++) {
-        if (wctomb(scratch, ws[i]) <= 0)
-          return False;
-        if (!isprint((unsigned char)scratch[0])) {
-          return False;
-        }
-      }
-    }
-    return True;
-  }
-  else {
-    /* tf->text.max_char_size > 1 */
-    if (use_wchar) {
-      int i;
-      wchar_t *ws = (wchar_t *)str;
-      for (i = 0; i < n; i++) {
-        if (!iswprint(ws[i])) {
-          return False;
-        }
-      }
-      return True;
-    }
-    else {
-      int i, csize;
-      wchar_t wc;
-      for (i = 0, csize = mblen(str, tf->text.max_char_size); i < n;
-           i += csize, csize = mblen(&(str[i]), tf->text.max_char_size))
-      {
-        if (csize < 0)
-          return False;
-        if (mbtowc(&wc, &(str[i]), tf->text.max_char_size) <= 0)
-          return False;
-        if (!iswprint(wc)) {
-          return False;
-        }
-      }
-    }
-    return True;
-  }
-#else /* SUPPORT_ZERO_WIDTH */
   if (TextF_UseFontSet(tf)) {
     if (use_wchar)
       return (XwcTextEscapement((XFontSet)TextF_Font(tf), (wchar_t *)str, n) != 0);
@@ -2972,7 +2907,6 @@ static Boolean PrintableString(XmTextFieldWidget tf,
       return (XTextWidth(TextF_Font(tf), str, n) != 0);
     }
   }
-#endif /* SUPPORT_ZERO_WIDTH */
 }
 
 /****************************************************************
@@ -6218,10 +6152,6 @@ static void Resize(Widget w)
   XmTextFieldWidget tf = (XmTextFieldWidget)w;
   int text_width, new_width, offset;
   tf->text.do_resize = False;
-#ifdef AS_TEXTFIELD
-  tf->text.h_offset = TextF_MarginWidth(tf) + tf->primitive.shadow_thickness +
-                      tf->primitive.highlight_thickness;
-#else
   new_width = tf->core.width - (2 * (TextF_MarginWidth(tf) + tf->primitive.shadow_thickness +
                                      tf->primitive.highlight_thickness));
   offset = tf->text.h_offset - (TextF_MarginWidth(tf) + tf->primitive.shadow_thickness +
@@ -6240,7 +6170,6 @@ static void Resize(Widget w)
                           tf->primitive.highlight_thickness;
     }
   }
-#endif
   tf->text.refresh_ibeam_off = True;
   (void)AdjustText(tf, TextF_CursorPosition(tf), True);
   tf->text.do_resize = True;
@@ -8267,6 +8196,21 @@ XmTextPosition XmTextFieldGetInsertionPosition(Widget w)
   ret_val = TextF_CursorPosition(tf);
   _XmAppUnlock(app);
   return ret_val;
+}
+
+XmTextPosition XmTextFieldGetCursorPosition(Widget w)
+{
+  return XmTextFieldGetInsertionPosition(w);
+}
+
+void XmTextFieldSetCursorPosition(Widget w, XmTextPosition position)
+{
+  XmTextFieldSetInsertionPosition(w, position);
+}
+
+int XmTextFieldGetBaseLine(Widget w)
+{
+  return XmTextFieldGetBaseline(w);
 }
 
 void XmTextFieldSetInsertionPosition(Widget w, XmTextPosition position)

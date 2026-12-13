@@ -91,6 +91,66 @@ typedef enum {WSM_CLIENT_WINDOW, WSM_CLIENT_FRAME, WSM_ICON_FRAME} WSMLocationFl
 
 typedef XtPointer MessageData;
 
+/*
+ * The stream reader of the wire format: "data" is the message, "left"
+ * the number of bytes still unread.  A read that would run past the end
+ * sets "overrun" and returns zero, as does every read after it.
+ */
+
+typedef struct {
+    MessageData data;
+    unsigned long left;
+    Boolean overrun;
+} UnpackStream;
+
+/*
+ * pack.c: packing values into the wire format.
+ */
+
+MessageData PackCARD8(
+MessageData, CARD8
+);
+
+MessageData PackCARD16(
+MessageData, CARD16
+);
+
+MessageData PackCARD32(
+MessageData, CARD32
+);
+
+MessageData PackString(
+MessageData, String
+);
+
+/*
+ * pack.c: reading values from the wire format.
+ */
+
+void StreamInit(
+UnpackStream *, MessageData, unsigned long
+);
+
+int StreamListNum(
+UnpackStream *, unsigned long
+);
+
+String StreamString(
+UnpackStream *
+);
+
+CARD32 StreamCARD32(
+UnpackStream *
+);
+
+CARD16 StreamCARD16(
+UnpackStream *
+);
+
+CARD8 StreamCARD8(
+UnpackStream *
+);
+
 /************************************************************
  *
  * Global structures that are used by calling routines.
@@ -436,7 +496,5 @@ typedef struct _WSMDispInfo {
     WSMScreenInfo *screen_info;
     struct _WSMDispInfo *next;
 } WSMDispInfo;
-
-#include "wsm_funcs.h"
 
 #endif /* _WSM_PROTO_ --- Do not add anything after this line. */

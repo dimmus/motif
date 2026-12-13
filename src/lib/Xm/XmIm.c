@@ -23,14 +23,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: XmIm.c /main/28 1997/10/13 14:57:31 cshi $"
-#  endif
-#endif
 #include "BaseClassI.h"
 #include "MessagesI.h"
 #include "XmI.h"
@@ -74,6 +66,27 @@ typedef struct _PreeditBufferRec {
   XIMCaretStyle style;
 } PreeditBufferRec, *PreeditBuffer;
 
+/* The kind of value a resource of XmImResList takes: a number, a
+   structure (of which a copy is kept), or a font list (of which a
+   reference is kept).  DeferValues keeps the kind of a deferred value. */
+enum { RES_PLAIN, RES_AREA, RES_SPOT, RES_CALLBACK, RES_FONTLIST };
+
+/* One value DeferValues keeps for the XIC: an argument, with a copy of
+   the structure it points to, if it does, and a reference of its own to a
+   font list (the widget may free its copy first). */
+typedef struct {
+  Widget widget; /* The widget that gave the value. */
+  String name;
+  Cardinal index; /* Where name is in XmImResList. */
+  XtArgVal value; /* A number, or the font list DeferValues references. */
+  int kind;       /* Of RES_..., for the value. */
+  union {
+    XIMCallback callback;
+    XPoint spot;
+    XRectangle area;
+  } copy;
+} SavedValueRec, *SavedValue;
+
 typedef struct _XmImXICRec {
   struct _XmImXICRec *next;    /* Links all have the same XIM. */
   XIC xic;                     /* The XIC. */
@@ -94,6 +107,12 @@ typedef struct _XmImXICRec {
   XPoint pending_spot;         /* XNSpotLocation not given to the XIC yet, */
   Boolean spot_pending;        /* ...if this is set. */
   XtIntervalId spot_timer;     /* Sends pending_spot (SpotTimeout). */
+  /* The values given while the input style was not decided yet, which is
+   * until the input method is open (see open_im), in that order, the last
+   * one a widget gave for a name: the XIC gets them when it is created
+   * (DeferValues). */
+  SavedValueRec *saved_values;
+  Cardinal num_saved_values;
 } XmImXICRec, *XmImXICInfo;
 
 typedef struct _XmImShellRec {
@@ -109,9 +128,11 @@ typedef struct {
   /* per-Display fields. */
   XContext current_xics; /* Map widget -> current XmImXICInfo. */
   /* per-XIM fields. */
-  XIM xim;               /* The XIM. */
+  XIM xim;               /* The XIM, once a widget needed it (open_im). */
   XIMStyles *styles;     /* XNQueryInputStyle result. */
   XmImRefRec shell_refs; /* Shells referencing this XIM. */
+  Boolean open_failed;   /* XOpenIM failed: not tried again until XmImCloseXIM,
+                          * which frees this record. */
 } XmImDisplayRec, *XmImDisplayInfo;
 
 /*
@@ -150,15 +171,35 @@ static Boolean get_ic_card32(XIC xic, const char *name, unsigned long *value);
 static unsigned long ic_card32(unsigned long v);
 static void ImCountVaList(va_list var, int *total_count);
 static ArgList ImCreateArgList(va_list var, int total_count);
+static XmImXICInfo new_xic_info(XmImShellInfo im_info, XmInputPolicy input_policy);
+static Boolean decide_style(Widget shell,
+                            XmImDisplayInfo xim_info,
+                            XmImShellInfo im_info,
+                            XmImXICInfo xic_info);
 static XmImXICInfo create_xic_info(Widget shell,
                                    XmImDisplayInfo xim_info,
                                    XmImShellInfo im_info,
                                    XmInputPolicy input_policy);
+static Boolean open_im(Widget w, XmImDisplayInfo xim_info);
+static Boolean prepare_ic(Widget w, XmImXICInfo xic_info);
+static void free_xic_info(XmImShellInfo im_info, XmImXICInfo xic_info);
+static Boolean DeferValues(Widget w, ArgList args, Cardinal num_args, XmImXICInfo xic_info);
+static void ReleaseSavedValue(SavedValue saved);
+static XtArgVal SavedValueArg(SavedValue saved);
+static void DropSavedValues(XmImXICInfo xic_info, Widget widget);
+static void FreeSavedValues(XmImXICInfo xic_info);
 static XmImXICInfo recreate_xic_info(XIC xic,
                                      Widget shell,
                                      XmImDisplayInfo xim_info,
                                      XmImShellInfo im_info);
-static void set_values(Widget w, ArgList args, Cardinal num_args, XmInputPolicy policy);
+/* set_values - give the XIC of w the values, creating the XIC for them.
+ * The values of a call that does not need the XIC (create False, as from
+ * XmImSetValues) may be deferred until the input method is open and the
+ * input style decided (DeferValues): a call that needs it (the widget got
+ * the focus, or asks for the XIC) opens the input method and gives the
+ * XIC the deferred values and its own. */
+static void set_values(
+    Widget w, ArgList args, Cardinal num_args, XmInputPolicy policy, Boolean create);
 static XmImXICInfo get_current_xic(XmImDisplayInfo xim_info, Widget widget);
 static void set_current_xic(XmImXICInfo xic_info, XmImDisplayInfo xim_info, Widget widget);
 static void unset_current_xic(XmImXICInfo xic_info,
@@ -190,21 +231,22 @@ typedef struct {
   String xstring;
   XrmName xrmname;
   XmImResLProc proc;
+  int kind; /* Of RES_...: what DeferValues does for a value of it. */
 } XmImResListRec;
 
 static XmImResListRec XmImResList[] = {
-    {XmNbackground, XNBackground, NULLQUARK, add_sp},
-    {XmNforeground, XNForeground, NULLQUARK, add_sp},
-    {XmNbackgroundPixmap, XNBackgroundPixmap, NULLQUARK, add_bgpxmp},
-    {XmNspotLocation, XNSpotLocation, NULLQUARK, add_p},
-    {XmNfontList, XNFontSet, NULLQUARK, add_fs},
-    {XmNrenderTable, XNFontSet, NULLQUARK, add_fs},
-    {XmNlineSpace, XNLineSpace, NULLQUARK, add_sp},
-    {XmNarea, XNArea, NULLQUARK, add_p},
-    {XmNpreeditStartCallback, XNPreeditStartCallback, NULLQUARK, NULL},
-    {XmNpreeditDoneCallback, XNPreeditDoneCallback, NULLQUARK, NULL},
-    {XmNpreeditDrawCallback, XNPreeditDrawCallback, NULLQUARK, NULL},
-    {XmNpreeditCaretCallback, XNPreeditCaretCallback, NULLQUARK, NULL},
+    {XmNbackground, XNBackground, NULLQUARK, add_sp, RES_PLAIN},
+    {XmNforeground, XNForeground, NULLQUARK, add_sp, RES_PLAIN},
+    {XmNbackgroundPixmap, XNBackgroundPixmap, NULLQUARK, add_bgpxmp, RES_PLAIN},
+    {XmNspotLocation, XNSpotLocation, NULLQUARK, add_p, RES_SPOT},
+    {XmNfontList, XNFontSet, NULLQUARK, add_fs, RES_FONTLIST},
+    {XmNrenderTable, XNFontSet, NULLQUARK, add_fs, RES_FONTLIST},
+    {XmNlineSpace, XNLineSpace, NULLQUARK, add_sp, RES_PLAIN},
+    {XmNarea, XNArea, NULLQUARK, add_p, RES_AREA},
+    {XmNpreeditStartCallback, XNPreeditStartCallback, NULLQUARK, NULL, RES_CALLBACK},
+    {XmNpreeditDoneCallback, XNPreeditDoneCallback, NULLQUARK, NULL, RES_CALLBACK},
+    {XmNpreeditDrawCallback, XNPreeditDrawCallback, NULLQUARK, NULL, RES_CALLBACK},
+    {XmNpreeditCaretCallback, XNPreeditCaretCallback, NULLQUARK, NULL, RES_CALLBACK},
 };
 #define OVERTHESPOT "overthespot"
 #define OFFTHESPOT "offthespot"
@@ -231,8 +273,9 @@ void XmImRegister(Widget w, unsigned int reserved) /* unused */
   p = XtParent(w);
   while (!XtIsShell(p))
     p = XtParent(p);
-  /* Lookup or create per-shell IM info and an XIM. */
-  if (((xim_info = get_xim_info(p)) == NULL) || (xim_info->xim == NULL)) {
+  /* Lookup or create per-shell IM info.  The input method is not opened
+   * here: that waits for the first XIC (open_im). */
+  if ((xim_info = get_xim_info(p)) == NULL) {
     _XmAppUnlock(app);
     return;
   }
@@ -250,11 +293,11 @@ void XmImRegister(Widget w, unsigned int reserved) /* unused */
   switch (input_policy) {
     case XmPER_SHELL:
       if (im_info->shell_xic == NULL)
-        (void)create_xic_info(p, xim_info, im_info, input_policy);
+        im_info->shell_xic = new_xic_info(im_info, input_policy);
       set_current_xic(im_info->shell_xic, xim_info, w);
       break;
     case XmPER_WIDGET:
-      set_current_xic(create_xic_info(p, xim_info, im_info, input_policy), xim_info, w);
+      set_current_xic(new_xic_info(im_info, input_policy), xim_info, w);
       break;
     case XmINHERIT_POLICY:
       break;
@@ -327,8 +370,10 @@ void XmImSetFocusValues(Widget w, ArgList args, Cardinal num_args)
     xic_info->spot_valid = False;
     xic_info->area_valid = False;
   }
-  set_values(w, args, num_args, XmINHERIT_POLICY);
-  /* set_values frees the record if it cannot create the XIC. */
+  /* The widget has the focus: its XIC is created here, with the values it
+   * gave before (DeferValues).  On failure the widget is unregistered and
+   * xic_info is freed. */
+  set_values(w, args, num_args, XmINHERIT_POLICY, True);
   if ((xic_info = get_current_xic(get_xim_info(p), w)) == NULL) {
     _XmAppUnlock(app);
     return;
@@ -382,7 +427,7 @@ void XmImSetValues(Widget w, ArgList args, Cardinal num_args)
 {
   _XmWidgetToAppContext(w);
   _XmAppLock(app);
-  set_values(w, args, num_args, XmINHERIT_POLICY);
+  set_values(w, args, num_args, XmINHERIT_POLICY, False);
   _XmAppUnlock(app);
 }
 
@@ -408,7 +453,8 @@ XIM XmImGetXIM(Widget w)
   _XmWidgetToAppContext(w);
   _XmAppLock(app);
   xim_info = get_xim_info(w);
-  if (xim_info != NULL) {
+  /* The caller asks for the input method itself. */
+  if (xim_info != NULL && open_im(w, xim_info)) {
     _XmAppUnlock(app);
     return xim_info->xim;
   }
@@ -471,7 +517,8 @@ void XmImCloseXIM(Widget w)
     XCloseIM(xim_info->xim);
     xim_info->xim = NULL;
   }
-  XFree(xim_info->styles);
+  if (xim_info->styles != NULL)
+    XFree(xim_info->styles);
   xim_info->styles = NULL;
   xmDisplay = (XmDisplay)XmGetXmDisplay(XtDisplay(w));
   xmDisplay->display.xmim_info = NULL;
@@ -509,7 +556,8 @@ XIC XmImGetXIC(Widget w, XmInputPolicy input_policy, ArgList args, Cardinal num_
   xim_info = get_xim_info(w);
   im_info = get_im_info(w, True);
   xic_info = get_current_xic(xim_info, w);
-  if ((xim_info == NULL) || (xim_info->xim == NULL)) {
+  /* The caller asks for an XIC. */
+  if ((xim_info == NULL) || !open_im(w, xim_info)) {
     _XmAppUnlock(app);
     return NULL;
   }
@@ -543,7 +591,7 @@ XIC XmImGetXIC(Widget w, XmInputPolicy input_policy, ArgList args, Cardinal num_
     set_current_xic(xic_info, xim_info, w);
   }
   /* Set the values, which creates an XIC. */
-  set_values(w, args, num_args, input_policy);
+  set_values(w, args, num_args, input_policy, True);
   /* Return the current XIC, up to date: the caller may use it directly.
    * set_values frees the record if it cannot create the XIC. */
   if ((xic_info = get_current_xic(xim_info, w)) != NULL) {
@@ -566,7 +614,7 @@ XIC XmImSetXIC(Widget widget, XIC xic)
   xim_info = get_xim_info(widget);
   im_info = get_im_info(widget, True);
   xic_info = get_current_xic(xim_info, widget);
-  if ((xim_info == NULL) || (xim_info->xim == NULL)) {
+  if ((xim_info == NULL) || !open_im(widget, xim_info)) {
     _XmAppUnlock(app);
     return NULL;
   }
@@ -579,7 +627,7 @@ XIC XmImSetXIC(Widget widget, XIC xic)
     }
     /* Force creation of the XIC, which frees the record on failure. */
     if (xic_info->xic == NULL) {
-      set_values(widget, NULL, 0, XmINHERIT_POLICY);
+      set_values(widget, NULL, 0, XmINHERIT_POLICY, True);
       if ((xic_info = get_current_xic(xim_info, widget)) == NULL) {
         _XmAppUnlock(app);
         return NULL;
@@ -825,11 +873,48 @@ static XmImXICInfo recreate_xic_info(XIC xic,
   return xic_info;
 }
 
-/* Attempt to create an XmImXICInfo struct.  Return it or NULL. */
-static XmImXICInfo create_xic_info(Widget shell,
-                                   XmImDisplayInfo xim_info,
-                                   XmImShellInfo im_info,
-                                   XmInputPolicy input_policy)
+/*
+ * new_xic_info - an XmImXICInfo record for shell, with no XIC yet and its
+ * input style not decided: that is input_style 0, until decide_style.
+ */
+static XmImXICInfo new_xic_info(XmImShellInfo im_info, XmInputPolicy input_policy)
+{
+  XmImXICInfo xic_info;
+  /* Create the XIC info record. */
+  xic_info = XtNew(XmImXICRec);
+  bzero((char *)xic_info, sizeof(XmImXICRec));
+  xic_info->anonymous = True;
+  xic_info->preedit_buffer = XtNew(PreeditBufferRec);
+  bzero((char *)xic_info->preedit_buffer, sizeof(PreeditBufferRec));
+  xic_info->next = im_info->iclist;
+  im_info->iclist = xic_info;
+  /* Setup sharing for this XIC. */
+  switch (input_policy) {
+    case XmPER_SHELL:
+      assert(im_info->shell_xic == NULL);
+      im_info->shell_xic = xic_info;
+      im_info->shell_xic->source = &im_info->shell_xic;
+      break;
+    case XmPER_WIDGET:
+    case XmINHERIT_POLICY:
+      break;
+    default:
+      assert(False);
+  }
+  return xic_info;
+}
+
+/*
+ * decide_style - choose the input style of the XIC record xic_info of
+ * shell: the first of the shell's XmNpreeditType that the input method
+ * supports (over the spot, off the spot, root, on the spot), else none
+ * at all.  The input method must be open.  False when there is no such
+ * style: the text is then read with XLookupString, without an XIC.
+ */
+static Boolean decide_style(Widget shell,
+                            XmImDisplayInfo xim_info,
+                            XmImShellInfo im_info,
+                            XmImXICInfo xic_info)
 {
   XIMStyle style = 0;
   char tmp[BUFSIZ];
@@ -837,7 +922,6 @@ static XmImXICInfo create_xic_info(Widget shell,
   char *tp = NULL;
   char *cpend = NULL;
   XIMStyles *styles;
-  XmImXICInfo xic_info;
   /* Determine the input style to be used for this XIC. */
   styles = xim_info->styles;
   XtVaGetValues(shell, XmNpreeditType, &cp, NULL);
@@ -872,9 +956,10 @@ static XmImXICInfo create_xic_info(Widget shell,
   if (style == 0) {
     /* Try for a fallback style, or give up and use XLookupString. */
     if ((style = check_style(styles, XIMPreeditNone, XIMStatusNone)) == 0)
-      return NULL;
+      return False;
   }
-  /* We need to create this widget whenever there is a non-simple
+  xic_info->input_style = style;
+  /* We need to create a child of the shell whenever there is a non-simple
    * input method in order to stop the intrinsics from calling
    * XMapSubwindows, thereby improperly mapping input method
    * windows which have been made children of the client or
@@ -884,27 +969,20 @@ static XmImXICInfo create_xic_info(Widget shell,
       (style & (XIMStatusArea | XIMPreeditArea | XIMPreeditPosition)))
     im_info->im_widget = XtVaCreateWidget(
         "xmim_wrapper", coreWidgetClass, shell, XmNwidth, 10, XmNheight, 10, NULL);
-  /* Create the XIC info record. */
-  xic_info = XtNew(XmImXICRec);
-  bzero((char *)xic_info, sizeof(XmImXICRec));
-  xic_info->input_style = style;
-  xic_info->anonymous = True;
-  xic_info->preedit_buffer = XtNew(PreeditBufferRec);
-  bzero((char *)xic_info->preedit_buffer, sizeof(PreeditBufferRec));
-  xic_info->next = im_info->iclist;
-  im_info->iclist = xic_info;
-  /* Setup sharing for this XIC. */
-  switch (input_policy) {
-    case XmPER_SHELL:
-      assert(im_info->shell_xic == NULL);
-      im_info->shell_xic = xic_info;
-      im_info->shell_xic->source = &im_info->shell_xic;
-      break;
-    case XmPER_WIDGET:
-    case XmINHERIT_POLICY:
-      break;
-    default:
-      assert(False);
+  return True;
+}
+
+/* Attempt to create an XmImXICInfo struct with its input style decided
+   (the input method must be open).  Return it or NULL. */
+static XmImXICInfo create_xic_info(Widget shell,
+                                   XmImDisplayInfo xim_info,
+                                   XmImShellInfo im_info,
+                                   XmInputPolicy input_policy)
+{
+  XmImXICInfo xic_info = new_xic_info(im_info, input_policy);
+  if (!decide_style(shell, xim_info, im_info, xic_info)) {
+    free_xic_info(im_info, xic_info);
+    return NULL;
   }
   return xic_info;
 }
@@ -915,7 +993,156 @@ static XmImXICInfo create_xic_info(Widget shell,
       name == XrmStringToName(XmNpreeditDrawCallback) || \
       name == XrmStringToName(XmNpreeditCaretCallback))
 
-static void set_values(Widget w, ArgList args, Cardinal num_args, XmInputPolicy input_policy)
+/*
+ * KnowResourceNames - the XrmNames of XmImResList, once: open_im and the
+ * functions that run before the input method is open (DeferValues) need
+ * them.  Called with the process lock held, as they are read with it.
+ */
+static void KnowResourceNames(void)
+{
+  XmImResListRec *rlp;
+  Cardinal i;
+  if (XmImResList[0].xrmname != NULLQUARK)
+    return;
+  for (rlp = XmImResList, i = XtNumber(XmImResList); i != 0; i--, rlp++)
+    rlp->xrmname = XrmStringToName(rlp->xmstring);
+}
+
+/* ImResourceIndex - where name is in XmImResList, or past its end. */
+static Cardinal ImResourceIndex(String name)
+{
+  XrmName quark = XrmStringToName(name);
+  Cardinal i;
+  _XmProcessLock();
+  KnowResourceNames();
+  for (i = 0; i < XtNumber(XmImResList); i++)
+    if (XmImResList[i].xrmname == quark)
+      break;
+  _XmProcessUnlock();
+  return i;
+}
+
+/*
+ * DeferValues - keep the values for the XIC of w until there is one (see
+ * open_im), instead of opening the input method for them now.  The text
+ * widgets give the input method their font, their colors and the preedit
+ * callbacks when they are created, and the spot location and the area on
+ * every move of the cursor: most of them never get the focus, and the
+ * ones that do give the spot again then.  Only the last value a widget
+ * gave for a name is kept.  The values must be names XmImResList knows:
+ * their values are numbers, the font list of the widget, of which a
+ * reference is kept, or a structure, of which a copy is kept.  A value
+ * set_values would pass to the XIC unrecognized may be anything, and a
+ * call with no value at all wants the XIC created (XmImSetXIC queries
+ * it): neither is deferred.
+ */
+static Boolean DeferValues(Widget w, ArgList args, Cardinal num_args, XmImXICInfo xic_info)
+{
+  Cardinal i;
+  if (num_args == 0)
+    return False;
+  for (i = 0; i < num_args; i++)
+    if (ImResourceIndex(args[i].name) == XtNumber(XmImResList))
+      return False;
+  for (i = 0; i < num_args; i++) {
+    Cardinal index = ImResourceIndex(args[i].name);
+    int kind = XmImResList[index].kind;
+    SavedValue saved = NULL;
+    Cardinal n;
+    for (n = 0; n < xic_info->num_saved_values; n++) {
+      if (xic_info->saved_values[n].widget == w && xic_info->saved_values[n].index == index) {
+        saved = &xic_info->saved_values[n];
+        ReleaseSavedValue(saved);
+        break;
+      }
+    }
+    if (saved == NULL) {
+      xic_info->saved_values = (SavedValue)_XmReallocArray(
+          (char *)xic_info->saved_values, xic_info->num_saved_values + 1, sizeof(SavedValueRec));
+      saved = &xic_info->saved_values[xic_info->num_saved_values++];
+      saved->widget = w;
+      saved->name = args[i].name;
+      saved->index = index;
+      saved->kind = RES_PLAIN;
+      saved->value = (XtArgVal)0;
+    }
+    if (args[i].value == (XtArgVal)0)
+      continue;
+    saved->value = args[i].value;
+    saved->kind = kind;
+    /* The structure the value points to may not last until then, and the
+     * font list neither. */
+    switch (kind) {
+      case RES_AREA:
+        saved->copy.area = *(XRectangle *)args[i].value;
+        break;
+      case RES_SPOT:
+        saved->copy.spot = *(XPoint *)args[i].value;
+        break;
+      case RES_CALLBACK:
+        saved->copy.callback = *(XIMCallback *)args[i].value;
+        break;
+      case RES_FONTLIST:
+        saved->value = (XtArgVal)XmFontListCopy((XmFontList)args[i].value);
+        break;
+      default:
+        break;
+    }
+  }
+  return True;
+}
+
+/* Give up what a deferred value holds: its reference to a font list. */
+static void ReleaseSavedValue(SavedValue saved)
+{
+  if (saved->kind == RES_FONTLIST && saved->value != (XtArgVal)0)
+    XmFontListFree((XmFontList)saved->value);
+  saved->kind = RES_PLAIN;
+  saved->value = (XtArgVal)0;
+}
+
+/* The value to give set_values for a deferred value.  The array of them
+ * must not move any more: the structures are copied in it. */
+static XtArgVal SavedValueArg(SavedValue saved)
+{
+  switch (saved->kind) {
+    case RES_AREA:
+      return (XtArgVal)&saved->copy.area;
+    case RES_SPOT:
+      return (XtArgVal)&saved->copy.spot;
+    case RES_CALLBACK:
+      return (XtArgVal)&saved->copy.callback;
+    default:
+      return saved->value;
+  }
+}
+
+/* Forget the values widget deferred: it is unregistered. */
+static void DropSavedValues(XmImXICInfo xic_info, Widget widget)
+{
+  Cardinal n, kept = 0;
+  for (n = 0; n < xic_info->num_saved_values; n++) {
+    if (xic_info->saved_values[n].widget == widget)
+      ReleaseSavedValue(&xic_info->saved_values[n]);
+    else
+      xic_info->saved_values[kept++] = xic_info->saved_values[n];
+  }
+  xic_info->num_saved_values = kept;
+}
+
+static void FreeSavedValues(XmImXICInfo xic_info)
+{
+  Cardinal n;
+  for (n = 0; n < xic_info->num_saved_values; n++)
+    ReleaseSavedValue(&xic_info->saved_values[n]);
+  if (xic_info->saved_values != NULL)
+    XtFree((char *)xic_info->saved_values);
+  xic_info->saved_values = NULL;
+  xic_info->num_saved_values = 0;
+}
+
+static void set_values(
+    Widget w, ArgList args, Cardinal num_args, XmInputPolicy input_policy, Boolean create)
 {
   XmImXICInfo icp;
   XmImDisplayInfo xim_info;
@@ -945,6 +1172,41 @@ static void set_values(Widget w, ArgList args, Cardinal num_args, XmInputPolicy 
     return;
   im_info = get_im_info(p, False);
   assert(im_info != NULL);
+  if (icp->input_style == 0) {
+    /* The input style is not decided: the input method is not open yet
+     * (see open_im). */
+    if (!create && DeferValues(w, args, num_args, icp))
+      return;
+    /* On failure the widget is unregistered and icp is freed. */
+    if (!prepare_ic(w, icp))
+      return;
+    if (icp->num_saved_values != 0) {
+      /* The values given while the input method was not open come first,
+       * then those of this call, as if all had been given now. */
+      Cardinal num_saved = icp->num_saved_values;
+      Cardinal num_all = num_saved + num_args;
+      ArgList all = (ArgList)_XmMallocArray(num_all, sizeof(Arg));
+      SavedValue saved = icp->saved_values;
+      Cardinal n;
+      /* The values point into saved for their structures: it is detached
+       * from the record here and freed after the call, which may free the
+       * record itself. */
+      icp->saved_values = NULL;
+      icp->num_saved_values = 0;
+      for (n = 0; n < num_saved; n++) {
+        all[n].name = saved[n].name;
+        all[n].value = SavedValueArg(&saved[n]);
+      }
+      if (num_args != 0)
+        memcpy(all + n, args, num_args * sizeof(Arg));
+      set_values(w, all, num_all, input_policy, True);
+      for (n = 0; n < num_saved; n++)
+        ReleaseSavedValue(&saved[n]);
+      XtFree((char *)saved);
+      XtFree((char *)all);
+      return;
+    }
+  }
   if (!XtIsRealized(p)) {
     /* If vendor widget not realized, then the current info
      * is that for the last widget to set values.
@@ -1897,9 +2159,8 @@ static XmImDisplayInfo get_xim_info(Widget widget)
   XmDisplay xmDisplay;
   char *cp = NULL;
   XmImDisplayInfo xim_info;
-  String name, w_class;
-  Display *dpy;
   Widget shell;
+  Display *dpy;
   if (widget == NULL)
     return NULL;
   /* Find the parent shell. */
@@ -1912,7 +2173,6 @@ static XmImDisplayInfo get_xim_info(Widget widget)
   /* If this is a simple lookup we're done. */
   if (xim_info != NULL)
     return xim_info;
-  /* Create a record so that we only try XOpenIM() once. */
   xim_info = XtNew(XmImDisplayRec);
   bzero((char *)xim_info, sizeof(XmImDisplayRec));
   xmDisplay->display.xmim_info = (XtPointer)xim_info;
@@ -1927,39 +2187,84 @@ static XmImDisplayInfo get_xim_info(Widget widget)
     XSetLocaleModifiers(modifiers);
     XtFree(modifiers);
   }
+  /* The input method itself is opened by open_im, when a widget first
+   * needs an XIC. */
+  return xim_info;
+}
+
+/*
+ * open_im - open the input method of the display of w, if it is not open
+ * and was not found to be missing.  XmImRegister does not do it: XOpenIM
+ * reads the compose table of the locale, which is a third of the start of
+ * a small program and most of its heap, and a text widget that never gets
+ * the focus, as most in a form, never needs the input method.  It is
+ * opened when a widget gets the focus or asks for the XIC or the XIM (see
+ * set_values and DeferValues).
+ */
+static Boolean open_im(Widget w, XmImDisplayInfo xim_info)
+{
+  Widget shell;
+  Display *dpy;
+  String name, w_class;
+  if (xim_info == NULL)
+    return False;
+  if (xim_info->xim != NULL)
+    return True;
+  if (xim_info->open_failed)
+    return False;
+  shell = w;
+  while (!XtIsShell(shell))
+    shell = XtParent(shell);
+  dpy = XtDisplay(shell);
   XtGetApplicationNameAndClass(dpy, &name, &w_class);
   /* Try to open the input method. */
   xim_info->xim = XOpenIM(dpy, XtDatabase(dpy), name, w_class);
   if (xim_info->xim == NULL) {
-#ifdef XOPENIM_WARNING
-    /* Generate a warning if XOpenIM was supposed to work. */
-    /* Use the WMShell's XmNtitleEncoding as a shibboleth. */
-    Atom encoding = (Atom)0;
-    XtVaGetValues(shell, XmNtitleEncoding, &encoding, NULL);
-    if (encoding != XA_STRING)
-      XmeWarning((Widget)widget, MSG1);
-#endif
-    /* Leave the null xim_info attached to the display so we only */
-    /* print the warning message once. */
-    return xim_info;
+    /* Leave the record attached to the display so we only try, and warn, once. */
+    xim_info->open_failed = True;
+    return False;
   }
   /* Lookup the styles this input method supports. */
   if (XGetIMValues(xim_info->xim, XNQueryInputStyle, &xim_info->styles, NULL) != NULL) {
     XCloseIM(xim_info->xim);
     xim_info->xim = NULL;
-    XmeWarning((Widget)widget, MSG1);
-    return xim_info;
+    xim_info->open_failed = True;
+    XmeWarning((Widget)shell, MSG1);
+    return False;
   }
-  /* Initialize the list of xrm names */
-  {
-    XmImResListRec *rlp;
-    int i;
-    _XmProcessLock();
-    for (rlp = XmImResList, i = XtNumber(XmImResList); i != 0; i--, rlp++)
-      rlp->xrmname = XrmStringToName(rlp->xmstring);
-    _XmProcessUnlock();
+  /* The XrmNames of XmImResList, which set_values compares names to */
+  _XmProcessLock();
+  KnowResourceNames();
+  _XmProcessUnlock();
+  return True;
+}
+
+/*
+ * prepare_ic - get the record xic_info, which w has from XmImRegister,
+ * ready for its XIC: open the input method and decide the input style.
+ * False if there is no input method or it has none of the styles the
+ * shell asks for: w is then unregistered, as XmImRegister left it when it
+ * found that, and its text is read with XLookupString.  The values w gave
+ * before are still deferred: set_values gives them to the XIC it creates.
+ */
+static Boolean prepare_ic(Widget w, XmImXICInfo xic_info)
+{
+  Widget p;
+  XmImDisplayInfo xim_info;
+  XmImShellInfo im_info;
+  if (xic_info->input_style != 0)
+    return True;
+  p = w;
+  while (!XtIsShell(p))
+    p = XtParent(p);
+  xim_info = get_xim_info(p);
+  im_info = get_im_info(p, False);
+  assert(im_info != NULL);
+  if (!open_im(p, xim_info) || !decide_style(p, xim_info, im_info, xic_info)) {
+    unset_current_xic(xic_info, im_info, xim_info, w);
+    return False;
   }
-  return xim_info;
+  return True;
 }
 
 static XtPointer *get_im_info_ptr(Widget w, Boolean create)
@@ -2172,6 +2477,8 @@ static void unset_current_xic(XmImXICInfo xic_info,
   (void)XDeleteContext(XtDisplay(widget), (XID)widget, xim_info->current_xics);
   if (im_info->current_widget == widget)
     im_info->current_widget = NULL;
+  /* The values it deferred are not to be given to the XIC after all. */
+  DropSavedValues(xic_info, widget);
   /* Remove this widget as a reference to this XIC. */
   refs_left = remove_ref(&xic_info->widget_refs, widget);
   /* Unless the XIC is destroyed below, give it the pending spot now:
@@ -2180,23 +2487,31 @@ static void unset_current_xic(XmImXICInfo xic_info,
     drop_spot(xic_info);
   else
     flush_spot(xic_info);
-  if (refs_left == 0) {
-    /* Remove this xic_info from the master list. */
-    XmImXICInfo *ptr;
-    for (ptr = &(im_info->iclist); *ptr != NULL; ptr = &((*ptr)->next))
-      if (*ptr == xic_info) {
-        *ptr = xic_info->next;
-        break;
-      }
-    /* Don't let anyone share this XIC. */
-    if (xic_info->source != NULL)
-      *(xic_info->source) = NULL;
-    /* Destroy the XIC */
-    if ((xic_info->anonymous) && (xic_info->xic != NULL))
-      XDestroyIC(xic_info->xic);
-    ImFreePreeditBuffer(xic_info->preedit_buffer);
-    XtFree((char *)xic_info);
-  }
+  if (refs_left == 0)
+    free_xic_info(im_info, xic_info);
+}
+
+/* free_xic_info - free a record that no widget references any more: take
+   it off the list of its shell, let nobody share its XIC, destroy that
+   XIC if it is ours, and free the record. */
+static void free_xic_info(XmImShellInfo im_info, XmImXICInfo xic_info)
+{
+  /* Remove this xic_info from the master list. */
+  XmImXICInfo *ptr;
+  for (ptr = &(im_info->iclist); *ptr != NULL; ptr = &((*ptr)->next))
+    if (*ptr == xic_info) {
+      *ptr = xic_info->next;
+      break;
+    }
+  /* Don't let anyone share this XIC. */
+  if (xic_info->source != NULL)
+    *(xic_info->source) = NULL;
+  /* Destroy the XIC */
+  if ((xic_info->anonymous) && (xic_info->xic != NULL))
+    XDestroyIC(xic_info->xic);
+  FreeSavedValues(xic_info);
+  ImFreePreeditBuffer(xic_info->preedit_buffer);
+  XtFree((char *)xic_info);
 }
 
 /* Add a widget to a list of references. */

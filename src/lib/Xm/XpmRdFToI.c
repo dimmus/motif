@@ -31,9 +31,6 @@
 *  Developed by Arnaud Le Hors                                                *
 \*****************************************************************************/
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 #ifndef NO_ZPIPE
 #  include <errno.h>
@@ -41,14 +38,10 @@
 #  include <sys/types.h>
 #  include <sys/wait.h>
 #else
-#  ifdef FOR_MSW
-#    include <fcntl.h>
-#  endif
 #endif
 LFUNC(OpenReadFile, int, (const char *filename, xpmData *mdata));
 LFUNC(xpmDataClose, void, (xpmData * mdata));
 FUNC(xpmPipeThrough, FILE *, (int fd, const char *cmd, const char *arg1, const char *mode));
-#ifndef CXPMPROG
 int XpmReadFileToImage(Display *display,
                        const char *filename,
                        XImage **image_return,
@@ -100,7 +93,6 @@ int XpmReadFileToXpmImage(const char *filename, XpmImage *image, XpmInfo *info)
   xpmDataClose(&mdata);
   return (ErrorStatus);
 }
-#endif /* CXPMPROG */
 #ifndef NO_ZPIPE
 /* Do not depend on errno after read_through */
 FILE *xpmPipeThrough(int fd, const char *cmd, const char *arg1, const char *mode)
@@ -171,29 +163,6 @@ static int OpenReadFile(const char *filename, xpmData *mdata)
     const char *ext = NULL;
     if (fd >= 0)
       ext = strrchr(filename, '.');
-#  ifdef STAT_ZFILE /* searching for z-files if the given name not found */
-    else {
-      size_t len = strlen(filename);
-      char *compressfile = (char *)XpmMalloc(len + 4);
-      if (!compressfile)
-        return (XpmNoMemory);
-      strncpy(compressfile, filename, len);
-      compressfile[len] = '\0';
-      strncpy(compressfile + len, ext = ".Z", 2);
-      compressfile[len + 2] = '\0';
-      fd = open(compressfile, O_RDONLY);
-      if (fd < 0) {
-        strncpy(compressfile + len, ext = ".gz", 3);
-        compressfile[len + 3] = '\0';
-        fd = open(compressfile, O_RDONLY);
-        if (fd < 0) {
-          XpmFree(compressfile);
-          return XpmOpenFailed;
-        }
-      }
-      XpmFree(compressfile);
-    }
-#  endif
     if (ext && !strcmp(ext, ".Z")) {
       mdata->type = XPMPIPE;
       mdata->stream.file = xpmPipeThrough(fd, "uncompress", "-c", "r");
@@ -214,10 +183,6 @@ static int OpenReadFile(const char *filename, xpmData *mdata)
     }
   }
   mdata->CommentLength = 0;
-#ifdef CXPMPROG
-  mdata->lineNum = 0;
-  mdata->charNum = 0;
-#endif
   return (XpmSuccess);
 }
 

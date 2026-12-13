@@ -24,9 +24,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "CutPasteI.h"
 #include "HashI.h"
 #include "MessagesI.h"

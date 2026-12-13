@@ -7,6 +7,30 @@ upstream release (December 2017).  The git history has the details.
 
 ### Compatibility
 
+- The libraries are SONAME 6 (`libXm.so.6`, `libMrm.so.6`,
+  `libUil.so.6`, version nodes `XM_2.6`, `MRM_2.6`, `UIL_2.6`) rather
+  than 5: the Motif 1.2 and pre-2.0 backward-compatibility layer is
+  removed.  libXm no longer exports the 117 symbols that the
+  `Obso1_2.c`, `Obso2_0.c`, `ObsoStr.c` and `ObsoXme.c` sources
+  carried — the old-format `_XmString*` functions, the
+  `_XmProcessTraversal`, `XmRegisterConverters`, `_XmGetColors` and
+  `_XmWarning` shims of their modern equivalents, the pre-2.0 class-ext
+  record aliases and the `_XmS*` resource-name strings were among them
+  — and no longer has the `NO_XM_1_2_BC` fix-ups in Label, LabelG and
+  List that patched up the string directions of pre-2.0 manager
+  subclasses.  Programs that call any of those names move to the modern
+  equivalents (`XmStringDraw` and friends, `XmProcessTraversal`,
+  `XmeWarning`, ...), which they could all along.  The text cursor
+  functions and `XmTextGetBaseLine`/`XmTextFieldGetBaseLine` keep their
+  names, now implemented in Text.c and TextF.c, and the latter two are
+  declared in `<Xm/obsolete.h>`.
+- The static `Wsm` library is gone.  Only the workspace message wire
+  format that mwm's remote commands use survived
+  (`src/lib/Wsm/pack.c`, `utm_send.c` and the headers, trimmed to what
+  mwm calls); it is compiled into mwm directly.  The `_WSMPackRequest`,
+  `_WSMUnpackReply`, `_WSMGetDispInfo` and the rest of the OSF WSM
+  client API were only for the removed CDE workspace management and are
+  not exported from anywhere.
 - The `xmbind.alias` lookup is gone.  libXm, mwm and xmbind no longer
   read `~/xmbind.alias` or `$XMBINDDIR/xmbind.alias` to pick a bindings
   file from the X server vendor string; they read `~/.motifbind` and
@@ -127,6 +151,28 @@ upstream release (December 2017).  The git history has the details.
   exist.  Core font and font set renditions still take their font from
   `*Font`.  The `RenderTable` test suite checks both cases and that the
   converted table cache keeps the tables apart.
+- The code that no configuration of this build compiled is gone: about
+  21,000 lines in 327 files.  In mwm (16,400 lines) the HP-VUE and CDE
+  workspace management code (`WSM`, `PANELIST`, `MWM_WSM`), the QATS test
+  protocol, the `MCCABE`, `NO_WMQUERY`, `NO_HP_KEY_REMAP`, `IBM_*` and
+  `OLD_COLORMAP` variants and the never-enabled debug toggles; in libXm
+  the Windows and Amiga code of the bundled XPM (`FOR_MSW`, `AMIGA`) and
+  its alternate layouts and debug toggles; in every library and program
+  the revision-id strings (`REV_INFO`, `lint`) and the `#ifdef
+  HAVE_CONFIG_H` include of a `config.h` that the CMake build never
+  defined.  `include/config.h.in`, the template of the removed autoconf
+  build, is gone with it.  A branch was removed only when no translation
+  unit, source file or build file can define the macros it tests, so the
+  portability code for other platforms and compilers and the options of
+  the build (`USE_XFT`, `XM_MSGCAT`, `XM_PRINTING`, ...) stay; the
+  preprocessor's output of every translation unit was compared with the
+  baseline.
+- The internal functions that nothing called any more are gone:
+  `_XmEntryCharCountGet`, `_XmEntryRendBeginSet`, `_XmEntryRendEndSet`,
+  `_XmEntryTagSet`, `GetFont`, `_XmRenditionCopy`, `_XmXftDrawDestroy`,
+  `_XmSetThicknessDefault0` and the four `_XmTabBoxGet*` accessors.
+  They were static, not part of the API, and the compiler had already
+  inlined their callers away.
 
 ### Documentation
 
@@ -183,6 +229,31 @@ upstream release (December 2017).  The git history has the details.
   round trips in libxcb, so that they are also counted where libX11 is
   linked with `-Bsymbolic-functions`, and prints its counts at exit with
   `XMBENCH_REPORT=1`.
+- The input method is opened when a widget first gets the keyboard focus
+  or asks for its input context or the XIM, not when the first text
+  widget registers with `XmImRegister`.  `XOpenIM` reads the compose
+  table of the locale, which dominated a small program's start: for
+  hello_motif (one shell, a RowColumn, a Label, a PushButton and a Text)
+  the peak heap went 1.28 MB → 400 KB, the allocations 14,673 → 4,227
+  and the instructions 55.9 M → 16.6 M (heaptrack and callgrind against
+  the tree before), because a text widget that never gets the focus, as
+  most in a form, never needs the input method.  The values a text
+  widget gives the input method when it is created (font, colors,
+  preedit callbacks, spot and area) are kept until then and given to
+  the input context when it is created.
+- `XmStringParseText` reads ASCII bytes one at a time in C and UTF-8
+  locales instead of running `mblen` on each: creating a compound string
+  from text takes 45 % less time (`xmbench -t xmstring-create`, 1033 to
+  570 ns/op).
+- XmText remembers the state it last set on its GCs (foreground,
+  background, tile, function, clip rectangle and stipple origin) and
+  changes only what differs.  Moving the cursor sends 7 requests to the
+  server instead of 19 and needs 36 % less time (`text-cursor`).
+- XmScrollBar repaints its slider only when its rectangle changes.  A
+  list grows or shrinks its scrollbar's slider by a fraction of a pixel
+  on every item added, which redrew the slider each time: adding 100,000
+  items sends 1,400 requests instead of 500,000 and takes 75 % less time
+  (`list-add`).
 
 ## 2.5.0 (2026-10-04)
 

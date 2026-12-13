@@ -23,14 +23,6 @@
 /*
  * HISTORY
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: TextOut.c /main/41 1999/08/12 11:37:30 vipin $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "BaseClassI.h"
 #include "ImageCachI.h"
 #include "MessagesI.h"
@@ -318,6 +310,189 @@ static void _XmTextDrawShadow(XmTextWidget tw)
   }
 }
 
+/*
+ * The state of the GCs of a text widget, as far as this file knows it.
+ *
+ * XtAllocateGC gives data->gc, data->imagegc and data->save_gc to this
+ * widget alone, and from LoadGCs, which creates them, to their release
+ * nothing changes them but the functions below.  So a component can be
+ * left alone when it has the value asked for already.
+ *
+ * The drawing code sets a GC before each request, as it had to when text
+ * widgets shared GCs, and a cursor that moves, a tab or a highlighted line
+ * sets the clip, the colors and the stipple origin several times over.
+ * Most of those requests repeated the state the GC had: moving the cursor
+ * sent thirteen.
+ *
+ * The state follows the output record of the widget in memory: OutputRec is
+ * an installed structure and could not grow a member.
+ */
+#define GC_TRACKED (GCForeground | GCBackground | GCFillStyle | GCStipple | GCFunction)
+
+typedef struct {
+  unsigned long known; /* which of the components below the GC has */
+  unsigned long foreground, background;
+  int fill_style, function;
+  Pixmap stipple;
+} GCValuesKnownRec, *GCValuesKnown;
+
+enum { CLIP_UNKNOWN, CLIP_FULL, CLIP_MARGIN };
+
+typedef struct {
+  Widget widget; /* NULL, or the text widget whose GCs are described */
+  GC gc, imagegc, save_gc;
+  XRectangle full, margin; /* the last clip of each kind set on data->gc */
+  unsigned char gc_clip;   /* which of them data->gc has: CLIP_* */
+  XRectangle image_full;   /* the last full clip set on data->imagegc */
+  Boolean image_full_set;
+  int image_ts_x, image_ts_y; /* the stipple origin set on data->imagegc */
+  Boolean image_ts_set;
+  Boolean save_clip_none; /* data->save_gc has no clip */
+  GCValuesKnownRec gc_values, image_values;
+} TextGCStateRec, *TextGCState;
+
+/* GCState - the state of the GCs of tw, emptied if it describes other GCs:
+   never filled, or LoadGCs made new ones, possibly at the same addresses. */
+static TextGCState GCState(XmTextWidget tw)
+{
+  OutputData data;
+  TextGCState state;
+  /* Only the output record made in _XmTextOutputCreate is followed by a state. */
+  if (tw->text.output == NULL || tw->text.output->Draw != Draw)
+    return NULL;
+  data = tw->text.output->data;
+  state = (TextGCState)(tw->text.output + 1);
+  if (state->widget != (Widget)tw || state->gc != data->gc || state->imagegc != data->imagegc ||
+      state->save_gc != data->save_gc)
+  {
+    memset(state, 0, sizeof(TextGCStateRec));
+    state->widget = (Widget)tw;
+    state->gc = data->gc;
+    state->imagegc = data->imagegc;
+    state->save_gc = data->save_gc;
+  }
+  return state;
+}
+
+/* ForgetGCState - LoadGCs made new GCs: nothing is known about them. */
+static void ForgetGCState(XmTextWidget tw)
+{
+  if (tw->text.output != NULL && tw->text.output->Draw == Draw)
+    ((TextGCState)(tw->text.output + 1))->widget = NULL;
+}
+
+/* SameValues - whether every component in mask is one GC_TRACKED names and
+   has that value on the GC already. */
+static Boolean SameValues(GCValuesKnown known, unsigned long mask, const XGCValues *values)
+{
+  if (mask & ~GC_TRACKED)
+    return False;
+  if ((mask & known->known) != mask)
+    return False;
+  if ((mask & GCForeground) && (known->foreground != values->foreground))
+    return False;
+  if ((mask & GCBackground) && (known->background != values->background))
+    return False;
+  if ((mask & GCFillStyle) && (known->fill_style != values->fill_style))
+    return False;
+  if ((mask & GCStipple) && (known->stipple != values->stipple))
+    return False;
+  if ((mask & GCFunction) && (known->function != values->function))
+    return False;
+  return True;
+}
+
+static void RememberValues(GCValuesKnown known, unsigned long mask, const XGCValues *values)
+{
+  known->known |= mask & GC_TRACKED;
+  if (mask & GCForeground)
+    known->foreground = values->foreground;
+  if (mask & GCBackground)
+    known->background = values->background;
+  if (mask & GCFillStyle)
+    known->fill_style = values->fill_style;
+  if (mask & GCStipple)
+    known->stipple = values->stipple;
+  if (mask & GCFunction)
+    known->function = values->function;
+}
+
+/* ChangeGC - XChangeGC of mask on one of the GCs of tw, unless each of its
+   components has its value already (see TextGCState). */
+static void ChangeGC(XmTextWidget tw, GC gc, unsigned long mask, XGCValues *values)
+{
+  TextGCState state = GCState(tw);
+  GCValuesKnown known = NULL;
+  if (state != NULL) {
+    if (gc == state->gc)
+      known = &state->gc_values;
+    else if (gc == state->imagegc)
+      known = &state->image_values;
+  }
+  if ((known == NULL) || !SameValues(known, mask, values)) {
+    XChangeGC(XtDisplay((Widget)tw), gc, mask, values);
+    if (known != NULL)
+      RememberValues(known, mask, values);
+  }
+}
+
+/* SetClip - XSetClipRectangles of rect on one of the GCs of tw: the area
+   inside the border of the widget (full, SetFullGC) or inside its margins
+   (SetMarginGC), unless the GC has that clip already. */
+static void SetClip(XmTextWidget tw, GC gc, XRectangle *rect, Boolean full)
+{
+  TextGCState state = GCState(tw);
+  XRectangle *last = NULL;
+  Boolean set = False;
+  if (state != NULL) {
+    if (gc == state->gc) {
+      unsigned char kind = full ? CLIP_FULL : CLIP_MARGIN;
+      last = full ? &state->full : &state->margin;
+      set = (state->gc_clip == kind);
+      state->gc_clip = kind;
+    }
+    else if (gc == state->imagegc && full) {
+      last = &state->image_full;
+      set = state->image_full_set;
+      state->image_full_set = True;
+    }
+  }
+  if (!set || (memcmp(last, rect, sizeof(XRectangle)) != 0))
+    XSetClipRectangles(XtDisplay((Widget)tw), gc, 0, 0, rect, 1, Unsorted);
+  if (last != NULL)
+    *last = *rect;
+}
+
+/* SetStippleOrigin - XSetTSOrigin on data->imagegc, unless it is that. */
+static void SetStippleOrigin(XmTextWidget tw, GC gc, int x, int y)
+{
+  TextGCState state = GCState(tw);
+  if (state == NULL || gc != state->imagegc) {
+    XSetTSOrigin(XtDisplay((Widget)tw), gc, x, y);
+    return;
+  }
+  if (!state->image_ts_set || (state->image_ts_x != x) || (state->image_ts_y != y)) {
+    XSetTSOrigin(XtDisplay((Widget)tw), gc, x, y);
+    state->image_ts_x = x;
+    state->image_ts_y = y;
+    state->image_ts_set = True;
+  }
+}
+
+/* SetNoClip - XSetClipMask(None) on data->save_gc, unless it has no clip. */
+static void SetNoClip(XmTextWidget tw, GC gc)
+{
+  TextGCState state = GCState(tw);
+  if (state == NULL || gc != state->save_gc) {
+    XSetClipMask(XtDisplay((Widget)tw), gc, None);
+    return;
+  }
+  if (!state->save_clip_none) {
+    XSetClipMask(XtDisplay((Widget)tw), gc, None);
+    state->save_clip_none = True;
+  }
+}
+
 void _XmTextResetClipOrigin(XmTextWidget tw, XmTextPosition position, Boolean clip_mask_reset)
 {
   OutputData data = tw->text.output->data;
@@ -331,7 +506,7 @@ void _XmTextResetClipOrigin(XmTextWidget tw, XmTextPosition position, Boolean cl
   y = (int)y_pos;
   x -= (data->cursorwidth >> 1) + 1;
   y = (y + data->font_descent) - data->cursorheight;
-  XSetTSOrigin(XtDisplay((Widget)tw), data->imagegc, x, y);
+  SetStippleOrigin(tw, data->imagegc, x, y);
 }
 
 static void SetFullGC(XmTextWidget tw, GC gc)
@@ -343,7 +518,7 @@ static void SetFullGC(XmTextWidget tw, GC gc)
                    (2 * (tw->primitive.highlight_thickness + tw->primitive.shadow_thickness));
   ClipRect.height = tw->core.height -
                     (2 * (tw->primitive.highlight_thickness + tw->primitive.shadow_thickness));
-  XSetClipRectangles(XtDisplay(tw), gc, 0, 0, &ClipRect, 1, Unsorted);
+  SetClip(tw, gc, &ClipRect, True);
 }
 
 static void GetRect(XmTextWidget tw, XRectangle *rect)
@@ -378,7 +553,7 @@ static void SetMarginGC(XmTextWidget tw, GC gc)
   if (tw->text.output->data->use_xft)
     _XmXftSetClipRectangles(XtDisplay(tw), XtWindow(tw), 0, 0, &ClipRect, 1);
 #endif
-  XSetClipRectangles(XtDisplay(tw), gc, 0, 0, &ClipRect, 1, Unsorted);
+  SetClip(tw, gc, &ClipRect, False);
 }
 
 /*****************************************************************************
@@ -401,7 +576,7 @@ void _XmTextAdjustGC(XmTextWidget tw)
   if (data->gc) {
     values.foreground = tw->primitive.foreground ^ tw->core.background_pixel;
     values.background = 0;
-    XChangeGC(XtDisplay(tw), data->gc, valueMask, &values);
+    ChangeGC(tw, data->gc, valueMask, &values);
   }
 }
 
@@ -421,7 +596,7 @@ static void SetNormGC(XmTextWidget tw, GC gc, Boolean change_stipple, Boolean st
     else
       values.fill_style = FillSolid;
   }
-  XChangeGC(XtDisplay(tw), gc, valueMask, &values);
+  ChangeGC(tw, gc, valueMask, &values);
 }
 
 static void SetShadowGC(XmTextWidget tf, GC gc)
@@ -432,7 +607,7 @@ static void SetShadowGC(XmTextWidget tf, GC gc)
   values.foreground = tf->primitive.top_shadow_color;
   values.background = tf->core.background_pixel;
   values.fill_style = FillSolid;
-  XChangeGC(XtDisplay(tf), gc, valueMask, &values);
+  ChangeGC(tf, gc, valueMask, &values);
 }
 
 static void InvertImageGC(XmTextWidget tw)
@@ -447,7 +622,7 @@ static void SetInvGC(XmTextWidget tw, GC gc)
   XGCValues values;
   values.foreground = tw->core.background_pixel;
   values.background = tw->primitive.foreground;
-  XChangeGC(XtDisplay(tw), gc, valueMask, &values);
+  ChangeGC(tw, gc, valueMask, &values);
 }
 
 static int _FontStructFindWidth(XmTextWidget tw,
@@ -3604,6 +3779,7 @@ static void LoadGCs(XmTextWidget tw, Pixel background, Pixel foreground)
     XtReleaseGC((Widget)tw, data->imagegc);
   dynamicMask |= (GCTileStipXOrigin | GCTileStipYOrigin | GCFunction);
   data->imagegc = XtAllocateGC((Widget)tw, tw->core.depth, valueMask, &values, dynamicMask, 0);
+  ForgetGCState(tw);
 }
 
 static void MakeIBeamOffArea(XmTextWidget tw, Dimension width, Dimension height)
@@ -3707,7 +3883,7 @@ static void MakeIBeamStencil(XmTextWidget tw, int line_width)
   }
   values.stipple = data->cursor;
   values.fill_style = FillStippled;
-  XChangeGC(XtDisplay(tw), data->imagegc, valueMask, &values);
+  ChangeGC(tw, data->imagegc, valueMask, &values);
 }
 
 /* The IBeam Stencil must have already been created before this routine
@@ -4342,9 +4518,6 @@ static void NotifyResized(Widget w, Boolean o_create)
   if (_XmTextIsVertical(tw)) {
     if (tw->text.edit_mode == XmSINGLE_LINE_EDIT) {
       /* this assumes only one line of text! (linestart = 0) */
-#ifdef AS_TEXTFIELD
-      ChangeVOffset(tw, 0, True);
-#else
       int text_height = data->topmargin; /* to make tab calculation correct */
       int new_height = tw->core.height - (data->topmargin + data->bottommargin);
       position = (*tw->text.source->Scan)(
@@ -4361,7 +4534,6 @@ static void NotifyResized(Widget w, Boolean o_create)
         else
           ChangeVOffset(tw, 0, True);
       }
-#endif
       if (tw->text.auto_show_cursor_position) {
         MakePositionVisible(tw, tw->text.cursor_position);
       }
@@ -4372,9 +4544,6 @@ static void NotifyResized(Widget w, Boolean o_create)
   else {
     if (tw->text.edit_mode == XmSINGLE_LINE_EDIT) {
       /* this assumes only one line of text! (linestart = 0) */
-#ifdef AS_TEXTFIELD
-      ChangeHOffset(tw, 0, True);
-#else
       int text_width = data->leftmargin; /* to make tab calculation correct */
       int new_width = tw->core.width - (data->leftmargin + data->rightmargin);
       position = (*tw->text.source->Scan)(
@@ -4391,7 +4560,6 @@ static void NotifyResized(Widget w, Boolean o_create)
         else
           ChangeHOffset(tw, 0, True);
       }
-#endif
       if (tw->text.auto_show_cursor_position) {
         MakePositionVisible(tw, tw->text.cursor_position);
       }
@@ -4898,7 +5066,10 @@ void _XmTextOutputCreate(Widget wid, ArgList args, Cardinal num_args)
   XmScrollFrameTrait scrollFrameTrait;
   Boolean is_default;
   Cardinal i;
-  tw->text.output = output = (Output)XtMalloc((unsigned)sizeof(OutputRec));
+  tw->text.output = output = (Output)XtMalloc((unsigned)sizeof(OutputRec) +
+                                              sizeof(TextGCStateRec));
+  /* The state of the GCs follows the record; LoadGCs will describe them. */
+  ((TextGCState)(output + 1))->widget = NULL;
   output->data = data = (OutputData)XtMalloc((unsigned)sizeof(OutputDataRec));
   _XmGetSubresources(wid,
                      (XtPointer)data,
@@ -5381,6 +5552,6 @@ void _XmTextToggleCursorGC(Widget w)
       values.function = GXcopy;
     }
   }
-  XSetClipMask(XtDisplay(tw), data->save_gc, None);
-  XChangeGC(XtDisplay(tw), data->imagegc, valueMask, &values);
+  SetNoClip(tw, data->save_gc);
+  ChangeGC(tw, data->imagegc, valueMask, &values);
 }

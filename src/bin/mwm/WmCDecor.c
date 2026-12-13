@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.1
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmCDecor.c /main/7 1996/06/20 09:38:16 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -697,22 +688,11 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 
     /* produce default border with no resizing functions */
 
-#ifdef WSM
-	BevelRectangle (pcd->pclientTopShadows, 	/* outside */
-		    pcd->pclientBottomShadows,
-		    0, 0,
-		    pcd->frameInfo.width, pcd->frameInfo.height,
-		    FRAME_EXTERNAL_SHADOW_WIDTH,
-		    FRAME_EXTERNAL_SHADOW_WIDTH,
-		    FRAME_EXTERNAL_SHADOW_WIDTH,
-		    FRAME_EXTERNAL_SHADOW_WIDTH);
-#else /* WSM */
 	BevelRectangle (pcd->pclientTopShadows, 	/* outside */
 		    pcd->pclientBottomShadows,
 		    0, 0,
 		    pcd->frameInfo.width, pcd->frameInfo.height,
 		    2, 2, 2, 2);
-#endif /* WSM */
 
 	if ((pcd->internalBevel > 1) &&
 	    !matte_width &&
@@ -748,13 +728,6 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 	}
 	else
 	{
-#ifdef PANELIST
-            if((pcd->dtwmBehaviors & DtWM_BEHAVIOR_PANEL) &&
-               (pcd->clientDecoration == WM_DECOR_BORDER))
-            {
-                insideBevel = 0;
-            }
-#endif /* PANELIST */
 	    BevelRectangle (pcd->pclientBottomShadows, 	/* inside */
 			    pcd->pclientTopShadows,
 			    (int)(pcd->frameInfo.lowerBorderWidth-insideBevel),
@@ -1130,11 +1103,6 @@ void GetTextBox (ClientData *pcd, XRectangle *pBox)
 {
     int x,y;
     unsigned int width,height;
-#ifdef WSM
-    Dimension textWidth;
-    Dimension offset;
-    XmFontList  fontList;
-#endif /* WSM */
 
     /* get size of title area */
 
@@ -1157,42 +1125,6 @@ void GetTextBox (ClientData *pcd, XRectangle *pBox)
     height -= WM_TOP_TITLE_SHADOW + WM_BOTTOM_TITLE_SHADOW +
 	      WM_TOP_TITLE_PADDING + WM_BOTTOM_TITLE_PADDING;
 
-#ifdef DT_LEFT_JUSTIFIED_TITLE
-    if (wmGD.frameStyle == WmSLAB)
-    {
-	/*
-	 * We left justify the title in this style.
-	 * To keep it a little neat, we offset the title from
-	 * the left edge just a little (half the title height).
-	 * See if we have room to do this.
-	 */
-	if (DECOUPLE_TITLE_APPEARANCE(pcd))
-	    fontList = CLIENT_TITLE_APPEARANCE(pcd).fontList;
-	else
-	    fontList = CLIENT_APPEARANCE(pcd).fontList;
-	textWidth = GetClientTitleWidth(pcd, fontList);
-
-	offset = TitleBarHeight(pcd)/2;
-
-	if ((textWidth + offset) <= width)
-	{
-	    /* We have plenty of room, do the offset */
-	    x += offset;
-	    width -= offset;
-	}
-	else if ((short) (width - textWidth) > 0)
-	{
-	    /* We don't have enough room to do our usual offset,
-	     * but if we reduce the offset, the text won't get
-	     * clipped.
-	     */
-	    offset = (width - textWidth) / 2;
-	    x += offset;
-	    width -= offset;
-	}
-    }
-
-#endif /* DT_LEFT_JUSTIFIED_TITLE */
     /* return position and size */
     pBox->x = x;
     pBox->y = y;
@@ -1286,23 +1218,9 @@ void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
 		FALSE);
     }
 
-#ifdef  DT_LEFT_JUSTIFIED_TITLE
-    WmDrawXmStringWidth(DISPLAY, win, fontList, pcd->clientTitle,
-		   GetClientTitleWidth(pcd, fontList), clientGC,
-		   textBox.x, textBox.y, textBox.width, &textBox,
-		   ((wmGD.frameStyle == WmSLAB) ? False : True));
-#else /* DT_LEFT_JUSTIFIED_TITLE */
-#ifdef WSM
-    WmDrawXmStringWidth(DISPLAY, win, fontList, pcd->clientTitle,
-		   GetClientTitleWidth(pcd, fontList), clientGC,
-		   textBox.x, textBox.y, textBox.width, &textBox,
-		   True);
-#else
     WmDrawXmStringWidth(DISPLAY, win, fontList, pcd->clientTitle,
 		   GetClientTitleWidth(pcd, fontList), clientGC,
 		   textBox.x, textBox.y, textBox.width, &textBox);
-#endif
-#endif /* DT_LEFT_JUSTIFIED_TITLE */
 
 
 
@@ -2302,18 +2220,6 @@ ShowInactiveClientFrame (ClientData *pcd)
 void RegenerateClientFrame (ClientData *pcd)
 {
     unsigned long decor = pcd->decor;
-#ifdef PANELIST
-    /*
-     * If an embedded client, there is no frame.
-     */
-    if (pcd->pECD)
-    {
-	if (!pcd->clientFrameWin)
-	{
-	    return;
-	}
-    }
-#endif /* PANELIST */
 
     /* recompute frame information */
     SetFrameInfo (pcd);

@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Manager.c /main/22 1999/01/27 16:07:30 mgreess $"
-#  endif
-#endif
 #include "BaseClassI.h"
 #include "CareVisualTI.h"
 #include "ColorI.h"
@@ -251,7 +243,6 @@ static XtResource resources[] = {{XmNunitType,
                                   XtOffsetOf(XmManagerRec, manager.help_callback),
                                   XmRPointer,
                                   (XtPointer)NULL},
-#ifndef XM_PART_BC
                                  {XmNpopupHandlerCallback,
                                   XmCCallback,
                                   XmRCallback,
@@ -259,7 +250,6 @@ static XtResource resources[] = {{XmNunitType,
                                   XtOffsetOf(XmManagerRec, manager.popup_handler_callback),
                                   XmRPointer,
                                   (XtPointer)NULL},
-#endif
                                  {XmNuserData,
                                   XmCUserData,
                                   XmRPointer,

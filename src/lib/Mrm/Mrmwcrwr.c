@@ -20,16 +20,7 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: Mrmwcrwr.c /main/14 1996/11/13 14:06:42 drk $"
-#endif
-#endif
 
 
 /*
@@ -695,20 +686,6 @@ UrmCWRSetArgValue (URMResourceContextPtr	context_id,
       result = UrmCWR__GuaranteeSpace
 	(context_id, sizeof(double), &offset, (char **) &dblptr) ;
       if ( result != MrmSUCCESS ) return result ;
-
-#ifdef USE_ORIGINAL_MOTIF_CODE
-      /* This is necessary for machines (such as hp9000) that require
-	 doubles to be aligned on 8 byte boundaries. */
-      diff = ((long)dblptr % 8);
-
-      if (diff != 0)
-	{
-	  result = UrmCWR__GuaranteeSpace
-	    (context_id, diff, &dumoff, &dumaddr) ;
-	  if ( result != MrmSUCCESS ) return result ;
-	}
-      dblptr = (double *)((char *)dblptr + diff);
-#endif
 
       *dblptr = *((double *) arg_val) ;
       _MrmOSHostDoubleToIEEE(dblptr);

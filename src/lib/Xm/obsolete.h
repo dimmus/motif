@@ -104,6 +104,10 @@ XM_ALTERNATIVE(Use XmFontListNextEntry instead)
 extern Boolean XmFontListGetNextFont(XmFontContext context,
                                      XmStringCharSet *charset,
                                      XFontStruct **font);
+XM_ALTERNATIVE(Use XmTextGetBaseline instead)
+extern int XmTextGetBaseLine(Widget w);
+XM_ALTERNATIVE(Use XmTextFieldGetBaseline instead)
+extern int XmTextFieldGetBaseLine(Widget w);
 #    ifdef __cplusplus
 } /* extern "C" */
 #    endif

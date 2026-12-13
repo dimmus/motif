@@ -31,9 +31,6 @@
 *  Developed by Arnaud Le Hors                                                *
 \*****************************************************************************/
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 LFUNC(WriteColors,
       int,

@@ -37,6 +37,3 @@ extern void InitScreenNames (void);
 #if XM_MSGCAT
 extern void InitNlsStrings( void ) ;
 #endif
-#ifdef WSM
-extern void InitWmDisplayEnv( void ) ;
-#endif /* WSM */

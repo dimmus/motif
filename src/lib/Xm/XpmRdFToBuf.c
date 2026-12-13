@@ -35,9 +35,6 @@
  * HeDu (hedu@cul-ipn.uni-kiel.de) 4/94
  */
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 #include <sys/stat.h>
 #if !defined(FOR_MSW) && !defined(WIN32)

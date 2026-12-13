@@ -36,9 +36,6 @@
  * HeDu (hedu@cul-ipn.uni-kiel.de) 4/94
  */
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 
 #include <stddef.h> /* for size_t */
 #include <string.h> /* for strlen, strncat, memcpy */
@@ -402,15 +399,7 @@ static int ParsePixels(xpmData *data,
   if ((height > 0 && width >= UINT_MAX / height) ||
       (size_t)width * height >= UINT_MAX / sizeof(unsigned int))
     return XpmNoMemory;
-#ifndef FOR_MSW
   iptr2 = (unsigned int *)XpmMalloc(sizeof(unsigned int) * width * height);
-#else
-  /*
-   * special treatment to trick DOS malloc(size_t) where size_t is 16 bit!!
-   * XpmMalloc is defined to longMalloc(long) and checks the 16 bit boundary
-   */
-  iptr2 = (unsigned int *)XpmMalloc((long)sizeof(unsigned int) * (long)width * (long)height);
-#endif
   if (!iptr2)
     return (XpmNoMemory);
   iptr = iptr2;

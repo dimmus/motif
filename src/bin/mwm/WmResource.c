@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: WmResource.c /main/14 1997/04/15 10:30:02 dbl $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -58,13 +49,6 @@ static char rcsid[] = "$TOG: WmResource.c /main/14 1997/04/15 10:30:02 dbl $"
 #include "WmGraphics.h"
 #include "WmMenu.h"
 #include "WmResParse.h"
-#ifdef WSM
-#include "WmBackdrop.h"
-#include "WmIconBox.h"
-#include "WmWrkspace.h"
-#include <Dt/GetDispRes.h>
-#define cfileP 	(wmGD.pWmPB->pFile) /* fopen'ed configuration file or NULL */
-#endif /* WSM */
 #include "WmXSMP.h"
 
 /*
@@ -111,19 +95,6 @@ void ProcessClientResources (ClientData *pCD);
 void SetStdClientResourceValues (ClientData *pCD);
 void SetStdScreenResourceValues (WmScreenData *pSD);
 GC GetHighlightGC (WmScreenData *pSD, Pixel fg, Pixel bg, Pixmap pixmap);
-#ifdef WSM
-static void WriteOutXrmColors (WmScreenData *pSD);
-#endif /* WSM */
-#ifdef WSM
-void ProcessPresenceResources (WmScreenData *pSD);
-void ProcessDefaultBackdropImages (WmScreenData *pSD);
-void _WmBackdropBgDefault (Widget widget, int offset, XrmValue *value);
-void _WmBackdropFgDefault (Widget widget, int offset, XrmValue *value);
-void _WmBackdropColorSetDefault (Widget widget, int offset, XrmValue *value);
-void _WmIconImageMaximumDefault (Widget widget, int offset, XrmValue *value);
-void _WmSecondariesOnTopDefault (Widget widget, int offset, XrmValue *value);
-int DefaultWsColorSetId (WmWorkspaceData *pWS);
-#endif /* WSM */
 void _WmGetDynamicDefault (Widget widget, unsigned char type, String defaultColor, Pixel newBackground, XrmValue *value);
 Boolean SimilarAppearanceData (AppearanceData *pAD1, AppearanceData *pAD2);
 
@@ -135,17 +106,8 @@ Boolean SimilarAppearanceData (AppearanceData *pAD1, AppearanceData *pAD2);
 
 /* builtin window menu specification */
 
-#ifdef MESSAGE_CATLOG
-/*
- * Use the same name as builtin to let the message catalog menu
- * take precedence over any menus that might match in sys.mwmrc
- */
-char defaultSystemMenuName[] = "_MwmWindowMenu_";
-#else
 char defaultSystemMenuName[] = "DefaultWindowMenu";
-#endif	/* XM_MSGCAT */
 char builtinSystemMenuName[] = "_MwmWindowMenu_";
-#ifndef MCCABE
 #define BUILTINSYSTEMMENU "_MwmWindowMenu_\n\
 {\n\
 	Restore		_R	Alt<Key>F5	f.restore\n\
@@ -161,23 +123,6 @@ char builtinSystemMenuName[] = "_MwmWindowMenu_";
 char builtinSystemMenu[] = BUILTINSYSTEMMENU;
 #else /* XM_MSGCAT */
 char *builtinSystemMenu = BUILTINSYSTEMMENU;
-#ifdef WSM
-#define DEFAULT_DTWM_SYSTEMMENU "_MwmWindowMenu_\n\
-{\n\
-	Restore		_R	f.restore\n\
-	Move		_M	f.move\n\
-	Size		_S	f.resize\n\
-	Minimize	_n	f.minimize\n\
-	Maximize	_x	f.maximize\n\
-	Lower		_L	f.lower\n\
-	no-label		f.separator\n\
-      \"Occupy Workspace...\"	_O	f.workspace_presence\n\
-      \"Occupy All Workspaces\"	_A	f.occupy_all\n\
-      \"Unoccupy Workspace\"	_U	f.remove\n\
-	no-label			f.separator\n\
-	Close	_C	Alt<Key>F4	f.kill\n\
-}"
-#endif /* WSM */
 
 void InitBuiltinSystemMenu(void)
 {
@@ -188,11 +133,6 @@ void InitBuiltinSystemMenu(void)
     char *MinString = NULL;
     char *MaxString = NULL;
     char *LowString = NULL;
-#ifdef WSM
-    char *OcpString = NULL;
-    char *OcaString = NULL;
-    char *RemString = NULL;
-#endif /* WSM */
     char *CloString = NULL;
     char dsm[2048];
     Boolean gotItAll;
@@ -281,56 +221,6 @@ void InitBuiltinSystemMenu(void)
             strcpy(LowString, tmpString);
         }
     }
-#ifdef WSM
-    if (DtwmBehavior)
-    {
-	if(gotItAll)
-	{
-	    tmpString = ((char *)GETMESSAGE(62, 55, "Occupy\\ Workspace\\.\\.\\. _O  f.workspace_presence"));
-	    if ((OcpString =
-		 (char *)XtMalloc ((unsigned int)
-				 (strlen(tmpString) + 1))) == NULL)
-	    {
-		XtWarning (((char *)GETMESSAGE(62, 14, "Insufficient memory for local default menu.")));
-		gotItAll = False;
-	    }
-	    else
-	    {
-		strcpy(OcpString, tmpString);
-	    }
-	}
-	if(gotItAll)
-	{
-	    tmpString = ((char *)GETMESSAGE(62, 56, "Occupy\\ All\\ Workspaces _A  f.occupy_all"));
-	    if ((OcaString =
-		 (char *)XtMalloc ((unsigned int)
-				 (strlen(tmpString) + 1))) == NULL)
-	    {
-		XtWarning (((char *)GETMESSAGE(62, 16, "Insufficient memory for local default menu.")));
-		gotItAll = False;
-	    }
-	    else
-	    {
-		strcpy(OcaString, tmpString);
-	    }
-	}
-	if(gotItAll)
-	{
-	    tmpString = ((char *)GETMESSAGE(62, 57, "Unoccupy\\ Workspace _U  f.remove"));
-	    if ((RemString =
-		 (char *)XtMalloc ((unsigned int)
-				 (strlen(tmpString) + 1))) == NULL)
-	    {
-		XtWarning (((char *)GETMESSAGE(62, 18, "Insufficient memory for local default menu.")));
-		gotItAll = False;
-	    }
-	    else
-	    {
-		strcpy(RemString, tmpString);
-	    }
-	}
-    } /* if DTWM */
-#endif /* WSM */
     if(gotItAll)
     {
         tmpString = ((char *)GETMESSAGE(62, 48, "Close _C Alt<Key>F4 f.kill"));
@@ -348,21 +238,8 @@ void InitBuiltinSystemMenu(void)
 
     if (!gotItAll)
     {
-#ifdef WSM
-	if (DtwmBehavior)
-	{
-	    builtinSystemMenu = (char *)
-			XtNewString((String)DEFAULT_DTWM_SYSTEMMENU);
-	}
-	else
-	{
-	    builtinSystemMenu = (char *)
-			XtNewString((String)BUILTINSYSTEMMENU);
-	}
-#else /* WSM */
 	builtinSystemMenu = (char *)
 			XtNewString((String)BUILTINSYSTEMMENU);
-#endif /* WSM */
     }
     else
     {
@@ -382,18 +259,6 @@ void InitBuiltinSystemMenu(void)
         strcat(dsm, LowString);
         strcat(dsm, "\n");
         strcat(dsm, " no-label  f.separator\n");
-#ifdef WSM
-	if (DtwmBehavior)
-	{
-	    strcat(dsm, OcpString);
-	    strcat(dsm, "\n");
-	    strcat(dsm, OcaString);
-	    strcat(dsm, "\n");
-	    strcat(dsm, RemString);
-	    strcat(dsm, "\n");
-	    strcat(dsm, " no-label  f.separator\n");
-	}
-#endif /* WSM */
         strcat(dsm, CloString);
         strcat(dsm, "\n}");
 
@@ -401,21 +266,8 @@ void InitBuiltinSystemMenu(void)
 	     (char *)XtMalloc ((unsigned int) (strlen(dsm) + 1))) == NULL)
 	{
 	   XtWarning (((char *)GETMESSAGE(62, 21, "Insufficient memory for localized default system menu")));
-#ifdef WSM
-	    if (DtwmBehavior)
-	    {
-		builtinSystemMenu = (char *)
-			XtNewString((String)DEFAULT_DTWM_SYSTEMMENU);
-	    }
-	    else
-	    {
-		builtinSystemMenu = (char *)
-			XtNewString((String)BUILTINSYSTEMMENU);
-	    }
-#else /* WSM */
 	    builtinSystemMenu = (char *)
 			XtNewString((String)BUILTINSYSTEMMENU);
-#endif /* WSM */
 	}
 	else
 	{
@@ -435,29 +287,14 @@ void InitBuiltinSystemMenu(void)
        XtFree(MaxString);
     if (LowString != NULL)
        XtFree(LowString);
-#ifdef WSM
-    if (OcpString != NULL)
-       XtFree(OcpString);
-    if (OcaString != NULL)
-       XtFree(OcaString);
-    if (RemString != NULL)
-       XtFree(RemString);
-#endif /* WSM */
     if (CloString != NULL)
        XtFree(CloString);
 
 } /* END OF FUNCTION  InitBuiltinSystemMenu */
 #endif /* XM_MSGCAT */
-#else /* MCCABE */
-char builtinSystemMenu[];
-#endif /* MCCABE */
 
-#ifdef WSM
-#define HARD_CODED_PRIMARY   3
-#endif /* WSM */
 char defaultRootMenuName[] = "DefaultRootMenu";
 char builtinRootMenuName[] = "_MwmRootMenu_";
-#ifndef MCCABE
 #define BUILTINROOTMENU "DefaultRootMenu\n\
 {\n\
 	\"Root Menu\"		f.title\n\
@@ -470,16 +307,12 @@ char builtinRootMenuName[] = "_MwmRootMenu_";
 	\"Restart...\"		f.restart\n\
 }";
 char builtinRootMenu[] = BUILTINROOTMENU
-#else /* MCCABE */
-char builtinRootMenu[];
-#endif /* MCCABE */
 
 
 /* builtin key bindings specification */
 
 char defaultKeyBindingsName[] = "DefaultKeyBindings";
 char builtinKeyBindingsName[] = "_MwmKeyBindings_";
-#ifndef MCCABE
 #define BUILTINKEYBINDINGS "_MwmKeyBindings_\n\
 {\n\
 	Shift<Key>Escape	window|icon		f.post_wmenu\n\
@@ -496,9 +329,6 @@ char builtinKeyBindingsName[] = "_MwmKeyBindings_";
 }";
 char builtinKeyBindings[] = BUILTINKEYBINDINGS
 
-#else
-char builtinKeyBindings[];
-#endif
 
 /*
  * NOTE: Default Toggle Behavior key bindings.  There are TWO key bindings as
@@ -507,7 +337,6 @@ char builtinKeyBindings[];
  */
 
 char behaviorKeyBindingName[] = "_MwmBehaviorKey_";
-#ifndef MCCABE
 #define BEHAVIORKEYBINDINGS "_MwmBehaviorKey_\n\
 {\n\
 	Alt Shift Ctrl<Key>exclam root|icon|window	f.set_behavior\n\
@@ -515,9 +344,6 @@ char behaviorKeyBindingName[] = "_MwmBehaviorKey_";
 }";
 char behaviorKeyBindings[] = BEHAVIORKEYBINDINGS
 
-#else
-char behaviorKeyBindings[];
-#endif
 
 
 /* default button bindings specification */
@@ -525,37 +351,20 @@ char behaviorKeyBindings[];
 
 char defaultButtonBindingsName[] = "DefaultButtonBindings";
 char builtinButtonBindingsName[] = "_MwmButtonBindings_";
-#ifndef MCCABE
-# if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 #  define BUILTINBUTTONBINDINGS "_MwmButtonBindings_\n\
 {\n\
 	<Btn1Down>	icon|frame	f.raise\n\
 	<Btn3Down>	icon|frame	f.post_wmenu\n\
 	<Btn3Down>	root		f.menu %s\n\
 }";
-# else
-#  define BUILTINBUTTONBINDINGS "_MwmButtonBindings_\n\
-{\n\
-	<Btn1Down>	icon|frame	f.raise\n\
-	<Btn3Down>	icon|frame	f.post_wmenu\n\
-	<Btn3Down>	root		f.menu DefaultRootMenu\n\
-}";
-# endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 char builtinButtonBindings[] = BUILTINBUTTONBINDINGS
 
-#else
-char builtinButtonBindings[];
-#endif
 
 
 static ClientData *_pCD;
 static String _defaultBackground;
 static String _defaultActiveBackground;
 static AppearanceData *_pAppearanceData;
-#ifdef WSM
-static WmWorkspaceData *pResWS;
-static WmScreenData *pResSD;
-#endif /* WSM */
 
 static char _defaultColor1HEX[] = "#A8A8A8A8A8A8";
 static char _defaultColor2HEX[] = "#5F5F92929E9E";
@@ -568,14 +377,6 @@ Const char _foreground[]    = "foreground";
 Const char _75_foreground[] = "75_foreground";
 Const char _50_foreground[] = "50_foreground";
 Const char _25_foreground[] = "25_foreground";
-#ifdef WSM
-Const char *_Dither = XmCO_DITHER;
-Const char *_NoDither = XmCO_NO_DITHER;
-Const char CLIENT_FRAME_PART[] = "client";
-Const char ICON_FRAME_PART[] = "icon";
-Const char FEEDBACK_FRAME_PART[] = "feedback";
-Const char MENU_ITEM_PART[] = "menu";
-#endif /* WSM */
 
 #define WmBGC          XmBACKGROUND
 #define WmFGC          XmFOREGROUND
@@ -637,17 +438,6 @@ XtResource wmGlobalResources[] =
 	XtRString,
 	(XtPointer)BITMAPDIR
     },
-#ifdef MINIMAL_DT
-    {
-	WmNblinkOnExec,
-	WmCBlinkOnExec,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf(WmGlobalData, blinkOnExec),
-	XtRImmediate,
-	(XtPointer)False
-    },
-#endif /* MINIMAL_DT */
     {
 	WmNframeStyle,
 	WmCFrameStyle,
@@ -687,18 +477,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)NULL
     },
-#ifdef WSM
-
-    {
-	WmNcppCommand,
-	WmCCppCommand,
-	XtRString,
-	sizeof (String),
-        XtOffsetOf(WmGlobalData, cppCommand),
-	XtRImmediate,
-	(XtPointer)NULL
-    },
-#endif /* WSM */
 
     {
 	WmNdeiconifyKeyFocus,
@@ -739,17 +517,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)True
     },
-#ifdef WSM
-    {
-	WmNframeExternalShadowWidth,
-	WmCFrameExternalShadowWidth,
-	XtRDimension,
-	sizeof (Dimension),
-        XtOffsetOf(WmGlobalData, frameExternalShadowWidth),
-	XtRImmediate,
-	(XtPointer)2
-    },
-#endif /* WSM */
 
     {
 	WmNfreezeOnConfig,
@@ -760,18 +527,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)True
     },
-#ifdef WSM
-
-    {
-	WmNuseWindowOutline,
-	WmCUseWindowOutline,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf(WmGlobalData, useWindowOutline),
-	XtRImmediate,
-	(XtPointer)False
-    },
-#endif /* WSM */
 
     {
 	WmNiconAutoPlace,
@@ -782,17 +537,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)True
     },
-#ifdef WSM
-    {
-	WmNiconExternalShadowWidth,
-	WmCIconExternalShadowWidth,
-	XtRDimension,
-	sizeof (Dimension),
-        XtOffsetOf(WmGlobalData, iconExternalShadowWidth),
-	XtRImmediate,
-	(XtPointer)2
-    },
-#endif /* WSM */
 
     {
 	WmNiconClick,
@@ -833,18 +577,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)True
     },
-#ifdef WSM
-
-    {
-	WmNmarqueeSelectGranularity,
-	WmCMarqueeSelectGranularity,
-	XtRInt,
-	sizeof (int),
-        XtOffsetOf(WmGlobalData, marqueeSelectGranularity),
-	XtRImmediate,
-	(XtPointer)0
-    },
-#endif /* WSM */
 
     {
 	WmNmoveThreshold,
@@ -915,30 +647,7 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)False
     },
-#ifdef WSM
 
-    {
-	WmNrefreshByClearing,
-	WmCRefreshByClearing,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf(WmGlobalData, refreshByClearing),
-	XtRImmediate,
-	(XtPointer)True
-    },
-
-    {
-	WmNrootButtonClick,
-	WmCRootButtonClick,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf(WmGlobalData, rootButtonClick),
-	XtRImmediate,
-	(XtPointer)True
-    },
-#endif /* WSM */
-
-#ifndef WSM
     {
         WmNsessionClientDB,
 	WmCSessionClientDB,
@@ -948,7 +657,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)NULL
     },
-#endif /* ! WSM */
 
     {
 	WmNshowFeedback,
@@ -989,40 +697,6 @@ XtResource wmGlobalResources[] =
 	XtRImmediate,
 	(XtPointer)True
     },
-#if defined(PANELIST)
-    {
-	WmNuseFrontPanel,
-	WmCUseFrontPanel,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf(WmGlobalData, useFrontPanel),
-	XtRImmediate,
-	(XtPointer)True
-    },
-#endif /* PANELIST */
-#ifdef WSM
-    {
-	WmNhelpDirectory,
-	WmCHelpDirectory,
-	XtRString,
-	sizeof (String),
-        XtOffsetOf(WmGlobalData, helpDirectory),
-	XtRImmediate,
-	(XtPointer)"DT/Dtwm/"
-    },
-
-#endif /* WSM */
-#ifdef MINIMAL_DT
-    {
-	WmNdtLite,
-	WmCDtLite,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf(WmGlobalData, dtLite),
-	XtRImmediate,
-	(XtPointer)False
-    }
-#endif /* MINIMAL_DT */
 }; /* END OF wmGlobalResources[] */
 
 
@@ -1039,11 +713,7 @@ XtResource wmGlobalScreenResources[] =
 	sizeof (Boolean),
         XtOffsetOf(WmGlobalData, multiScreen),
 	XtRImmediate,
-#ifdef WSM
-	(XtPointer)True
-#else /* WSM */
 	(XtPointer)False
-#endif /* WSM */
     },
 
     {
@@ -1055,16 +725,6 @@ XtResource wmGlobalScreenResources[] =
 	XtRImmediate,
 	(XtPointer)NULL
     },
-#ifdef WSM
-    {   WmNbackdropDirectories,
-	WmCBackdropDirectories,
-	XmRString,
-	sizeof(char *),
-	XtOffsetOf(WmGlobalData, backdropDirs),
-	XmRString,
-	DEFAULT_BACKDROP_DIR
-    },
-#endif /* WSM */
 };
 
 
@@ -1248,17 +908,6 @@ XtResource wmScreenResources[] =
 	(XtPointer)USE_ICON_DEFAULT_APPEARANCE
     },
 
-#ifdef WSM
-    {
-	WmNiconImageMaximum,
-	WmCIconImageMaximum,
-	WmRSize,
-	sizeof (WHSize),
-	XtOffsetOf (WmScreenData, iconImageMaximum),
-	XtRCallProc,
-	(XtPointer) _WmIconImageMaximumDefault
-    },
-#else /* WSM */
     {
 	WmNiconImageMaximum,
 	WmCIconImageMaximum,
@@ -1268,7 +917,6 @@ XtResource wmScreenResources[] =
 	XtRString,
 	"50x50"
     },
-#endif /* WSM */
 
     {
 	WmNiconImageMinimum,
@@ -1319,7 +967,6 @@ XtResource wmScreenResources[] =
 	XtRImmediate,
 	(XtPointer) BIGSIZE
     },
-#ifndef WSM
 
     {
 	WmNiconBoxGeometry,
@@ -1330,7 +977,6 @@ XtResource wmScreenResources[] =
 	XtRString,
 	(XtPointer)NULL
     },
-#endif /* WSM */
 
     {
 	WmNiconBoxName,
@@ -1412,7 +1058,6 @@ XtResource wmScreenResources[] =
 	(XtPointer)True
     },
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     {
 	WmNrootMenu,
 	WmCRootMenu,
@@ -1422,7 +1067,6 @@ XtResource wmScreenResources[] =
 	XtRString,
 	(XtPointer)builtinRootMenuName
     },
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
     {
 	WmNtransientDecoration,
@@ -1444,28 +1088,6 @@ XtResource wmScreenResources[] =
 	(XtPointer)(WM_FUNC_ALL & ~(MWM_FUNC_MAXIMIZE | MWM_FUNC_MINIMIZE))
     },
 
-#ifdef PANELIST
-    {
-	WmNsubpanelDecoration,
-	WmCSubpanelDecoration,
-	WmRClientDecor,
-	sizeof (int),
-	XtOffsetOf (WmScreenData, subpanelDecoration),
-	XtRImmediate,
-	(XtPointer)(WM_DECOR_SYSTEM)
-    },
-
-    {
-	WmNsubpanelResources,
-	WmCSubpanelResources,
-	XtRString,
-	sizeof (String),
-	XtOffsetOf (WmScreenData, subpanelResources),
-	XtRString,
-	(XtPointer)NULL
-    },
-#endif /* PANELIST */
-
     {
 	WmNuseIconBox,
 	WmCUseIconBox,
@@ -1485,48 +1107,6 @@ XtResource wmScreenResources[] =
 	XtRImmediate,
 	(XtPointer)False
 
-#ifdef WSM
-    },
-
-    {
-	WmNhelpResources,
-	WmCHelpResources,
-	XtRString,
-	sizeof (String),
-	XtOffsetOf (WmScreenData, helpResources),
-	XtRString,
-	(XtPointer)NULL
-    },
-
-    {
-	WmNinitialWorkspace,
-	WmCInitialWorkspace,
-	XtRString,
-	sizeof (String),
-	XtOffsetOf (WmScreenData, initialWorkspace),
-	XtRString,
-	(XtPointer)NULL
-    },
-
-    {
-	WmNworkspaceList,
-	WmCWorkspaceList,
-	XtRString,
-	sizeof (String),
-        XtOffsetOf (WmScreenData, workspaceList),
-	XtRImmediate,
-	(XtPointer)NULL
-    },
-
-    {
-	WmNworkspaceCount,
-	WmCWorkspaceCount,
-	XtRInt,
-	sizeof (int),
-        XtOffsetOf (WmScreenData, numWorkspaces),
-	XtRImmediate,
-	(XtPointer)0
-#endif /* WSM */
     }
 
 };
@@ -1560,17 +1140,6 @@ XtResource wmStdScreenResources[] =
 	(XtPointer) BIGSIZE
     },
 
-#ifdef WSM
-    {
-	WmNiconImageMaximum,
-	WmCIconImageMaximum,
-	WmRSize,
-	sizeof (WHSize),
-	XtOffsetOf (WmScreenData, iconImageMaximum),
-	XtRCallProc,
-	(XtPointer) _WmIconImageMaximumDefault
-    },
-#else /* WSM */
     {
 	WmNiconImageMaximum,
 	WmCIconImageMaximum,
@@ -1580,7 +1149,6 @@ XtResource wmStdScreenResources[] =
 	XtRString,
 	"50x50"
     },
-#endif /* WSM */
 
     {
 	WmNiconImageMinimum,
@@ -1639,33 +1207,7 @@ XtResource wmStdScreenResources[] =
  *      "Mwm*[screen<#>*]<workspace>*<resource_identifier>".
  *
  ******************************<->***********************************/
-#ifdef WSM
-XtResource wmWorkspaceResources[] =
-{
-    {
-	WmNiconBoxGeometry,
-	WmCIconBoxGeometry,
-	XtRString,
-	sizeof (String),
-	XtOffsetOf (WmWorkspaceData, iconBoxGeometry),
-	XtRString,
-	(XtPointer)NULL
-    },
-
-    {
-	WmNtitle,
-	WmCTitle,
-	XmRXmString,
-	sizeof (XmString),
-	XtOffsetOf (WmWorkspaceData, title),
-	XmRXmString,
-	(XtPointer)NULL
-    }
-
-};
-#else /* WSM */
 XtResource *wmWorkspaceResources = NULL;
-#endif /* WSM */
 
 
 
@@ -1685,118 +1227,7 @@ XtResource *wmWorkspaceResources = NULL;
  *
  *************************************<->***********************************/
 
-#ifdef WSM
-XtResource wmStdWorkspaceResources[] =
-{
-    {
-	WmNtitle,
-	WmCTitle,
-	XmRXmString,
-	sizeof (XmString),
-	XtOffsetOf (WmWorkspaceData, title),
-	XmRXmString,
-	(XtPointer)NULL
-    }
-};
-#else /* WSM */
 XtResource *wmStdWorkspaceResources = NULL;
-#endif /* WSM */
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  wmBackdropResources
- *
- *
- *  Description:
- *  -----------
- *  This data structure is used in the processing of workspace specific
- *  resources that apply to the backdrop.
- *
- *  These resources are specified with the following syntax:
- *
- *      "Mwm*[screen*][workspace*]backdrop*<resource_id>:"
- *
- *  NOTE: The order of these resources is important for correct
- *        dynamic processing!!!!
- *
- *************************************<->***********************************/
-
-XtResource wmBackdropResources[] =
-{
-    {
-	WmNcolorSetId,
-	WmCColorSetId,
-	XtRInt,
-	sizeof (int),
-	XtOffsetOf (BackdropData, colorSet),
-	XtRCallProc,
-	(XtPointer) _WmBackdropColorSetDefault
-    },
-
-    {
-	WmNimageBackground,
-	WmCImageBackground,
-	XtRPixel,
-	sizeof (Pixel),
-	XtOffsetOf (BackdropData, background),
-	XtRCallProc,
-	(XtPointer) _WmBackdropBgDefault
-    },
-
-    {
-	WmNimageForeground,
-	WmCImageForeground,
-	XtRPixel,
-	sizeof (Pixel),
-        XtOffsetOf (BackdropData, foreground),
-	XtRCallProc,
-	(XtPointer) _WmBackdropFgDefault
-    },
-
-    {
-	WmNimage,
-	WmCImage,
-	XtRString,
-	sizeof (String),
-	XtOffsetOf (BackdropData, image),
-	XtRString,
-	(XtPointer)NULL
-    },
-
-};
-
-
-/*************************************<->*************************************
- *
- *  wmWsPresenceResources
- *
- *
- *  Description:
- *  -----------
- *  This data structure is used in the processing of specific
- *  resources that apply to the WorkspacePresence dialog.
- *
- *  These resources are specified with the following syntax:
- *
- *      "Mwm*[screen*][workspace*]workspacePresence*<resource_id>:"
- *
- *************************************<->***********************************/
-
-XtResource wmWsPresenceResources[] =
-{
-    {
-	WmNtitle,
-	WmCTitle,
-	XmRXmString,
-	sizeof (XmString),
-	XtOffsetOf (WsPresenceData, title),
-	XmRXmString,
-	(XtPointer)NULL
-    }
-};
-#endif /* WSM */
 
 
 /*************************************<->*************************************
@@ -1817,17 +1248,6 @@ XtResource wmWsPresenceResources[] =
 XtResource wmClientResources[] =
 {
 
-#ifdef WSM
-    {
-	WmNabsentMapBehavior,
-	WmCAbsentMapBehavior,
-	WmRAbsentMapBehavior,
-	sizeof (int),
-	XtOffsetOf (ClientData, absentMapBehavior),
-	XtRImmediate,
-	(XtPointer)(AMAP_BEHAVIOR_ADD)
-    },
-#endif /* WSM */
     {
 	WmNclientDecoration,
 	WmCClientDecoration,
@@ -1957,18 +1377,6 @@ XtResource wmClientResources[] =
 	XtRString,
 	"0x0"
     },
-#ifdef WSM
-
-    {
-	WmNsecondariesOnTop,
-	WmCSecondariesOnTop,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf (ClientData, secondariesOnTop),
-	XtRCallProc,
-	(XtPointer)_WmSecondariesOnTopDefault
-    },
-#endif /* WSM */
 
     {
 	WmNsystemMenu,
@@ -1987,11 +1395,7 @@ XtResource wmClientResources[] =
 	sizeof (Boolean),
         XtOffsetOf (ClientData, useClientIcon),
 	XtRImmediate,
-#ifdef WSM
-	(XtPointer)True
-#else
 	(XtPointer)False
-#endif /* WSM */
     },
 
     {
@@ -2116,17 +1520,6 @@ XtResource wmStdClientResources[] =
 	XtRString,
 	"0x0"
     },
-#ifdef WSM
-    {
-	WmNsecondariesOnTop,
-	WmCSecondariesOnTop,
-	XtRBoolean,
-	sizeof (Boolean),
-        XtOffsetOf (ClientData, secondariesOnTop),
-	XtRCallProc,
-	(XtPointer)_WmSecondariesOnTopDefault
-    },
-#endif /* WSM */
 
     {
 	WmNuseClientIcon,
@@ -2774,204 +2167,6 @@ _WmATopShadowPixmapDefault (Widget widget, int offset, XrmValue *value)
 } /* END OF FUNCTION _WmATopShadowPixmapDefault */
 
 
-#ifdef WSM
-void
-_WmBackdropBgDefault (Widget widget, int offset, XrmValue *value)
-{
-    static Pixel pixValue;
-    unsigned int colorSetId = (unsigned int) pResWS->backdrop.colorSet;
-    WmScreenData *pSD;
-
-    if (wmGD.statusColorServer == CSERVE_NORMAL)
-    {
-	if ((colorSetId == 0) || (colorSetId > XmCO_MAX_NUM_COLORS))
-	{
-	    colorSetId = (unsigned int) DefaultWsColorSetId (pResWS);
-	}
-
-	switch (pResWS->pSD->colorUse)
-	{
-	    case XmCO_BLACK_WHITE:
-		pixValue = pResWS->pSD->pPixelData[colorSetId-1].bg;
-		break;
-
-	    default:
-	    case XmCO_LOW_COLOR:
-	    case XmCO_MEDIUM_COLOR:
-	    case XmCO_HIGH_COLOR:
-		pixValue = pResWS->pSD->pPixelData[colorSetId-1].bs;
-		break;
-	}
-    }
-    else
-    {
-	/*
-	 *  Color server is unavailable.  Has user specified a colorset?
-	 *
-	 *  If not, go monochrome.
-	 *
-	 */
-	    pixValue = WhitePixel (DISPLAY, pResWS->pSD->screen);
-    }
-
-    /* return the dynamic default */
-
-    value->addr = (char *) &pixValue;
-    value->size = sizeof (Pixel);
-
-} /* END OF FUNCTION _WmBackdropBgDefault */
-
-void
-_WmBackdropFgDefault (Widget widget, int offset, XrmValue *value)
-{
-    static Pixel pixValue;
-    unsigned int colorSetId = (unsigned int) pResWS->backdrop.colorSet;
-    WmScreenData *pSD;
-
-    if (wmGD.statusColorServer == CSERVE_NORMAL)
-    {
-	if ((colorSetId == 0) || (colorSetId > XmCO_MAX_NUM_COLORS))
-	{
-	    colorSetId = (unsigned int) DefaultWsColorSetId (pResWS);
-	}
-
-	switch (pResWS->pSD->colorUse)
-	{
-	    case XmCO_BLACK_WHITE:
-		pixValue = pResWS->pSD->pPixelData[colorSetId-1].fg;
-		break;
-
-	    default:
-	    case XmCO_LOW_COLOR:
-	    case XmCO_MEDIUM_COLOR:
-	    case XmCO_HIGH_COLOR:
-		pixValue = pResWS->pSD->pPixelData[colorSetId-1].bg;
-		break;
-	}
-    }
-    else
-    {
-	/*
-	 *  Color server is unavailable.  Has user specified a colorset?
-	 *
-	 *  If not, go monochrome.
-	 *
-	 */
-	    pixValue = BlackPixel (DISPLAY, pResWS->pSD->screen);
-    }
-    value->addr = (char *) &pixValue;
-    value->size = sizeof (Pixel);
-
-} /* END OF FUNCTION _WmBackdropFgDefault */
-
-void
-_WmBackdropColorSetDefault (Widget widget, int offset, XrmValue *value)
-{
-    static unsigned int colorSetId;
-
-    if (wmGD.statusColorServer == CSERVE_NORMAL)
-    {
-	colorSetId = (unsigned int) DefaultWsColorSetId (pResWS);
-    }
-    else
-    {
-	colorSetId = 0; /* invalid color set */
-    }
-
-    value->addr = (char *) &colorSetId;
-    value->size = sizeof (Pixel);
-
-} /* END OF FUNCTION _WmBackdropColorSetIdDefault */
-
-void
-_WmIconImageMaximumDefault (Widget widget, int offset, XrmValue *value)
-{
-    static WHSize cval;
-
-    if ((pResSD->displayResolutionType == LOW_RES_DISPLAY) ||
-	(pResSD->displayResolutionType == VGA_RES_DISPLAY))
-    {
-	cval.width = 32;
-	cval.height = 32;
-    }
-    else
-    {
-	cval.width = 48;
-	cval.height = 48;
-    }
-
-    value->addr = (char *)  &cval;
-    value->size = sizeof (WHSize);
-
-} /* END OF FUNCTION _WmIconImageMaximumDefault */
-
-
-/*************************************<->*************************************
- *
- *  DefaultWsColorSetId (pWS)
- *
- *
- *  Description:
- *  -----------
- *  This function returns the default colorSetId for a given workspace
- *
- *
- *  Inputs:
- *  ------
- *  pWS = ptr to workspace data
- *
- *  Outputs:
- *  -------
- *  return = default color set ID.
- *
- *  "active" and "inactive" color sets are not used.
- *
- *************************************<->***********************************/
-
-int
-DefaultWsColorSetId (WmWorkspaceData *pWS)
-{
-    static int _ws_high_color_map[] = { 3, 5, 6, 7 };
-#define        _WS_HIGH_COLOR_COUNT	4
-    int i;
-    WmScreenData *pSD;
-    int iIndex;
-    int rval = 8;
-
-    if (pWS)
-    {
-	pSD = pWS->pSD;
-
-	iIndex = (int) ((unsigned long)(pWS) -
-			  (unsigned long)(pSD->pWS))/sizeof(WmWorkspaceData);
-	if (iIndex < 0)
-	    iIndex = 0; /* bad pWS or pSD, shouldn't get here */
-
-	switch (pSD->colorUse)
-	{
-	    case XmCO_BLACK_WHITE:
-	    case XmCO_LOW_COLOR:
-		rval = 1 +
-		  (pSD->pInactivePixelSet-pSD->pPixelData)/sizeof(XmPixelSet);
-		break;
-
-	    case XmCO_MEDIUM_COLOR:
-		rval = HARD_CODED_PRIMARY;
-		break;
-
-	    case XmCO_HIGH_COLOR:
-		i = iIndex % _WS_HIGH_COLOR_COUNT;
-		rval = _ws_high_color_map[i];
-		break;
-	}
-    }
-
-    return (rval);
-
-} /* END OF FUNCTION DefaultWsColorSetId */
-
-#endif /* WSM */
-
 
 
 /*************************************<->*************************************
@@ -3054,53 +2249,6 @@ _WmMultiClickTimeDefault (Widget widget, int offset, XrmValue *value)
     value->size = sizeof (int);
 
 } /* END OF FUNCTION _WmMultiClickTimeDefault */
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  _WmSecondariesOnTopDefault (widget, offset, value)
- *
- *
- *  Description:
- *  -----------
- *  This function generates a default value for the secondariesOnTop
- *  resource.
- *
- *  Inputs:
- *  ------
- *  widget = this is the parent widget for the wm subpart
- *
- *  offset = this is the resource offset
- *
- *  value = this is a pointer to a XrmValue in which to store the result
- *
- *  Outputs:
- *  -------
- *  value = default resource value and size
- *
- *************************************<->***********************************/
-
-void
-_WmSecondariesOnTopDefault (Widget widget, int offset, XrmValue *value)
-{
-    static Boolean secondariesOnTop;
-
-    /*
-     * Inherit setting from primary window if this window is
-     * secondary.
-     */
-
-    if (_pCD->transientLeader != NULL)
-	secondariesOnTop = _pCD->transientLeader->secondariesOnTop;
-    else
-	secondariesOnTop = True;
-
-    value->addr = (char *)&secondariesOnTop;
-    value->size = sizeof (Boolean);
-
-} /* END OF FUNCTION _WmSecondariesOnTopDefault */
-#endif /* WSM */
 
 
 
@@ -3251,9 +2399,6 @@ SetStdGlobalResourceValues (void)
     wmGD.startupKeyFocus = True;
     wmGD.systemButtonClick = True;
     wmGD.systemButtonClick2 = True;
-#if defined(PANELIST)
-    wmGD.useFrontPanel=False;
-#endif /* PANELIST */
 
 } /* END OF FUNCTION SetStdGlobalResourceValues */
 
@@ -3337,875 +2482,6 @@ ProcessScreenListResource (void)
 
 } /* END OF FUNCTION ProcessScreenListResource */
 
-#ifdef WSM
-
-/******************************<->*************************************
- *
- *  ProcessWmColors ()
- *
- *
- *  Description:
- *  -----------
- *  Retrieve the color sets from the colorserver.
- *
- *  Inputs:
- *  ------
- *  none
- *
- *  Outputs:
- *  -------
- *  modifies parts of global pixel sets
- *
- *  Comments:
- *  --------
- *
- ******************************<->***********************************/
-
-void
-ProcessWmColors (WmScreenData *pSD)
-{
-    short active, inactive, primary, secondary;
-
-    if ((pSD->pPixelData = (XmPixelSet *)
-	    XtMalloc (XmCO_NUM_COLORS * sizeof(XmPixelSet))))
-    {
-        /*
-	 *
-	 *
-	 *  ASSUMPTION:  If XmeGetPixelData() returns true,
-	 *  we have a good color server at our disposal.
-	 *
-	 *
-	 */
-	if (XmeGetPixelData (pSD->screen, &pSD->colorUse,
-				pSD->pPixelData, &active, &inactive,
-				&primary, &secondary))
-	{
-	    pSD->pActivePixelSet = &(pSD->pPixelData[active]);
-	    pSD->pInactivePixelSet = &(pSD->pPixelData[inactive]);
-	    pSD->pPrimaryPixelSet = &(pSD->pPixelData[primary]);
-	    pSD->pSecondaryPixelSet = &(pSD->pPixelData[secondary]);
-
-            /*  Hack here.  The index "4" is the proper array reference.   */
-	    /*  This is used because XmGetPixelData has not been properly  */
-	    /*  updated.                                                   */
-
-	    pSD->pTextPixelSet = &(pSD->pPixelData[3]);
-
-	    wmGD.statusColorServer = CSERVE_NORMAL;
-
-	}
-	else
-	{
-	    XtFree((char *)pSD->pPixelData);
-	    pSD->pPixelData = NULL;
-	    pSD->pActivePixelSet = NULL;
-	    pSD->pInactivePixelSet = NULL;
-	    pSD->pPrimaryPixelSet = NULL;
-	    pSD->pSecondaryPixelSet = NULL;
-	    pSD->pTextPixelSet = NULL;
-	}
-    }
-    else
-    {
-	XtWarning (((char *)GETMESSAGE(62, 22, "Insufficient memory for color data")));
-	ExitWM (WM_ERROR_EXIT_VALUE);
-    }
-
-} /* END OF FUNCTION ProcessWmColors */
-
-
-/******************************<->*************************************
- *
- *  WriteOutXrmColors ()
- *
- *
- *  Description:
- *  -----------
- *  Update the XRM database with pixel values from the color server.
- *
- *  Inputs:
- *  ------
- *  pSD    = contains pixel sets
- *
- *  Outputs:
- *  -------
- *  updated resource database
- *
- *  Comments:
- *  --------
- *  N.B.  Must change to write out data on a PER-SCREEN basis.
- *        e.g., "Dtwm*0*background"
- ******************************<->***********************************/
-
-static void
-WriteOutXrmColors (WmScreenData *pSD)
-{
-    XrmDatabase     db;
-    XrmValue        value;
-    int		    thisScreen = pSD->screen;
-    XmPixelSet     *tpixset, *ppixset;
-    XmPixelSet     *spixset;
-
-    char *res_class;
-    String screen_name;
-
-    if (MwmBehavior)
-    {
-	res_class = WM_RESOURCE_CLASS;
-    }
-    else
-    {
-	res_class = DT_WM_RESOURCE_CLASS;
-    }
-
-    screen_name = (String) wmGD.screenNames[pSD->screen];
-
-    db = XtScreenDatabase(XScreenOfDisplay(DISPLAY, thisScreen));
-
-    /** update the clients database with new colors **/
-    value.size = sizeof(Pixel);
-
-    /*
-     *
-     *    WM ACTIVE RESOURCES--e.g., for the active frame
-     *
-     */
-    if (pSD->pActivePixelSet)
-    {
-	tpixset = pSD->pActivePixelSet;
-	spixset = pSD->pSecondaryPixelSet;
-
-	if (pSD->colorUse == XmCO_BLACK_WHITE)
-	{
-	    /*
-	     *
-	     *  Limit ourselves here to the client (frame)
-	     *  visuals
-	     *
-	     */
-
-	    /* activeForeground */
-	    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, WmNactiveForeground,
-			NULL), XtRPixel, &value);
-
-	    /* activeBackground */
-	    value.addr = (XtPointer) &(WhitePixel(DISPLAY, pSD->screen));
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, WmNactiveBackground,
-			NULL), XtRPixel, &value);
-
-	    XrmPutStringResource (&db, ResCat (res_class, screen_name,
-		     WmNactiveBackgroundPixmap, NULL),
-		    _foreground);
-
-	    /* activeTopShadow */
-	    XrmPutStringResource (&db, ResCat (res_class, screen_name,
-		    WmNactiveTopShadowPixmap, NULL),
-		_Dither);
-
-	    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, WmNactiveTopShadowColor,
-			NULL), XtRPixel, &value);
-
-	    /* activeBottomShadow */
-	    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name,
-			WmNactiveBottomShadowColor, NULL), XtRPixel, &value);
-
-	    XrmPutStringResource (&db, ResCat (res_class, screen_name,
-		    WmNactiveBottomShadowPixmap, NULL),
-		    _foreground);
-	}
-
-	else /* active colors for non-BW systems */
-	{
-	    value.addr = (XtPointer) &(tpixset->bg);
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, WmNactiveBackground, NULL),
-		XtRPixel, &value);
-
-	    value.addr = (XtPointer) &(tpixset->fg);
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, WmNactiveForeground, NULL),
-		XtRPixel, &value);
-
-		value.addr = (XtPointer) &(tpixset->ts);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, WmNactiveTopShadowColor, NULL),
-		    XtRPixel, &value);
-
-		value.addr = (XtPointer) &(tpixset->bs);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, WmNactiveBottomShadowColor, NULL),
-		    XtRPixel, &value);
-
-		if (XmCO_DitherTopShadow(DISPLAY, thisScreen, tpixset))
-		{
-		    XrmPutStringResource (&db,
-			ResCat (res_class, screen_name, WmNactiveTopShadowPixmap, NULL),
-			_Dither);
-
-		}
-
-		if (XmCO_DitherBottomShadow(DISPLAY, thisScreen, tpixset))
-		{
-		    XrmPutStringResource (&db,
-			ResCat (res_class, screen_name, WmNactiveBottomShadowPixmap,
-				NULL),
-			_Dither);
-
-		}
-	}
-    }
-    /*
-     *
-     *    WM INACTIVE colors--e.g., for dialogues
-     *
-     */
-    if (pSD->pInactivePixelSet)
-    {
-	tpixset = pSD->pInactivePixelSet;
-	spixset = pSD->pSecondaryPixelSet;
-
-        if (pSD->colorUse == XmCO_BLACK_WHITE)
-	{
-
-	   /*
-	    *
-	    *  Set colors/pixmaps for the frames--leave the
-	    *  menus out of it so that their text won't look
-	    *  unsatisfactory against a dithered background.
-	    *
-	    */
-
-	    /* foreground */
-	    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNforeground), XtRPixel, &value);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNforeground), XtRPixel, &value);
-
-
-	    /* background */
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNbackgroundPixmap), _Dither);
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNbackgroundPixmap), _Dither);
-
-	    value.addr = (XtPointer) &(WhitePixel(DISPLAY, pSD->screen));
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNbackground), XtRPixel, &value);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNbackground), XtRPixel, &value);
-
-	    /* topshadow */
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNtopShadowPixmap), _foreground);
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNtopShadowPixmap), _foreground);
-
-	    value.addr = (XtPointer) &(WhitePixel(DISPLAY, pSD->screen));
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNtopShadowColor), XtRPixel, &value);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNtopShadowColor), XtRPixel, &value);
-
-
-	    /* bottomshadow */
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNbottomShadowPixmap), _foreground);
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNbottomShadowPixmap), _foreground);
-
-	    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			WmNbottomShadowColor), XtRPixel, &value);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			WmNbottomShadowColor), XtRPixel, &value);
-
-		/*
-		 *
-		 *  Ensure that the icon images have a black foreground and
-		 *  a white background.
-		 *
-		 */
-		    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name, WmNiconImageForeground,
-				NULL), XtRPixel, &value);
-
-		    value.addr = (XtPointer) &(WhitePixel(DISPLAY, pSD->screen));
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name, WmNiconImageBackground,
-				NULL), XtRPixel, &value);
-
-	    /* Now deal with XmCO_BLACK_WHITE Menus */
-
-	    /* XmCO_BLACK_WHITE menu foreground */
-	    value.addr = (XtPointer) &(tpixset->fg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			WmNforeground), XtRPixel, &value);
-
-	    /* XmCO_BLACK_WHITE menu background */
-	    value.addr = (XtPointer) &(tpixset->bg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			WmNbackground), XtRPixel, &value);
-
-	    /* XmCO_BLACK_WHITE menu top shadow */
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			WmNtopShadowPixmap), _50_foreground);
-
-	    /* use foreground color for this pixmap */
-	    value.addr = (XtPointer) &(tpixset->fg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			WmNtopShadowColor), XtRPixel, &value);
-
-	    /* XmCO_BLACK_WHITE menu bottom shadow */
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			WmNbottomShadowPixmap), _75_foreground);
-
-	    /* use foreground color for this pixmap */
-	    value.addr = (XtPointer) &(tpixset->fg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			WmNbottomShadowColor), XtRPixel, &value);
-
-	    /* Finally, deal with XmCO_BLACK_WHITE Confirm Boxes */
-
-	    /* XmCO_BLACK_WHITE confirm box foreground */
-	    value.addr = (XtPointer) &(spixset->fg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			WmNforeground), XtRPixel, &value);
-
-	    /* XmCO_BLACK_WHITE confirm box background */
-	    value.addr = (XtPointer) &(spixset->bg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			WmNbackground), XtRPixel, &value);
-
-	    /* XmCO_BLACK_WHITE confirm box top shadow */
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			WmNtopShadowPixmap), _50_foreground);
-
-	    /* use foreground color */
-	    value.addr = (XtPointer) &(spixset->fg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			WmNtopShadowColor), XtRPixel, &value);
-
-	    /* XmCO_BLACK_WHITE confirm box bottom shadow */
-
-	    XrmPutStringResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			WmNbottomShadowPixmap), _75_foreground);
-
-	    /* use foreground color */
-	    value.addr = (XtPointer) &(spixset->fg);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			WmNbottomShadowColor), XtRPixel, &value);
-
-	    /* use select color for icon box trough color */
-
-	    value.addr = (XtPointer) &(tpixset->sc);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			XmNtroughColor), XtRPixel, &value);
-
-	    /* use select color for arm and select colors in dialogs */
-
-	    value.addr = (XtPointer) &(spixset->sc);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			XmNarmColor), XtRPixel, &value);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			XmNselectColor), XtRPixel, &value);
-
-	    XrmPutResource (&db,
-		ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			XmNtroughColor), XtRPixel, &value);
-	}
-	else /* inactive colors for non-BW systems */
-	{
-		XmPixelSet     *fpixset;
-
-		/*
-		 * Set mwm component colors
-		 */
-		value.addr = (XtPointer) &(tpixset->bg);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			    WmNbackground), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			    WmNbackground), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    WmNbackground), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(spixset->bg);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    WmNbackground), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(tpixset->ts);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			    WmNtopShadowColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			    WmNtopShadowColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    WmNtopShadowColor), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(spixset->ts);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    WmNtopShadowColor), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(tpixset->bs);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			    WmNbottomShadowColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			    WmNbottomShadowColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    WmNbottomShadowColor), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(spixset->bs);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    WmNbottomShadowColor), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(tpixset->fg);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			    WmNforeground), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)ICON_FRAME_PART,
-			    WmNforeground), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    WmNforeground), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(spixset->fg);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    WmNforeground), XtRPixel, &value);
-
-		/*
-		 * Set select color only for menus and feedback mwm
-		 * parts. Client and Icon parts aren't real widgets.
-		 * Set client trough color for icon box.
-		 */
-		value.addr = (XtPointer) &(tpixset->sc);
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    XmNselectColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    XmNarmColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)MENU_ITEM_PART,
-			    XmNtroughColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)CLIENT_FRAME_PART,
-			    XmNtroughColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    XmNselectColor), XtRPixel, &value);
-
-		value.addr = (XtPointer) &(spixset->sc);
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    XmNarmColor), XtRPixel, &value);
-
-		XrmPutResource (&db,
-		   ResCat (res_class, screen_name, (char *)FEEDBACK_FRAME_PART,
-			    XmNtroughColor), XtRPixel, &value);
-
-		/*
-		 * Set Dtwm dialog colors
-		 */
-		fpixset = pSD->pSecondaryPixelSet;
-
-		value.addr = (XtPointer) &(fpixset->bg);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNbackground, NULL),
-		    XtRPixel, &value);
-
-		value.addr = (XtPointer) &(fpixset->fg);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNforeground, NULL),
-		    XtRPixel, &value);
-
-		value.addr = (XtPointer) &(fpixset->ts);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNtopShadowColor, NULL),
-		    XtRPixel, &value);
-
-		value.addr = (XtPointer) &(fpixset->bs);
-		XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNbottomShadowColor, NULL),
-		    XtRPixel, &value);
-
-		/*
-		 *
-		 *  Set up the select color, as for buttons in the dialogue
-		 *  boxes.
-		 *
-		 */
-		 value.addr = (XtPointer) &(fpixset->sc);
-		 XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNselectColor, NULL),
-			XtRPixel, &value);
-
-		 /* value.addr = (XtPointer) &(fpixset->sc); */
-		 XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNarmColor, NULL),
-			XtRPixel, &value);
-
-		 /* value.addr = (XtPointer) &(fpixset->sc); */
-		 XrmPutResource (&db,
-		    ResCat (res_class, screen_name, XmNtroughColor, NULL),
-			XtRPixel, &value);
-
-		if (XmCO_DitherTopShadow(DISPLAY, thisScreen, fpixset))
-		{
-		    XrmPutStringResource (&db,
-			ResCat (res_class, screen_name, WmNtopShadowPixmap, NULL),
-			_Dither);
-
-		    if (pSD->colorUse == XmCO_BLACK_WHITE)
-		    {
-			XrmPutStringResource (&db,
-			    ResCat (res_class, screen_name,
-				WmNbottomShadowPixmap, NULL),
-			    _NoDither);
-
-		    }
-		}
-
-		if (XmCO_DitherBottomShadow(DISPLAY, thisScreen, fpixset))
-		{
-		    XrmPutStringResource (&db,
-			ResCat (res_class, screen_name, WmNbottomShadowPixmap, NULL),
-			_Dither);
-
-		    if (pSD->colorUse == XmCO_BLACK_WHITE)
-		    {
-			XrmPutStringResource (&db,
-			    ResCat (res_class, screen_name,
-				WmNtopShadowPixmap, NULL),
-			    _NoDither);
-
-		    }
-		}
-
-		if (tpixset->bs != tpixset->ts)
-		/*
-		 *
-		 *   If the inactive bottomshadow and topshadow are
-		 *   different (i.e., valid), then make the icon image
-		 *   use those colors.
-		 */
-		{
-		    value.addr = (XtPointer) &(tpixset->bs);
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name, WmNiconImageForeground,
-				NULL), XtRPixel, &value);
-
-		    value.addr = (XtPointer) &(tpixset->ts);
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name, WmNiconImageBackground,
-				NULL), XtRPixel, &value);
-
-		    value.addr = (XtPointer) &(tpixset->bs);
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name,
-				WmNiconImageBottomShadowColor,
-				NULL), XtRPixel, &value);
-
-		    value.addr = (XtPointer) &(tpixset->ts);
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name,
-				WmNiconImageTopShadowColor,
-				NULL), XtRPixel, &value);
-		}
-		else
-		/*
-		 *
-		 *  Ensure that the icon images have a black foreground and
-		 *  a white background.
-		 *
-		 */
-		{
-		    value.addr = (XtPointer) &(BlackPixel(DISPLAY, pSD->screen));
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name, WmNiconImageForeground,
-				NULL), XtRPixel, &value);
-
-		    value.addr = (XtPointer) &(WhitePixel(DISPLAY, pSD->screen));
-
-		    XrmPutResource (&db,
-			ResCat (res_class, screen_name, WmNiconImageBackground,
-				NULL), XtRPixel, &value);
-		}
-	}
-    }
-
-
-    if (pSD->pTextPixelSet)
-    {
-       value.addr = (XtPointer) &(pSD->pTextPixelSet->bg);
-
-       XrmPutResource (&db,
-          ResCat (res_class, screen_name, "XmTextField",
-                  WmNbackground), XtRPixel, &value);
-
-       XrmPutResource (&db,
-          ResCat (res_class, screen_name, "XmText",
-                  WmNbackground), XtRPixel, &value);
-    }
-}
-
-
-/******************************<->*************************************
- *
- *  ResCat (s1,s2,s3,s4)
- *
- *
- *  Description:
- *  -----------
- *  Cats up to four strings together with '*' in between.
- *
- *
- *  Inputs:
- *  ------
- *  s1...s4 = pointers to Strings or NULL pointers (no string)
- *
- *  Outputs:
- *  -------
- *  Return = pointer to statically allocated string that has
- *           the passed in string cat'ed together with '*'s
- *           in between.
- *
- *  Comments:
- *  --------
- *  Does no limit checking on the static buffer
- *
- *************************************<->***********************************/
-
-String
-ResCat (String s1, String s2, String s3, String s4)
-{
-
-
-    int count;
-
-    Boolean useResourceClass = True;
-
-    wmGD.tmpBuffer[0] = '\0';
-
-    count = MAXBUF - 1;
-
-    if (s1)
-    {
-	if ((MwmBehavior) &&
-	    !strcmp (s1, WM_RESOURCE_CLASS))
-	/*
-	 *
-	 *  if this routine is called with a class name
-	 *  ("Mwm" or "Dtwm"), then DON'T use it.
-	 *  We want our resources to be written out
-	 *  as:  *iconImageForeground:   <pixel_val>
-	 *
-	 *  as opposed to:  Dtwm*iconImageForeground:   <pixel_val>
-	 *
-	 */
-	{
-		useResourceClass = False;
-	}
-	else if (!strcmp (s1, DT_WM_RESOURCE_CLASS))
-	{
-		useResourceClass = False;
-	}
-	else
-	{
-	    strncat((char *)wmGD.tmpBuffer, s1, count);
-	    count -= strlen(s1);
-	}
-
-	if (s2 && (count > 0))
-	{
-	    strncat ((char *)wmGD.tmpBuffer, "*", count);
-	    count -= 1;
-	    strncat ((char *)wmGD.tmpBuffer, s2, count);
-	    count -= strlen (s2);
-
-	    if (s3 && (count > 0))
-	    {
-		strncat ((char *)wmGD.tmpBuffer, "*", count);
-		count -= 1;
-		strncat ((char *)wmGD.tmpBuffer, s3, count);
-		count -= strlen (s3);
-
-		if (s4)
-		{
-		    strncat ((char *)wmGD.tmpBuffer, "*", count);
-		    count -= 1;
-		    strncat ((char *)wmGD.tmpBuffer, s4, count);
-		}
-	    }
-	}
-    }
-    return ((String) wmGD.tmpBuffer);
-
-} /* END OF FUNCTION ResCat */
-
-
-
-/******************************<->*************************************
- *
- *  CheckForNoDither (pAD)
- *
- *
- *  Description:
- *  -----------
- *  Checks for reserved string as pixmap name of dither that indicates
- *  no dithering and replaces the string with a NULL.
- *
- *
- *  Inputs:
- *  ------
- *  pAD   = pointer to appearance data
- *
- *  Outputs:
- *  -------
- *  pAD   = pointer to appearance data (may be modified)
- *
- *  Comments:
- *  ---------
- *  This check is done to avoid repeated calls to XmGetPixmap when
- *  managing windows. XmGetPixmap doesn't cache failures, and the
- *  NoDither string should fail every time. We want to prevent
- *  XmGetPixmap from call XtResolvePathName to rummage through
- *  the file system.
- *
- *************************************<->***********************************/
-
-void
-CheckForNoDither (AppearanceData *pAD)
-{
-    if (pAD->backgroundPStr &&
-	!strcmp(pAD->backgroundPStr, _NoDither))
-    {
-	pAD->backgroundPStr = NULL;
-    }
-    if (pAD->bottomShadowPStr &&
-	!strcmp(pAD->bottomShadowPStr, _NoDither))
-    {
-	pAD->bottomShadowPStr = NULL;
-    }
-    if (pAD->topShadowPStr &&
-	!strcmp(pAD->topShadowPStr, _NoDither))
-    {
-	pAD->topShadowPStr = NULL;
-    }
-    if (pAD->activeBackgroundPStr &&
-	!strcmp(pAD->activeBackgroundPStr, _NoDither))
-    {
-	pAD->activeBackgroundPStr = NULL;
-    }
-    if (pAD->activeBottomShadowPStr &&
-	!strcmp(pAD->activeBottomShadowPStr, _NoDither))
-    {
-	pAD->activeBottomShadowPStr = NULL;
-    }
-    if (pAD->activeTopShadowPStr &&
-	!strcmp(pAD->activeTopShadowPStr, _NoDither))
-    {
-	pAD->activeTopShadowPStr = NULL;
-    }
-
-} /* END OF FUNCTION CheckForNoDither */
-
-#endif /* WSM */
-
 
 
 /******************************<->*************************************
@@ -4256,9 +2532,6 @@ ProcessAppearanceResources (WmScreenData *pSD)
 	      (XtPointer) &(pSD->clientAppearance),
 	      WmNclient, WmCClient, wmAppearanceResources,
 	      XtNumber (wmAppearanceResources), NULL, 0);
-#ifdef WSM
-    CheckForNoDither (&(pSD->clientAppearance));
-#endif /* WSM */
 
 
     /*
@@ -4288,9 +2561,6 @@ ProcessAppearanceResources (WmScreenData *pSD)
     (void)XtGetSubresources (clientW, (XtPointer) &(pSD->clientTitleAppearance),
 	      WmNtitle, WmCTitle, wmAppearanceResources,
 	      XtNumber (wmAppearanceResources), NULL, 0);
-#ifdef WSM
-    CheckForNoDither (&(pSD->clientTitleAppearance));
-#endif /* WSM */
 
 
     /*
@@ -4327,9 +2597,6 @@ ProcessAppearanceResources (WmScreenData *pSD)
 	      (XtPointer) &(pSD->iconAppearance),
 	      WmNicon, WmCIcon, wmAppearanceResources,
 	      XtNumber (wmAppearanceResources), NULL, 0);
-#ifdef WSM
-    CheckForNoDither (&(pSD->iconAppearance));
-#endif /* WSM */
 
 
     /*
@@ -4354,9 +2621,6 @@ ProcessAppearanceResources (WmScreenData *pSD)
 	      (XtPointer) &(pSD->feedbackAppearance),
 	      WmNfeedback, WmCFeedback, wmAppearanceResources,
 	      XtNumber (wmAppearanceResources), NULL, 0);
-#ifdef WSM
-    CheckForNoDither (&(pSD->feedbackAppearance));
-#endif /* WSM */
 
     /*
      * Process the feedback resource values:
@@ -4722,38 +2986,6 @@ GetAppearanceGCs (WmScreenData *pSD, Pixel fg, Pixel bg, XFontStruct *font, Pixm
 void
 ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 {
-#ifdef WSM
-    pResSD = pSD;	/* save current screen data for default processing */
-    /*
-     * Use the screen name (e.g., "0") as the default resource name.
-     */
-
-    if (wmGD.useStandardBehavior)
-    {
-	XtGetSubresources (wmGD.topLevelW, (XtPointer) pSD,
-	    (String) screenName,
-	    (String) screenName,
-	    wmStdScreenResources,
-	    XtNumber (wmStdScreenResources), NULL, 0);
-
-	/*
-	 * Fill in the standard resource values.
-	 */
-
-	SetStdScreenResourceValues (pSD);
-    }
-    else
-    {
-	XtGetSubresources (wmGD.topLevelW, (XtPointer) pSD,
-	    (String)screenName, (String) screenName,
-	    wmScreenResources,
-	    XtNumber (wmScreenResources), NULL, 0);
-
-	pSD->moveOpaque = (((XmScreen) XmGetXmScreen(XtScreen(pSD->screenTopLevelW)))
-			   -> screen.moveOpaque);
-    }
-
-#else /* WSM */
     /*
      * Retrieve screen specific resources.
      */
@@ -4779,7 +3011,6 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 	pSD->moveOpaque =(((XmScreen) XmGetXmScreen(XtScreen(pSD->screenTopLevelW)))
 			  -> screen.moveOpaque);
     }
-#endif /* WSM */
 
     /*
      * Do some additional processing on the window manager resource values.
@@ -4879,18 +3110,14 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 	    pSD->resizeBorderWidth = (int) (avg_res * 2.2);
 
 	    /* limit size because big borders look ugly */
-#ifndef WSM
 	    if (wmGD.frameStyle == WmSLAB)
 	    {
-#endif /* WSM */
 		if (pSD->resizeBorderWidth > 6) pSD->resizeBorderWidth = 6;
-#ifndef WSM
 	    }
 	    else
 	    {
 		if (pSD->resizeBorderWidth > 7) pSD->resizeBorderWidth = 7;
 	    }
-#endif /* WSM */
 	}
 
 	/* Multiply times width in mm (avg. 5-6 pixels) */
@@ -4934,14 +3161,6 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
     {
 	pSD->resizeBorderWidth = MAXIMUM_FRAME_BORDER_WIDTH;
     }
-#ifdef WSM
-
-    /*
-     * Update the resource database.
-     */
-    WriteOutXrmColors (pSD);
-
-#endif /* WSM */
 
     /*
      * Process the component appearance resources for client,
@@ -4950,21 +3169,6 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 
      ProcessAppearanceResources (pSD);
 
-#ifdef WSM
-    /*
-     * Process the workspace list and name the initial
-     * workspaces
-     */
-
-     ProcessWorkspaceList (pSD);
-
-     /*
-      * Process default backdrop images to be used in low-color
-      * situations
-      */
-     ProcessDefaultBackdropImages (pSD);
-
-#endif /* WSM */
     /*
      * Save the default icon pixmap in global data. We'll use it only
      * as a last resort.
@@ -4975,186 +3179,6 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 				       iImage_width, iImage_height);
 
 } /* END OF FUNCTION ProcessScreenResources */
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  ProcessDefaultBackdropImages (pSD)
- *
- *
- *  Description:
- *  -----------
- *  This function processes the default backdrop images to be used
- *  in low color or black and white workspaces.
- *
- *
- *  Inputs:
- *  ------
- *  pSD = pointer to screen data
- *
- *
- *  Outputs:
- *  -------
- *  pSD = resource data for screen is set
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-
-void
-ProcessDefaultBackdropImages (WmScreenData *pSD)
-{
-} /* END OF FUNCTION ProcessDefaultBackdropImages */
-
-
-
-/*************************************<->*************************************
- *
- *  ProcessWorkspaceList (pSD)
- *
- *
- *  Description:
- *  -----------
- *  This function processes the workspaceCount and workspaceList
- *  resources for a particular screen. It creates space for the initial
- *  workspace data structures and adds in names for workspaces.
- *
- *
- *  Inputs:
- *  ------
- *  pSD = pointer to screen data
- *
- *
- *  Outputs:
- *  -------
- *  pSD = resource data for screen is set
- *
- *
- *  Comments:
- *  --------
- *  NOTE: The workspaceCount resource has precedence over the
- *  workspaceList resource. workspaceCount determines the number of
- *  workspaces to create for the screen. Once the number is determined,
- *  workspaceList is used to fill in the "names." If workspaceList is
- *  not present or doesn't have enough names, then missing names are
- *  generated automatically. If workspaceList is present and
- *  workspaceCount is not present, then the workspaceCount is determined
- *  by the number of names in workspaceList.
- *
- *************************************<->***********************************/
-
-void
-ProcessWorkspaceList (WmScreenData *pSD)
-{
-    int i, wsNameCount, wsNamesAlloced;
-    WmWorkspaceData *pwsI;
-    unsigned char *lineP = NULL;
-    unsigned char *string;
-    Boolean bHaveWorkspaceList;
-    Boolean bHaveWorkspaceCount;
-    char **ppchWsNames = NULL;
-
-    /*
-     * Validate initial resource settings
-     */
-    bHaveWorkspaceCount = (pSD->numWorkspaces >= 1);
-    bHaveWorkspaceList = (pSD->workspaceList != NULL);
-
-    if (bHaveWorkspaceList)
-    {
-	/*
-	 * Parse out array of workspace names
-	 */
-	wsNamesAlloced = WS_ALLOC_AMOUNT;
-	ppchWsNames = (char **) XtMalloc (wsNamesAlloced * sizeof (char *));
-	if (pSD->workspaceList)
-	{
-	    lineP = (unsigned char *) pSD->workspaceList;
-	}
-	else
-	{
-	    lineP = (unsigned char *)NULL;
-	}
-	wsNameCount = 0;
-
-	while (((string = GetString(&lineP)) != NULL))
-	{
-	    ppchWsNames[wsNameCount] = (char *) string;
-
-	    if (++wsNameCount >= wsNamesAlloced)
-	    {
-	       /*
-		*  Need to add more workspaces
-		*/
-		wsNamesAlloced += WS_ALLOC_AMOUNT;
-		if (!(ppchWsNames = (char **) XtRealloc
-			  ((char *)ppchWsNames,
-			    wsNamesAlloced * sizeof(char *))))
-		{
-		    ExitWM (WM_ERROR_EXIT_VALUE);
-		}
-	    }
-	}
-
-	if (!bHaveWorkspaceCount)
-	{
-	    pSD->numWorkspaces = wsNameCount;
-	}
-    }
-    else if (!bHaveWorkspaceCount)
-    {
-	/*
-	 * Neither workspaceCount nor workspaceList specified!!
-	 * Assume one workspace.
-	 */
-	pSD->numWorkspaces = 1;
-    }
-
-    if (pSD->numWorkspaces > MAX_WORKSPACE_COUNT)
-	    pSD->numWorkspaces = MAX_WORKSPACE_COUNT;
-
-    /*
-     *  Allocate the array of workspace data
-     */
-    pSD->numWsDataAllocated = (pSD->numWorkspaces + WS_ALLOC_AMOUNT);
-    pSD->numWsDataAllocated -= pSD->numWsDataAllocated % WS_ALLOC_AMOUNT;
-    if (!(pSD->pWS = (WmWorkspaceData *)
-	    XtMalloc (pSD->numWsDataAllocated * sizeof(WmWorkspaceData))))
-    {
-	ExitWM (WM_ERROR_EXIT_VALUE);
-    }
-
-    pwsI = pSD->pWS;
-
-    for (i = 0; i < pSD->numWorkspaces; i++, pwsI++)
-    {
-	if (bHaveWorkspaceList && i < wsNameCount)
-	{
-	    string = (unsigned char *) ppchWsNames[i];
-	}
-	else
-	{
-	    string = GenerateWorkspaceName (pSD, i);
-	}
-	if (!(pwsI->name = (String) XtMalloc (1+strlen((char *)string))))
-	{
-	    XtWarning (((char *)GETMESSAGE(62, 27, "Insufficient memory for workspace data")));
-	    ExitWM(WM_ERROR_EXIT_VALUE);
-	}
-	else
-	{
-	    strcpy(pwsI->name, (char *)string);
-	}
-    }
-
-    if (ppchWsNames) XtFree ((char *) ppchWsNames);
-
-} /* END OF FUNCTION ProcessWorkspaceList */
-
-#endif /* WSM */
 
 
 /******************************<->*************************************
@@ -5194,15 +3218,9 @@ ProcessWorkspaceResources (WmWorkspaceData *pWS)
     /*
      * Retrieve workspace specific resources.
      */
-#ifdef WSM
-    pResWS = pWS;	/* save current ws for default processing */
-#endif /* WSM */
 
     if (wmGD.useStandardBehavior)
     {
-#ifdef WSM
-	n_resources = XtNumber(wmStdWorkspaceResources);
-#endif
 	XtGetSubresources (pWS->pSD->screenTopLevelW, (XtPointer) pWS,
 	    pWS->name, pWS->name, wmStdWorkspaceResources, n_resources,
 	    NULL, 0);
@@ -5212,168 +3230,16 @@ ProcessWorkspaceResources (WmWorkspaceData *pWS)
 	 *
 	 * (no code for this right now)
 	 */
-#ifdef WSM
-        pWS->iconBoxGeometry = NULL;
-#endif /* WSM */
     }
     else
     {
-#ifdef WSM
-	n_resources = XtNumber(wmWorkspaceResources);
-#endif
 	XtGetSubresources (pWS->pSD->screenTopLevelW, (XtPointer) pWS,
 	    pWS->name, pWS->name, wmWorkspaceResources, n_resources,
 	    NULL, 0);
 
-#ifdef WSM
-        /*  Dup iconbox geometry, it may be free'd later on.  */
-
-        if (pWS->iconBoxGeometry)
-        {
-            pWS->iconBoxGeometry = XtNewString (pWS->iconBoxGeometry);
-        }
-#endif /* WSM */
     }
-
-#ifdef WSM
-    if (pWS->title == NULL)
-    {
-	/*
-	 * Setup default workspace title
-	 */
-	pWS->title = XmStringCreateLocalized(pWS->name);
-    }
-    else
-    {
-       /*
-	* Copy resource just in case there's a duplicate
-	* Duplicates point to the same data, freeing on
-	* rename can cause a crash.
-	*/
-	pWS->title = XmStringCopy(pWS->title);
-
-    }
-
-    /*
-     * Dup iconbox geometry, it may be free'd later on.
-     */
-    if (pWS->iconBoxGeometry)
-    {
-	pWS->iconBoxGeometry = XtNewString (pWS->iconBoxGeometry);
-    }
-
-    /*
-     * Get backdrop resources
-     */
-    XtGetSubresources (pWS->workspaceTopLevelW,
-	(XtPointer) &(pWS->backdrop),
-	WmNbackdrop, WmCBackdrop, wmBackdropResources,
-	XtNumber (wmBackdropResources), NULL, 0);
-
-    ProcessBackdropResources (pWS, NULL);
-#endif /* WSM */
 
 } /* END OF FUNCTION ProcessWorkspaceResources */
-
-#ifdef WSM
-
-/******************************<->*************************************
- *
- *  ProcessPresenceResources (pSD)
- *
- *
- *  Description:
- *  -----------
- *  This function retrieves resources for the workspace presence
- *  dialog.
- *
- *  Inputs:
- *  ------
- *  pSD = pointer to screen data
- *
- *
- *  Outputs:
- *  -------
- *  pSD = resource data for workspace presence dialog are set
- *
- *
- *  Comments:
- *  --------
- *  o Gets subresources
- *
- ******************************<->***********************************/
-
-void
-ProcessPresenceResources (WmScreenData *pSD)
-{
-#ifdef MESSAGE_CATLOG
-    static char *default_ws_pres_title = NULL;
-#else
-    static char *default_ws_pres_title = "Workspace Presence";
-#endif
-    Arg args[5];
-    int n;
-    unsigned char *pch1, *pch2;
-
-#ifdef MESSAGE_CATLOG
-    /*
-     * Set up localized default title string on initial time through
-     */
-    if (default_ws_pres_title == NULL)
-    {
-	char * tmpString;
-	/*
-	 * catgets returns a pointer to an area that is over written
-	 * on each call to catgets.
-	 */
-
-	tmpString = ((char *)GETMESSAGE(62, 59, "Occupy Workspace"));
-	if ((default_ws_pres_title =
-	     (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
-	{
-	    XtWarning (((char *)GETMESSAGE(62, 31, "Insufficient memory for local message string")));
-	    default_ws_pres_title = "Occupy Workspace";
-	}
-	else
-	{
-	    strcpy(default_ws_pres_title, tmpString);
-	}
-    }
-#endif
-
-    if (pSD->presence.shellW)
-    {
-	XtGetSubresources (pSD->presence.shellW, (XtPointer) &pSD->presence,
-		WmNworkspacePresence, WmCWorkspacePresence,
-		wmWsPresenceResources,
-		XtNumber (wmWsPresenceResources), NULL, 0);
-
-	pch2 = NULL;
-
-	if (pSD->presence.title)
-	{
-	    pch1 = (unsigned char *)
-		    WmXmStringToString (pSD->presence.title);
-
-	    if (pch1 && (pch2 = (unsigned char *)
-				XtMalloc (1+strlen((char *)pch1))))
-	    {
-		strcpy ((char *)pch2, (char *)pch1);
-	    }
-	}
-
-	if (!pch2)
-	{
-	    pch2 = (unsigned char *) default_ws_pres_title;
-	}
-
-	n = 0;
-	XtSetArg (args[n], XmNtitle, pch2);		n++;
-	XtSetValues (pSD->presence.shellW, args, n);
-    }
-
-} /* END OF FUNCTION ProcessPresenceResources */
-#endif /* WSM */
 
 
 /*************************************<->*************************************
@@ -5543,13 +3409,6 @@ ProcessClientResources (ClientData *pCD)
 
         /* make top and bottom shadow pixmaps */
 
-#ifdef WSM
-	if (pCD->matteBottomShadowPStr &&
-	    (!strcmp(pCD->matteBottomShadowPStr, _NoDither)))
-	{
-	    pCD->matteBottomShadowPStr = NULL;
-	}
-#endif /* WSM */
         if (pCD->matteBottomShadowPStr)
         {
 	    if ((pCD->matteBottomShadowPStr ==
@@ -5581,13 +3440,6 @@ ProcessClientResources (ClientData *pCD)
 	    pCD->matteBottomShadowPixmap = (Pixmap)NULL;
         }
 
-#ifdef WSM
-	if (pCD->matteTopShadowPStr &&
-	    (!strcmp(pCD->matteTopShadowPStr, _NoDither)))
-	{
-	    pCD->matteTopShadowPStr = NULL;
-	}
-#endif /* WSM */
         if (pCD->matteTopShadowPStr)
         {
 	    if ((pCD->matteTopShadowPStr ==
@@ -5698,9 +3550,7 @@ SetStdClientResourceValues (ClientData *pCD)
 void
 SetStdScreenResourceValues (WmScreenData *pSD)
 {
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     pSD->rootMenu = builtinRootMenuName;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     pSD->buttonBindings = builtinButtonBindingsName;
     pSD->cleanText = True;
     pSD->iconDecoration =
@@ -5768,15 +3618,6 @@ GC GetHighlightGC (WmScreenData *pSD, Pixel fg, Pixel bg, Pixmap pixmap)
 	gcv.fill_style = FillSolid;
     }
 
-#ifdef OLD_CODE
-    /*
-     * NOTE: If additional mask bits are added, modify WmGetGC()
-     * in WmGraphics.c to check those values for matches.
-     */
-
-    return (WmGetGC (pSD, mask, &gcv));
-#endif /* OLD_CODE */
-
     return (XtGetGC (pSD->screenTopLevelW, mask, &gcv));
 
 } /* END OF FUNCTION GetHighlightGC */
@@ -5838,50 +3679,6 @@ _WmGetDynamicDefault (Widget widget, unsigned char type, String defaultColor, Pi
 
     if (Monochrome (newScreen))
     {
-#ifdef WSM
-    Boolean ok = False;
-    /*
-     * Check color server sets for this screen.
-     */
-    if (wmGD.statusColorServer == CSERVE_NORMAL)
-    {
-	WmScreenData *pSD;
-	int i;
-
-	for (i = 0; i < wmGD.numScreens; i++)
-	{
-	    if (XScreenNumberOfScreen(newScreen) == wmGD.Screens[i].screen)
-	    {
-		pSD = &wmGD.Screens[i];
-		ok = True;
-		break;
-	    }
-	}
-
-	if (ok)
-	{
-	    ok = False;
-	    for (i = 0; i < XmCO_MAX_NUM_COLORS; i++)
-	    {
-		if (pSD->pPixelData[i].bg == newBackground)
-		{
-		    switch (type)
-		      {
-		      case WmFGC: newValue = pSD->pPixelData[i].fg; break;
-		      case WmBGC: newValue = pSD->pPixelData[i].bg; break;
-		      case WmTSC: newValue = pSD->pPixelData[i].ts; break;
-		      case WmBSC: newValue = pSD->pPixelData[i].bs; break;
-		      }
-
-		    ok = True;
-		}
-	    }
-	}
-
-    }
-    if (!ok)
-    {
-#endif /* WSM */
         switch (type)
 	  {
 	  case WmFGC: newValue = BlackPixelOfScreen (newScreen); break;
@@ -5889,9 +3686,6 @@ _WmGetDynamicDefault (Widget widget, unsigned char type, String defaultColor, Pi
 	  case WmTSC: newValue = WhitePixelOfScreen (newScreen); break;
 	  case WmBSC: newValue = BlackPixelOfScreen (newScreen); break;
 	  }
-#ifdef WSM
-    }
-#endif /* WSM */
 	return;
     }
 
@@ -6271,7 +4065,6 @@ void SetupDefaultResources(WmScreenData *pSD)
 	 * set.
 	 */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
         /*
 	 * Before parsing the string, substitute the real name for
 	 * the default rootmenu using the resource rootMenu
@@ -6285,9 +4078,6 @@ void SetupDefaultResources(WmScreenData *pSD)
 	sprintf(buffer, builtinKeyBindings, pSD->rootMenu);
 
 	ParseKeyStr (pSD, (unsigned char *)buffer);
-#else
-	ParseKeyStr (pSD, (unsigned char *)builtinKeyBindings);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     }
     else
     {
@@ -6323,7 +4113,6 @@ void SetupDefaultResources(WmScreenData *pSD)
 	 * set.
 	 */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
         /*
 	 * Before parsing the string, substitute the real name for
 	 * the default rootmenu using the resource rootMenu
@@ -6337,9 +4126,6 @@ void SetupDefaultResources(WmScreenData *pSD)
 	sprintf(buffer, builtinButtonBindings, pSD->rootMenu);
 
 	ParseButtonStr (pSD, (unsigned char *)buffer);
-#else
-	ParseButtonStr (pSD, (unsigned char *)builtinButtonBindings);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     }
 
 #if !XM_MSGCAT
@@ -6396,29 +4182,6 @@ Boolean SimilarAppearanceData (AppearanceData *pAD1, AppearanceData *pAD2)
 {
     Boolean rval;
 
-#ifdef notdef
-    if ((pAD1->fontList == pAD2->fontList) &&
-	(pAD1->background == pAD2->background) &&
-	(pAD1->foreground == pAD2->foreground) &&
-	(pAD1->backgroundPStr == pAD2->backgroundPStr) &&
-	(pAD1->backgroundPixmap == pAD2->backgroundPixmap) &&
-	(pAD1->bottomShadowColor == pAD2->bottomShadowColor) &&
-	(pAD1->bottomShadowPStr == pAD2->bottomShadowPStr) &&
-	(pAD1->bottomShadowPixmap == pAD2->bottomShadowPixmap) &&
-	(pAD1->topShadowColor == pAD2->topShadowColor) &&
-	(pAD1->topShadowPStr == pAD2->topShadowPStr) &&
-	(pAD1->topShadowPixmap == pAD2->topShadowPixmap) &&
-	(pAD1->activeBackground == pAD2->activeBackground) &&
-	(pAD1->activeForeground == pAD2->activeForeground) &&
-	(pAD1->activeBackgroundPStr == pAD2->activeBackgroundPStr) &&
-	(pAD1->activeBackgroundPixmap == pAD2->activeBackgroundPixmap) &&
-	(pAD1->activeBottomShadowColor == pAD2->activeBottomShadowColor) &&
-	(pAD1->activeBottomShadowPStr == pAD2->activeBottomShadowPStr) &&
-	(pAD1->activeBottomShadowPixmap == pAD2->activeBottomShadowPixmap) &&
-	(pAD1->activeTopShadowColor == pAD2->activeTopShadowColor) &&
-	(pAD1->activeTopShadowPStr == pAD2->activeTopShadowPStr) &&
-	(pAD1->activeTopShadowPixmap == pAD2->activeTopShadowPixmap) )
-#else
     /*
      * !!! Should find out why all the Pixmap resources are unset !!!
      */
@@ -6438,7 +4201,6 @@ Boolean SimilarAppearanceData (AppearanceData *pAD1, AppearanceData *pAD2)
 	(pAD1->activeBottomShadowPStr == pAD2->activeBottomShadowPStr) &&
 	(pAD1->activeTopShadowColor == pAD2->activeTopShadowColor) &&
 	(pAD1->activeTopShadowPStr == pAD2->activeTopShadowPStr) )
-#endif
     {
 	rval = True;
     }
@@ -6451,68 +4213,3 @@ Boolean SimilarAppearanceData (AppearanceData *pAD1, AppearanceData *pAD2)
 
 } /* END OF FUNCTION SimilarAppearanceData */
 
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  Monochrome (screen)
- *
- *
- *  Description:
- *  -----------
- *  This function returns True if the screen passed it to be treated
- *  as monochrome for the purpose of assigning default resources.
- *
- *
- *  Inputs:
- *  ------
- *  screen	pointer to Screen
- *
- *
- *  Outputs:
- *  -------
- *  Function returns True if monochrome (or Static Gray), False otherwise.
- *
- *************************************<->***********************************/
-
-Boolean
-Monochrome (Screen *screen)
-{
-    WmScreenData *pSD;
-
-    int scr;
-
-    if (wmGD.statusColorServer == CSERVE_NORMAL)
-    {
-	for (scr = 0; scr < wmGD.numScreens; scr++)
-	{
-	    pSD = &(wmGD.Screens[scr]);
-
-	    if (pSD->managed)
-	    {
-		if (XScreenOfDisplay (DISPLAY, pSD->screen) == screen)
-		{
-		    if (pSD->colorUse == XmCO_BLACK_WHITE)
-		    {
-			return(True);
-		    }
-		    else
-		    {
-			return(False);
-		    }
-		}
-	    }
-	}
-    }
-    /*
-     *   If we don't know the answer to our question by now,
-     *   fall back to the old mwm way of determining monochromicity.
-     *
-     */
-
-    return ((DefaultDepthOfScreen(screen) == 1));
-} /* END OF FUNCTION Monochrome */
-#endif /* WSM */
-#ifdef WSM
-/****************************   eof    ***************************/
-#endif /* WSM */

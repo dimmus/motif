@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmMenu.c /main/15 1996/11/20 15:20:17 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -42,9 +33,7 @@ static char rcsid[] = "$XConsortium: WmMenu.c /main/15 1996/11/20 15:20:17 rswis
 #include "WmCEvent.h"
 #include "WmResource.h"
 #include "WmResParse.h"
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 # include "WmDebug.h"
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 #include <stdio.h>
 #include <ctype.h>
 
@@ -84,9 +73,6 @@ static char rcsid[] = "$XConsortium: WmMenu.c /main/15 1996/11/20 15:20:17 rswis
 #include "WmIconBox.h"
 #include "WmImage.h"
 #include "WmError.h"
-#ifdef WSM
-#include "WmWrkspace.h"
-#endif /* WSM */
 
 
 static void UnmapCallback (Widget w, XtPointer client_data,
@@ -94,7 +80,6 @@ static void UnmapCallback (Widget w, XtPointer client_data,
 static MenuItem *DuplicateMenuItems (MenuItem *menuItems);
 void MXtWarning (char *format, char *message);
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 static MenuExclusion *DuplicateMenuExclusions(MenuExclusion *exclusions);
 static Boolean FindClientCommandMatch (MenuSpec *menuSpec,
 				       String clientCommand,
@@ -110,7 +95,6 @@ static void InsertTreeOnClient (WmScreenData *pSD, ClientData *pCD,
 static MenuSpec *MakeMenuSpec (String menuName, CARD32 commandID);
 static void UnmapPulldownCallback (Widget w, XtPointer client_data,
 				   XtPointer call_data);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 
@@ -153,9 +137,7 @@ static void UnmapPulldownCallback (Widget w, XtPointer client_data,
  *
  *************************************<->***********************************/
 MenuSpec *MakeMenu (WmScreenData *pSD,
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 		    ClientData *pCD,
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 		    String menuName, Context initialContext,
 		    Context accelContext, MenuItem *moreMenuItems,
 		    Boolean fSystemMenu)
@@ -217,24 +199,8 @@ MenuSpec *MakeMenu (WmScreenData *pSD,
 
     if (moreMenuItems != NULL)
     {
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	if ((newMenuSpec = DuplicateMenuSpec(menuSpec)) == (MenuSpec *)NULL)
 	    return NULL;
-#else
-        if ((newMenuSpec = (MenuSpec *) XtMalloc (sizeof (MenuSpec))) == NULL)
-	/* Handle insufficent memory */
-        {
-            MXtWarning(((char *)GETMESSAGE(48, 2, "Insufficient memory for menu %s\n")), menuName);
-	    return (NULL);
-        }
-	newMenuSpec->name = NULL;  /* distinguishes this as custom */
-	newMenuSpec->whichButton = SELECT_BUTTON;
-	newMenuSpec->height = 0;
-	newMenuSpec->menuItems = menuSpec->menuItems; /* temporary */
-	newMenuSpec->accelContext = menuSpec->accelContext;
-	newMenuSpec->accelKeySpecs = NULL;
-	newMenuSpec->nextMenuSpec = NULL;
-#endif
 
 	menuSpec = newMenuSpec;
     }
@@ -383,7 +349,6 @@ static void CheckTerminalSeparator(MenuSpec *menuSpec, Widget buttonWidget, Bool
 
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  MakeMenuSpec (menuName, commandID)
@@ -445,7 +410,6 @@ MakeMenuSpec (String menuName, CARD32 commandID)
 
     return(menuSpec);
 }
-#endif
 
 /*************************************<->*************************************
  *
@@ -513,21 +477,6 @@ DuplicateMenuItems (MenuItem *menuItems)
 	if ((curMenuItem->wmFunction == F_Send_Msg)
 	    || (curMenuItem->wmFunction == F_Circle_Up)
 	    || (curMenuItem->wmFunction == F_Circle_Down)
-#ifdef WSM
-	    || (curMenuItem->wmFunction == F_Set_Context)
-# ifdef PANELIST
-	    /*
-	     * NOTE: For now, in dtwm this function is used only
-	     * to copy the FrontPanel menu.  So, we know that
-	     * curMenuItem->wmFuncArgs isn't going anywhere,
-	     * so it's safe to simply point at it.  If at some
-	     * point it becomes possible that curMenuItem->wmFuncArgs
-	     * can go away, we'll need to make a (deep) copy of
-	     * the WmActionArg.  11/20/96
-	     */
-	    || (curMenuItem->wmFunction == F_Action)
-# endif /* PANELIST */
-#endif /* WSM */
 	    )
 	  newMenuItem->wmFuncArgs = curMenuItem->wmFuncArgs;
 	else if (curMenuItem->wmFuncArgs != (String) NULL)
@@ -537,11 +486,9 @@ DuplicateMenuItems (MenuItem *menuItems)
 
 	newMenuItem->greyedContext = curMenuItem->greyedContext;
 	newMenuItem->mgtMask = curMenuItem->mgtMask;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	newMenuItem->clientCommandName =
 	  XtNewString(curMenuItem->clientCommandName);
 	newMenuItem->clientCommandID = curMenuItem->clientCommandID;
-#endif
 	newMenuItem->nextMenuItem = (MenuItem *) NULL;
     }
 
@@ -549,7 +496,6 @@ DuplicateMenuItems (MenuItem *menuItems)
 }
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  DuplicateMenuExclusions (exclusions)
@@ -611,7 +557,6 @@ DuplicateMenuExclusions (MenuExclusion *exclusions)
 
     return(returnMenuExclusion);
 }
-#endif
 
 /*************************************<->*************************************
  *
@@ -668,18 +613,15 @@ DuplicateMenuSpec (MenuSpec *menuSpec)
     newMenuSpec->menuButtonCount = 0;
     newMenuSpec->accelContext = menuSpec->accelContext;
     newMenuSpec->accelKeySpecs = (KeySpec *) NULL;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     newMenuSpec->exclusions = DuplicateMenuExclusions(menuSpec->exclusions);
     newMenuSpec->clientLocal = TRUE;
     newMenuSpec->commandID = menuSpec->commandID;
-#endif
     newMenuSpec->nextMenuSpec = (MenuSpec *) NULL;
 
     return(newMenuSpec);
 }
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  MakeMenuItem (label, wmFunction, funcArgs, mnemonic, accelText)
@@ -2866,7 +2808,6 @@ void ModifyClientCommandTree (WmScreenData *pSD,
 				  modifier, context, newname);
     }
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 /*************************************<->*************************************
  *
@@ -2982,27 +2923,11 @@ static Boolean AdjustPBs (MenuSpec *menuSpec, ClientData  *pCD,
 	            XtSetSensitive (menuButton->buttonWidget, FALSE);
 	        }
 	    }
-#ifdef WSM
-	    if (menuItem->wmFunction == F_Remove)
-	    {
-		/*
-		 * Only allow remove from workspace if the client
-		 * is in more than one workspace
-		 */
-		fSupported = (pCD && (pCD->numInhabited > 1));
-		XtSetSensitive (menuButton->buttonWidget, fSupported);
-	    }
-#endif /* WSM */
 
 	    if ((menuItem->mgtMask) && pCD)
 	    /* PushButton might not apply */
 	    {
-#ifdef WSM
-	        if ((pCD->clientFunctions & menuItem->mgtMask & MWM_MGT_MASK) ||
-		    (pCD->dtwmFunctions & menuItem->mgtMask & DTWM_MGT_MASK))
-#else /* WSM */
 	        if (pCD->clientFunctions & menuItem->mgtMask)
-#endif /* WSM */
 	        /* function applies -- manage it */
 	        {
 	            if (!menuButton->managed)
@@ -3146,7 +3071,6 @@ static Boolean SavePBInfo (MenuSpec *topMenuSpec, MenuItem *menuItem,
 
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  * AdjustTearOffControl (cascade, closure, cbackdata)
@@ -3343,7 +3267,6 @@ static Boolean CreateClientCommandSeparator (MenuItem *menuItem,
     /* Well, nothing failed so let's create it. */
     return(TRUE);
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 /*************************************<->*************************************
  *
@@ -3389,9 +3312,7 @@ typedef struct _StrList
 } StrList;
 
 Widget CreateMenuWidget (WmScreenData *pSD,
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 			 ClientData *pCD,
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 			 String menuName, Widget parent,
 			 Boolean fTopLevelPane, MenuSpec *topMenuSpec,
 			 MenuItem *moreMenuItems)
@@ -3409,14 +3330,10 @@ Widget CreateMenuWidget (WmScreenData *pSD,
     KeySpec    *accelKeySpec;
     Dimension   menuHeight;
     Boolean     fUseTitleSep = False;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     Boolean     labelIsClientCommand = False;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     StrList    *stringsToFree = NULL, *sPtr;
     XmString    tmpstr;
-#ifndef	IBM_151913
     Screen     *scr;
-#endif
 
 
     /* check for bad input values. */
@@ -3546,9 +3463,7 @@ Widget CreateMenuWidget (WmScreenData *pSD,
     {
         i = 0;
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	labelIsClientCommand = IsClientCommand(menuItem->label);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 	if (menuItem->wmFunction == F_Separator)
 	/*
@@ -3556,7 +3471,6 @@ Widget CreateMenuWidget (WmScreenData *pSD,
 	 * An immediately following title will not have a top separator.
 	 */
 	{
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	    /* If it is a client command, then we only want to create the
 	     * separator under particular circumstances. Specifically, we
 	     * want to make sure that:
@@ -3581,7 +3495,6 @@ Widget CreateMenuWidget (WmScreenData *pSD,
 		}
 	    }
 	    else
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	    {
 		children[n] =
 		  XmCreateSeparatorGadget (menuW, SEPARATOR_NAME,
@@ -3591,9 +3504,7 @@ Widget CreateMenuWidget (WmScreenData *pSD,
 	} /* F_Separator */
 
 	else
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	    if (!labelIsClientCommand)
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	/*
          * We will use one of:
 	 *
@@ -3708,11 +3619,9 @@ Widget CreateMenuWidget (WmScreenData *pSD,
 			    i++;
 	                children[n] = XmCreateCascadeButtonGadget (menuW,
 					  CASCADE_BTN_NAME, (ArgList) args, i);
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 			XtAddCallback(children[n], XmNcascadingCallback,
 				      (XtCallbackProc)AdjustTearOffControl,
 				      (XtPointer)subMenuW);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 		    }
 		    else
 		    /*
@@ -3830,9 +3739,7 @@ Widget CreateMenuWidget (WmScreenData *pSD,
 	 * Increment the children array count if we actually
 	 * created a new child.
 	 */
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	if (!labelIsClientCommand)
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	    n++;
 
 	/*
@@ -3868,7 +3775,6 @@ Widget CreateMenuWidget (WmScreenData *pSD,
 	topMenuSpec->height = (unsigned int) menuHeight;
     }
 
-#ifndef	IBM_151913
     /*
      * Check if the menu that's been created is higher than the screen.
      * If it is, force it to wrap.  Taken straight from the 1.1 fix.
@@ -3886,7 +3792,6 @@ Widget CreateMenuWidget (WmScreenData *pSD,
         XtSetArg (args[i], XmNheight, scr->height); i++;
         XtSetValues (menuW, (ArgList)args, i);
     }
-#endif	/* IBM_151913 */
 
     /* free the string that may have been created earlier. */
     for (sPtr = stringsToFree; sPtr != NULL; )
@@ -3952,9 +3857,7 @@ void PostMenu (MenuSpec *menuSpec, ClientData *pCD, int x, int y, unsigned int b
     XButtonPressedEvent event;
     Window           saveWindow;
     Display          *saveDisplay;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     Boolean          menuAdjusted;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
     if ((menuSpec == NULL) || (menuSpec->menuWidget == NULL))
     {
@@ -3994,22 +3897,10 @@ void PostMenu (MenuSpec *menuSpec, ClientData *pCD, int x, int y, unsigned int b
      *  change, we may need to remeasure things. (CR 9316)
      */
 
-#ifdef WSM
-    if(pCD && pCD->clientFlags & ICON_BOX)
-    {
-        newContext |= F_CONTEXT_ICONBOX;
-    }
-
-#endif /* WSM */
-
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     menuAdjusted =
       AdjustTearOffControl(NULL, (XtPointer) (menuSpec->menuWidget), NULL);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     if (AdjustPBs (menuSpec, pCD, newContext)
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	|| menuAdjusted
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	)
     {
         i = 0;
@@ -4075,28 +3966,9 @@ void PostMenu (MenuSpec *menuSpec, ClientData *pCD, int x, int y, unsigned int b
 			   passedInEvent->xbutton.time);
     }
 
-#ifndef ALTERNATE_POSTMENU
 
     XtManageChild (menuSpec->menuWidget);
 
-#else
-    if (flags & POST_STICKY)
-    {
-	_XmSetPopupMenuClick(menuSpec->menuWidget, True);
-    }
-    else
-    {
-	_XmSetPopupMenuClick(menuSpec->menuWidget, False);
-    }
-
-    /*
-     * Post the menu by calling the convenience routine that verifies
-     * the button event, updates the Xt timestamp, and finally manages
-     * the pane.
-     */
-
-    _XmPostPopupMenu( menuSpec->menuWidget, passedInEvent);
-#endif
 
 
     /*
@@ -4152,9 +4024,7 @@ void UnpostMenu (MenuSpec *menuSpec)
      */
     {
         XtUnmanageChild (menuSpec->menuWidget);
-#ifndef OLD_COLORMAP
         ForceColormapFocus (ACTIVE_PSD, ACTIVE_PSD->colormapFocus);
-#endif
     }
 
 } /* END OF FUNCTION UnpostMenu */
@@ -4248,9 +4118,7 @@ static void UnmapCallback (Widget w, XtPointer client_data,
 	PopGadgetOut(wmGD.gadgetClient, FRAME_SYSTEM);
     }
 
-#ifndef OLD_COLORMAP
     ForceColormapFocus (ACTIVE_PSD, ACTIVE_PSD->colormapFocus);
-#endif
     PullExposureEvents();
 
 } /* END OF FUNCTION UnmapCallback */
@@ -4288,7 +4156,6 @@ void MXtWarning (char *format, char *message)
 
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  UnmapPulldownCallback (w, client_data, call_data)
@@ -4314,7 +4181,6 @@ static void UnmapPulldownCallback (Widget w, XtPointer client_data,
 {
     wmGD.menuActive = (MenuSpec *) NULL;
 } /* END OF FUNCTION UnmapPulldownCallback */
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************

@@ -219,7 +219,7 @@ src/lib/Uil         libUil (Uil.y is the grammar)
 src/bin/{uil,mwm,xmbind,wml,utils}
 src/examples        example programs and their UIL files
 src/tests           libcheck suites, fuzzers, benchmarks, the layout A/B harness
-include             config.h.in and stub CDE headers
+include             stub CDE headers
 data                virtual key bindings, bitmaps, pkg-config templates
 localized           German, Spanish, French, Italian and Japanese message catalogs
 doc/man             3 man1, 831 man3, 1 man4 and 3 man5 pages

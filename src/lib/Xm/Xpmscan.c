@@ -39,9 +39,6 @@
  * Lorens Younes (d93-hyo@nada.kth.se) 4/96
  */
 /* October 2004, source code review by Thomas Biege <thomas@suse.de> */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XpmI.h"
 #include <stdlib.h>
 #include <string.h>
@@ -69,8 +66,6 @@ typedef struct {
 LFUNC(storePixel, int, (Pixel pixel, PixelsMap *pmap, unsigned int *index_return));
 LFUNC(storeMaskPixel, int, (Pixel pixel, PixelsMap *pmap, unsigned int *index_return));
 typedef int (*storeFuncPtr)(Pixel pixel, PixelsMap *pmap, unsigned int *index_return);
-#ifndef FOR_MSW
-#  ifndef AMIGA
 LFUNC(GetImagePixels,
       int,
       (XImage * image, unsigned int width, unsigned int height, PixelsMap *pmap));
@@ -90,25 +85,6 @@ LFUNC(GetImagePixels1,
        unsigned int height,
        PixelsMap *pmap,
        storeFuncPtr storeFunc));
-#  else  /* AMIGA */
-LFUNC(AGetImagePixels,
-      int,
-      (XImage * image,
-       unsigned int width,
-       unsigned int height,
-       PixelsMap *pmap,
-       storeFuncPtr storeFunc));
-#  endif /* AMIGA */
-#else    /* ndef FOR_MSW */
-LFUNC(MSWGetImagePixels,
-      int,
-      (Display * d,
-       XImage *image,
-       unsigned int width,
-       unsigned int height,
-       PixelsMap *pmap,
-       storeFuncPtr storeFunc));
-#endif
 LFUNC(ScanTransparentColor, int, (XpmColor * color, unsigned int cpp, XpmAttributes *attributes));
 LFUNC(ScanOtherColors,
       int,
@@ -239,15 +215,7 @@ int XpmCreateXpmImageFromImage(Display *display,
    * scan shape mask if any
    */
   if (shapeimage) {
-#ifndef FOR_MSW
-#  ifndef AMIGA
     ErrorStatus = GetImagePixels1(shapeimage, width, height, &pmap, storeMaskPixel);
-#  else
-    ErrorStatus = AGetImagePixels(shapeimage, width, height, &pmap, storeMaskPixel);
-#  endif
-#else
-    ErrorStatus = MSWGetImagePixels(display, shapeimage, width, height, &pmap, storeMaskPixel);
-#endif
     if (ErrorStatus != XpmSuccess)
       RETURN(ErrorStatus);
   }
@@ -259,8 +227,6 @@ int XpmCreateXpmImageFromImage(Display *display,
    *
    */
   if (image) {
-#ifndef FOR_MSW
-#  ifndef AMIGA
     if (((image->bits_per_pixel | image->depth) == 1) &&
         (image->byte_order == image->bitmap_bit_order))
       ErrorStatus = GetImagePixels1(image, width, height, &pmap, storePixel);
@@ -274,12 +240,6 @@ int XpmCreateXpmImageFromImage(Display *display,
     }
     else
       ErrorStatus = GetImagePixels(image, width, height, &pmap);
-#  else
-    ErrorStatus = AGetImagePixels(image, width, height, &pmap, storePixel);
-#  endif
-#else
-    ErrorStatus = MSWGetImagePixels(display, image, width, height, &pmap, storePixel);
-#endif
     if (ErrorStatus != XpmSuccess)
       RETURN(ErrorStatus);
   }
@@ -388,11 +348,7 @@ static int ScanOtherColors(Display *display,
   /* variables stored in the XpmAttributes structure */
   Colormap colormap;
   char *rgb_fname;
-#ifndef FOR_MSW
   xpmRgbName rgbn[MAX_RGBNAMES];
-#else
-  xpmRgbName *rgbn = NULL;
-#endif
   int rgbn_max = 0;
   unsigned int i, j, c, i2;
   XpmColor *color;
@@ -438,14 +394,9 @@ static int ScanOtherColors(Display *display,
     xcolor->pixel = *pixels;
   }
   XQueryColors(display, colormap, xcolors, ncolors);
-#ifndef FOR_MSW
   /* read the rgb file if any was specified */
   if (rgb_fname)
     rgbn_max = xpmReadRgbNames(attributes->rgb_fname, rgbn);
-#else
-  /* FOR_MSW: rgb names and values are hardcoded in rgbtab.h */
-  rgbn_max = xpmReadRgbNames(NULL, NULL);
-#endif
   if (attributes && attributes->valuemask & XpmColorTable) {
     colorTable = attributes->colorTable;
     ancolors = attributes->ncolors;
@@ -500,11 +451,7 @@ static int ScanOtherColors(Display *display,
       else {
         /* at last store the rgb value */
         char buf[BUFSIZ];
-#ifndef FOR_MSW
         snprintf(buf, sizeof(buf), "#%04X%04X%04X", xcolor->red, xcolor->green, xcolor->blue);
-#else
-        snprintf(buf, sizeof(buf), "#%02x%02x%02x", xcolor->red, xcolor->green, xcolor->blue);
-#endif
         color->c_color = (char *)xpmstrdup(buf);
       }
       if (!color->c_color) {
@@ -518,8 +465,6 @@ static int ScanOtherColors(Display *display,
   xpmFreeRgbNames(rgbn, rgbn_max);
   return (XpmSuccess);
 }
-#ifndef FOR_MSW
-#  ifndef AMIGA
 /*
  * The functions below are written from X11R5 MIT's code (XImUtil.c)
  *
@@ -810,70 +755,6 @@ static int GetImagePixels1(XImage *image,
       }
   return (XpmSuccess);
 }
-#  else /* AMIGA */
-#    define CLEAN_UP(status) \
-      do { \
-        if (pixels) \
-          XpmFree(pixels); \
-        if (tmp_img) \
-          FreeXImage(tmp_img); \
-        return (status); \
-      } while (0)
-
-static int AGetImagePixels(XImage *image,
-                           unsigned int width,
-                           unsigned int height,
-                           PixelsMap *pmap,
-                           int (*storeFunc)(Pixel, PixelsMap *, unsigned int *))
-{
-  unsigned int *iptr;
-  unsigned int x, y;
-  unsigned char *pixels;
-  XImage *tmp_img;
-  pixels = XpmMalloc((((width + 15) >> 4) << 4) * sizeof(*pixels));
-  if (pixels == NULL)
-    return XpmNoMemory;
-  tmp_img = AllocXImage((((width + 15) >> 4) << 4), 1, image->rp->BitMap->Depth);
-  if (tmp_img == NULL)
-    CLEAN_UP(XpmNoMemory);
-  iptr = pmap->pixelindex;
-  for (y = 0; y < height; ++y) {
-    ReadPixelLine8(image->rp, 0, y, width, pixels, tmp_img->rp);
-    for (x = 0; x < width; ++x, ++iptr) {
-      if ((*storeFunc)(pixels[x], pmap, iptr))
-        CLEAN_UP(XpmNoMemory);
-    }
-  }
-  CLEAN_UP(XpmSuccess);
-}
-
-#    undef CLEAN_UP
-#  endif /* AMIGA */
-#else    /* ndef FOR_MSW */
-static int MSWGetImagePixels(Display *display,
-                             XImage *image,
-                             unsigned int width,
-                             unsigned int height,
-                             PixelsMap *pmap,
-                             int (*storeFunc)(Pixel, PixelsMap *, unsigned int *))
-{
-  unsigned int *iptr;
-  unsigned int x, y;
-  Pixel pixel;
-  iptr = pmap->pixelindex;
-  SelectObject(*display, image->bitmap);
-  for (y = 0; y < height; y++) {
-    for (x = 0; x < width; x++, iptr++) {
-      pixel = GetPixel(*display, x, y);
-      if ((*storeFunc)(pixel, pmap, iptr))
-        return (XpmNoMemory);
-    }
-  }
-  return (XpmSuccess);
-}
-#endif
-#ifndef FOR_MSW
-#  ifndef AMIGA
 int XpmCreateXpmImageFromPixmap(Display *display,
                                 Pixmap pixmap,
                                 Pixmap shapemask,
@@ -904,5 +785,3 @@ int XpmCreateXpmImageFromPixmap(Display *display,
     XDestroyImage(shapeimage);
   return (ErrorStatus);
 }
-#  endif /* not AMIGA */
-#endif   /* ndef FOR_MSW */

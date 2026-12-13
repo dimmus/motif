@@ -23,15 +23,6 @@
 /*
  * Motif Release 1.2.4
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmResParse.c /main/9 1996/11/01 10:17:34 drk $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -41,16 +32,6 @@ static char rcsid[] = "$XConsortium: WmResParse.c /main/9 1996/11/01 10:17:34 dr
 
 #include "WmGlobal.h"
 #include "WmResNames.h"
-#ifdef WSM
-#include <Dt/UserMsg.h>
-#include <Dt/Connect.h>
-#include <Tt/tt_c.h>
-#endif /* WSM */
-#ifdef PANELIST
-#include "WmParse.h"
-#include "WmParseP.h"
-#include "WmPanelP.h"
-#endif /* PANELIST */
 #include "WmResource.h"
 #include "WmWinConf.h"
 
@@ -82,53 +63,25 @@ static char rcsid[] = "$XConsortium: WmResParse.c /main/9 1996/11/01 10:17:34 dr
 
 #define MBBSIZ	    4096
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 # define PARSE_MENU_ITEMS(pSD, mSpec) ParseMenuItems(pSD, mSpec)
-#else
-# define PARSE_MENU_ITEMS(pSD, mSpec) ParseMenuItems(pSD)
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 /*
  * include extern functions
  */
 #include "WmResParse.h"
-#ifdef WSM
-#include "WmWrkspace.h"
-#endif /* WSM */
 #include "WmError.h"
 #include "WmFunction.h"
 #include "WmImage.h"
 #include "WmXSMP.h"
 
-#ifdef PANELIST
-# include <errno.h>
-# define HOME_DT_WMRC    "/.dt/dtwmrc"
-# define LANG_DT_WMRC    "/dtwmrc"
-# define SYS_DT_WMRC     CDE_CONFIGURATION_TOP "/sys.dtwmrc"
-#endif /* PANELIST */
-
 /*
  * Global Variables And Tables:
  */
 static char cfileName[MAXWMPATH+1];
-#ifdef WSM
-#if XM_MSGCAT
-char * pWarningStringFile;
-char * pWarningStringLine;
-#else
-char pWarningStringFile[] = "%s: %s on line %d of configuration file %s\n";
-char pWarningStringLine[] = "%s: %s on line %d of specification string\n";
-#endif
-#define cfileP 	(wmGD.pWmPB->pFile)
-#define parseP	(wmGD.pWmPB->pchNext)
-#define line	(wmGD.pWmPB->pchLine)
-#define linec	(wmGD.pWmPB->lineNumber)
-#else  /* WSM */
 static FILE *cfileP = NULL;   /* fopen'ed configuration file or NULL */
 static unsigned char  line[MAXLINE+1]; /* line buffer */
 static int   linec = 0;       /* line counter for parser */
 static unsigned char *parseP = NULL;   /* pointer to parse string */
-#endif /* WSM */
 
 /* True while parsing a menu supplied by a client (_MOTIF_WM_MENU). */
 static Boolean parseClientMenu = False;
@@ -166,7 +119,6 @@ typedef struct {
    Boolean       fClick;
 } EventTableEntry;
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 
 # define CCI_USE_DEFAULT_NAME_TAG "DEFAULT_NAME"
 
@@ -194,12 +146,7 @@ typedef struct _CCIFuncArg {
   CCIEntryModifier mod;
   String           cciEntry;
 } CCIFuncArg;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
-#ifdef WSM
-static String GetNetworkFileName (char *pchFile);
-#endif /* WSM */
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 static MenuItem	       *MakeSeparatorTemplate  (int);
 static void ParseMenuItemName (unsigned char **linePP, MenuItem *menuItem);
 static Boolean ParseClientCommand (unsigned char **linePP, MenuSpec *menuSpec,
@@ -209,7 +156,6 @@ static void FixMenuItem (MenuSpec *menuSpec, MenuItem *menuItem);
 static Boolean GetCCIModifier (String modString, CCIEntryModifier *mod);
 static Boolean ParseWmFuncCCIArgs (unsigned char **linePP,
 				   WmFunction wmFunction, String *pArgs);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 FILE *FopenConfigFile (void);
 void SaveMenuAccelerators (WmScreenData *pSD, MenuSpec *newMenuSpec);
 static void ParseMenuSet (WmScreenData *pSD, unsigned char *lineP);
@@ -217,9 +163,7 @@ MenuItem *ParseMwmMenuStr (WmScreenData *pSD, unsigned char *menuStr);
 MenuItem *ParseClientMwmMenuStr (WmScreenData *pSD, unsigned char *menuStr);
 static Boolean IsClientMenuFunction (WmFunction wmFunction);
 static MenuItem *ParseMenuItems (WmScreenData *pSD
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 				 , MenuSpec *menuSpec
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 				);
 static Boolean ParseWmLabel (WmScreenData *pSD, MenuItem *menuItem,
 			     unsigned char *string);
@@ -227,16 +171,12 @@ static void ParseWmMnemonic (unsigned char **linePP, MenuItem *menuItem);
 static Boolean ParseWmAccelerator (unsigned char **linePP, MenuItem *menuItem);
 int ParseWmFunction (unsigned char **linePP, unsigned int res_spec,
 			    WmFunction *pWmFunction);
-#ifndef PANELIST
 static Boolean ParseWmFuncMaybeStrArg (unsigned char **linePP,
 				       WmFunction wmFunction, String *pArgs);
-#endif /* PANELIST */
 static Boolean ParseWmFuncNoArg (unsigned char **linePP, WmFunction wmFunction,
 				 String *pArgs);
-#ifndef PANELIST
 static Boolean ParseWmFuncStrArg (unsigned char **linePP,
 				  WmFunction wmFunction, String *pArgs);
-#endif /* PANELIST */
 void FreeMenuItem (MenuItem *menuItem);
 static Boolean ParseWmFuncGrpArg (unsigned char **linePP,
 				  WmFunction wmFunction, GroupArg *pGroup);
@@ -282,14 +222,6 @@ void ProcessCommandLine (int argc,  char *argv[]);
 static void ParseScreensArgument (int argc, char *argv[], int *pArgnum,
 				  unsigned char *lineP);
 void ProcessMotifBindings (void);
-#ifdef PANELIST
-static void ParseIncludeSet (WmScreenData *pSD, unsigned char *lineP);
-static void ConfigStackInit (char *pchFileName);
-static FILE *ConfigStackPush (unsigned char *pchFileName);
-static void ConfigStackPop (void);
-Boolean ParseWmFuncActionArg (unsigned char **linePP,
-				  WmFunction wmFunction, String *pArgs);
-#endif /* PANELIST */
 
 static EventTableEntry buttonEvents[] = {
 
@@ -323,22 +255,6 @@ static EventTableEntry keyEvents[] = {
     { NULL,         0,       NULL, 0,  FALSE}
 };
 
-#ifdef PANELIST
-typedef struct _ConfigFileStackEntry {
-    char		*fileName;
-    char 		*tempName;
-    char		*wmgdConfigFile;
-    long		offset;
-    DtWmpParseBuf	*pWmPB;
-    struct _ConfigFileStackEntry	*pIncluder;
-
-} ConfigFileStackEntry;
-
-static ConfigFileStackEntry *pConfigStack = NULL;
-static ConfigFileStackEntry *pConfigStackTop = NULL;
-
-#endif /* PANELIST */
-
 unsigned int buttonModifierMasks[] = {
     0,
     SELECT_BUTTON_MASK,
@@ -368,33 +284,16 @@ typedef struct {
  */
 
 FunctionTableEntry functionTable[] = {
-#ifdef WSM
-#ifdef PANELIST
-    {"f.action",	0,
-			CRS_ANY,
-			0,
-			F_Action,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncActionArg},
-#else /* PANELIST */
-    {"f.action",	0,
-			CRS_ANY,
-			0,
-			F_Action,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncStrArg},
-#endif  /* PANELIST */
-#endif /* WSM */
     {"f.beep",		0,
 			CRS_ANY,
 			0,
 			F_Beep,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     {"f.cci",		0,
 	        	CRS_ANY,
 			0,
 			F_Nop,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncCCIArgs},
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     {"f.circle_down",	F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON,
 			CRS_ANY,
 			0,
@@ -405,18 +304,6 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Circle_Up,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncGrpArg},
-#ifdef WSM
-    {"f.create_workspace", 0,
-			CRS_ANY,
-			0,
-			F_CreateWorkspace,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-    {"f.delete_workspace", 0,
-			CRS_ANY,
-			0,
-			F_DeleteWorkspace,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.exec",		0,
 			CRS_ANY,
 			0,
@@ -432,32 +319,11 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Focus_Key,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#ifdef WSM
-    {"f.goto_workspace", 0,
-			CRS_ANY,
-			0,
-			F_Goto_Workspace,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncStrArg},
-#endif /* WSM */
-#ifdef WSM
-    {"f.help",          0,
-			CRS_ANY,
-			0,
-			F_Help,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncStrArg},  /* [helpvolume && helptopic] */
-    {"f.help_mode",     0,
-			CRS_ANY,
-			0,
-			F_Help_Mode,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},  /* for now */
-#endif /* WSM */
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     {"f.invoke_command",
 	        	0, CRS_ANY,
 			0,
 			F_InvokeCommand,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncStrArg},
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     {"f.kill",		F_CONTEXT_ROOT,
 			CRS_ANY,
 			MWM_FUNC_CLOSE,
@@ -468,14 +334,6 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Lower,
                         ParseWmFuncMaybeStrArg},
-#ifdef WSM
-    {"f.marquee_selection",
-			F_CONTEXT_WINDOW|F_CONTEXT_ICON|F_SUBCONTEXT_IB_IICON,
-			CRS_ANY,
-			0,
-			F_Marquee_Selection,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.maximize",	F_CONTEXT_ROOT|F_CONTEXT_MAXIMIZE|
 	                               F_SUBCONTEXT_IB_WICON,
 			CRS_ANY,
@@ -507,13 +365,6 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Next_Key,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncGrpArg},
-#ifdef WSM
-    {"f.next_workspace",	0,
-			CRS_ANY,
-			0,
-			F_Next_Workspace,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.nop",	        F_CONTEXT_ROOT|F_CONTEXT_ICON|F_CONTEXT_WINDOW|
 	                    F_SUBCONTEXT_IB_WICON | F_SUBCONTEXT_IB_IICON,
 			CRS_ANY,
@@ -525,28 +376,12 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Normalize,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#ifdef PANELIST
-    {"f.normalize_and_raise",
-	                F_CONTEXT_ROOT|F_CONTEXT_NORMAL,
-			CRS_ANY,
-			0,
-			F_Normalize_And_Raise,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncMaybeStrArg},
-#else /* PANELIST */
     {"f.normalize_and_raise",
 	                F_CONTEXT_ROOT|F_CONTEXT_NORMAL,
 			CRS_ANY,
 			0,
 			F_Normalize_And_Raise,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* PANELIST */
-#ifdef WSM
-    {"f.occupy_all", F_CONTEXT_ICONBOX|F_CONTEXT_ROOT,
-			CRS_ANY,
-                        DtWM_FUNC_OCCUPY_WS,
- 			F_AddToAllWorkspaces,
-                        ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.pack_icons",	0,
 			CRS_ANY,
 			0,
@@ -557,13 +392,11 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Pass_Key,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     {"f.post_rmenu",	0,
 	        	CRS_KEY,
 			0,
 			F_Post_RMenu,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     {"f.post_wmenu",	0,
 			CRS_BUTTON|CRS_KEY,
 			0,
@@ -579,13 +412,6 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Prev_Key,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncGrpArg},
-#ifdef WSM
-    {"f.prev_workspace",	0,
-			CRS_ANY,
-			0,
-			F_Prev_Workspace,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.quit_mwm",	F_CONTEXT_ICON|F_CONTEXT_WINDOW,
 			CRS_ANY,
 			0,
@@ -612,32 +438,17 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Refresh_Win,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#ifdef WSM
-    {"f.remove",	F_CONTEXT_ROOT,
-			CRS_ANY,
-			DtWM_FUNC_OCCUPY_WS,
-			F_Remove,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.resize",	F_CONTEXT_ICON|F_CONTEXT_ROOT|
                                  F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON,
 			CRS_ANY,
 			MWM_FUNC_RESIZE,
 			F_Resize,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#ifdef WSM
-    {"f.restart",	F_CONTEXT_ICON|F_CONTEXT_WINDOW,
-			CRS_ANY,
-			0,
-			F_Restart,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncStrArg},
-#else /* WSM */
     {"f.restart",	F_CONTEXT_ICON|F_CONTEXT_WINDOW,
 			CRS_ANY,
 			0,
 			F_Restart,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* WSM */
     {"f.restore",	F_CONTEXT_ROOT|F_CONTEXT_NORMAL|F_SUBCONTEXT_IB_WICON,
 			CRS_ANY,
 			0,
@@ -669,44 +480,11 @@ FunctionTableEntry functionTable[] = {
 			0,
 			F_Set_Behavior,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#ifdef WSM
-    {"f.set_context",	0,
-			CRS_ANY,
-			0,
-			F_Set_Context,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNbrArg},
-#endif /* WSM */
     {"f.title",		0,
 			CRS_MENU,
 			0,
 			F_Title,
 			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#if defined(PANELIST)
-    {"f.toggle_frontpanel", 0,
-			CRS_ANY,
-			0,
-			F_Toggle_Front_Panel,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-
-    {"f.version",       0,
-			CRS_ANY,
-			0,
-			F_Version,
-			(Boolean (*)(unsigned char **, WmFunction, String *))ParseWmFuncNoArg},
-#endif /* PANELIST */
-#ifdef WSM
-
-#ifdef OLD
-    {"f.workspace_presence",F_CONTEXT_ICON|F_CONTEXT_ROOT|F_CONTEXT_ICONBOX|
-                            F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON,
-#endif /* OLD */
-    {"f.workspace_presence", F_CONTEXT_ROOT|F_CONTEXT_ICONBOX|
-                        F_SUBCONTEXT_IB_WICON,
- 			CRS_ANY,
-			DtWM_FUNC_OCCUPY_WS,
- 			F_Workspace_Presence,
-                 	ParseWmFuncNoArg},
-#endif /* WSM */
 #if defined(DEBUG) && defined(WSM)
     {"f.zz_debug",	0,
 			CRS_ANY,
@@ -726,957 +504,9 @@ FunctionTableEntry functionTable[] = {
 /*
  * Be sure to update these define, whenever adding/deleting a function.
  */
-#ifdef WSM
-# if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
-#  define F_CCI_INDEX  2
-# endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
-int F_ACTION_INDEX;
-int F_EXEC_INDEX;
-int F_NOP_INDEX;
-#else  /* WSM */
-# if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 #  define F_CCI_INDEX  1
 #  define F_EXEC_INDEX 4
 #  define F_NOP_INDEX 16
-# else
-#  define F_EXEC_INDEX 3
-#  define F_NOP_INDEX 14
-# endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
-#endif /* WSM */
-#ifdef WSM
-
-/******************************<->*************************************
- *
- *  void GetFunctionTableValues (int *execIndex, int *nopIndex,
- *                               int *actionIndex)
- *
- *  Description:
- *  -----------
- *  This routine dynamically computes the size of the functionTable[],
- *  and the indices for key functions, such as f.exec, f.action, and
- *  f.nop
- *
- *  Inputs:
- *  ------
- *  We are setting the values of F_EXEC_INDEX, F_ACTION_INDEX,
- *  and F_NOP_INDEX on a global level.  The addresses
- *  for same are passed in.
- *
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *  This routine calls smaller routines for efficiency sake.
- *
- ******************************<->***********************************/
-void
-GetFunctionTableValues (int *execIndex, int *nopIndex,
-		    int *actionIndex)
-{
-
-	GetExecIndex (WMFUNCTIONTABLESIZE, execIndex);
-
-	GetActionIndex (WMFUNCTIONTABLESIZE, actionIndex);
-
-	GetNopIndex (WMFUNCTIONTABLESIZE, nopIndex);
-
-} /* END OF FUNCTION GetFunctionTableValues */
-
-
-
-/******************************<->*************************************
- *
-
- *
- *  Description:
- *  -----------
-
- *
- *  Inputs:
- *  ------
-
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *
- ******************************<->***********************************/
-
-void
-GetExecIndex (int tableSize, int *execIndex)
-{
-	int i;
-
-	for (i = 0; i < (tableSize); i++)
-	{
-		if (!(strcmp ("f.exec", functionTable[i].funcName)))
-		{
-			*execIndex = i;
-			return;
-		}
-		else
-		{
-			*execIndex = 0;
-		}
-	}
-} /* END OF FUNCTION GetExecIndex */
-
-
-/******************************<->*************************************
- *
-
- *
- *  Description:
- *  -----------
-
- *
- *  Inputs:
- *  ------
-
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *
- ******************************<->***********************************/
-
-
-void
-GetActionIndex (int tableSize, int *actionIndex)
-{
-	int i;
-
-	for (i = 0; i < (tableSize); i++)
-	{
-		if (!(strcmp ("f.action", functionTable[i].funcName)))
-		{
-			*actionIndex = i;
-			return;
-		}
-		else
-		{
-			*actionIndex = 0;
-		}
-	}
-} /* END OF FUNCTION GetActionIndex */
-
-
-
-/******************************<->*************************************
- *
-
- *
- *  Description:
- *  -----------
-
- *
- *  Inputs:
- *  ------
-
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *
- ******************************<->***********************************/
-void
-GetNopIndex (int tableSize, int *nopIndex)
-{
-	int i;
-
-	for (i = 0; i < (tableSize); i++)
-	{
-		if (!(strcmp ("f.nop", functionTable[i].funcName)))
-		{
-			*nopIndex = i;
-			return;
-		}
-		else
-		{
-			*nopIndex = 0;
-		}
-	}
-} /* END OF FUNCTION GetNopIndex */
-
-
-
-
-/*************************************<->*************************************
- *
- *  void
- *  WmDtGetHelpArgs ()
- *
- *
- *  Description:
- *  -----------
- *  Get Help Args
-
- *
- *  Inputs:
- *  ------
-
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- *  None.
- *
- *************************************<->***********************************/
-void
-WmDtGetHelpArgs(char *args,
-		 unsigned char* volume,
-		 unsigned char* topic,
-		 int *argsCount)
-{
-    unsigned char *string;
-    unsigned char *lineP;
-
-    cfileP = NULL;
-    linec = 0;
-    parseP = (unsigned char*) args;
-
-    if(GetNextLine () != NULL)
-    {
-	*argsCount = 0;
-	lineP = line;
-	if ((string = GetSmartSMString (&lineP)) != NULL)
-	{
-	    *argsCount = *argsCount + 1;
-	    strcpy ((char*)topic, (char*)string);
-	}
-
-	if ((string = GetSmartSMString (&lineP)) != NULL)
-	{
-	    *argsCount = *argsCount + 1;
-	    strcpy ((char*)volume, (char *)string);
-	}
-    }
-
-} /* END OF FUNCTION WmDtGetHelpArgs */
-
-
-
-
-
-/******************************<->*************************************
- *
- *  void
- *  ParseDtSessionHints (pSD, property)
- *
- *
- *  Description:
- *  -----------
- *  This function parses a DtSessionHints string and returns a list of
- *  DtSessionItems array.  The string should have the syntax:
- *
-
- *
- *
- *  Inputs:
- *  ------
- *  line = (global) line buffer
- *  pSD->rootWindow = default root window of display
- *
- *
- *  Outputs:
- *  -------
- *  Return =
- *
- *
- *  Comments:
- *  --------
- *  None.
- *
- *************************************<->***********************************/
-
-void
-ParseDtSessionHints (WmScreenData *pSD, unsigned char *property)
-{
-
-    cfileP = NULL;
-    linec = 0;
-    parseP = property;
-
-    ParseSessionItems (pSD);
-
-} /* END OF FUNCTION ParseDtSessionHints */
-
-
-/*************************************<->*************************************
- *
- *  FindDtSessionMatch(commandArgc, commandArgv, pCD, pSD, pWorkSpaceList,
- *                      clientMachine)
- *
- *  Description:
- *  -----------
- *  Try to find a match for this client in the session hints.
- *  Set up client-session data.
- *
- *
- *  Inputs:
- *  ------
- *  commandArgc    -  argument count
- *  commandArgv    -  WM_COMMAND argument vector
- *  pCD            -  pointer to client data
- *  pSD            -  pointer to screen data
- *  pWorkspaceList -  pointer to a list of workspaces (to be returned)
- *  clientMachine  -  string for -host option in session hints
- *
- *  Outputs:
- *  -------
- *  *pCD            -  client data (may be modified)
- *  FindDtSessionMatch - returns True if a match for this client
- *                        was found in the session hints.
- *  *pWorkspaceList - list of workspaces this client should be put
- *                    into.  (needs to be freed)
- *
- *
- *  Comments:
- *  --------
- *  Various pieces of client state (in pCD) are reset when a match
- *     is found.
- *
- *  The caller must free *pWorkspaceList when done.
- *
- *************************************<->***********************************/
-Boolean FindDtSessionMatch(int commandArgc, char **commandArgv,
-			    ClientData *pCD, WmScreenData *pSD,
-			    char **pWorkSpaceList, char *clientMachine)
-
-{
-    int count, item;
-    int relCount;
-    int argNum;
-    SessionGeom *sessionGeom;
-
-
-    for (count = 0; count < pSD->totalSessionItems; count++)
-    {
-	if (!pSD->pDtSessionItems[count].processed &&
-            pSD->pDtSessionItems[count].commandArgc == commandArgc)
-	{
-	    if ((clientMachine) &&
-		(pSD->pDtSessionItems[count].clientMachine) &&
-		(strcmp(clientMachine,
-			pSD->pDtSessionItems[count].clientMachine)))
-	    {
-		/*
-		 * This item has clientMachine string but the
-		 * clientMachine does not match.
-		 */
-		continue;
-	    }
-            for (argNum = 0; argNum < commandArgc ; argNum++)
-            {
-                if(strcmp(commandArgv[argNum],
-                          pSD->pDtSessionItems[count].commandArgv[argNum]))
-
-                {
-                    /*
-                     * One mismatch and we quit looking at this item.
-		     * Decrement argNum so a mismatch on the last item
-		     * will not look like a match below when comparing
-		     * argNum == commandArgc
-                     */
-		    argNum--;
-                    break;
-                }
-	    }
-            if (argNum == commandArgc)
-            {
-                /*
-                 * Made it through all strings so this is a match
-                 */
-
-                pSD->pDtSessionItems[count].processed = True;
-                pSD->remainingSessionItems --;
-                pCD->clientFlags |= SM_LAUNCHED;
-
-		/*
-		 * Free strings malloc'd for commandArgv for this item
-		 */
-
-		for (relCount = 0; relCount < commandArgc; relCount++)
-		{
-		    XtFree(pSD->pDtSessionItems[count].commandArgv[relCount]);
-		}
-		XtFree((char *)pSD->pDtSessionItems[count].commandArgv);
-
-                if(pSD->pDtSessionItems[count].clientState)
-                {
-                    pCD->clientState =
-                        pSD->pDtSessionItems[count].clientState;
-		    pCD->clientFlags |= SM_CLIENT_STATE;
-                }
-
-                if(pSD->pDtSessionItems[count].sessionGeom)
-                {
-                    sessionGeom = pSD->pDtSessionItems[count].sessionGeom;
-                    if (sessionGeom->flags & XValue)
-                    {
-                        pCD->clientX = sessionGeom->clientX;
-			pCD->clientFlags |= SM_X;
-                    }
-                    if (sessionGeom->flags & YValue)
-                    {
-                        pCD->clientY = sessionGeom->clientY;
-			pCD->clientFlags |= SM_Y;
-                    }
-                    if (sessionGeom->flags & WidthValue)
-                    {
-                        pCD->clientWidth = sessionGeom->clientWidth;
-			pCD->clientFlags |= SM_WIDTH;
-                    }
-                    if (sessionGeom->flags & HeightValue)
-                    {
-                        pCD->clientHeight = sessionGeom->clientHeight;
-			pCD->clientFlags |= SM_HEIGHT;
-                    }
-
-		    /*
-		     * Free SessionGeom malloc'd space for this item
-		     */
-
-		    XtFree((char *)pSD->pDtSessionItems[count].sessionGeom);
-                }
-
-                if(pSD->pDtSessionItems[count].clientMachine)
-                {
-		    /*
-		     * Free clientMachine malloc'd space for this item
-		     */
-
-		    XtFree((char *)
-			   pSD->pDtSessionItems[count].clientMachine);
-		    pSD->pDtSessionItems[count].clientMachine = NULL;
-                }
-
-
-                if(pSD->pDtSessionItems[count].workspaces)
-                {
-		    /*
-		     * The caller is responsible for freeing this
-		     * data.
-		     */
-		    *pWorkSpaceList = pSD->pDtSessionItems[count].workspaces;
-                }
-
-
-		if(pSD->remainingSessionItems == 0)
-		{
-		    /*
-		     * Free the whole pSD->pDtSessionHints structure
-		     */
-		    XtFree((char *)pSD->pDtSessionItems);
-		}
-
-		return (True);
-            }
-
-        } /* not processed and argc's are the same */
-
-    } /* for */
-
-    return (False);
-
-} /* END OF FUNCTION FindDtSessionMatch */
-
-
-
-
-
-/*************************************<->*************************************
- *
- *  void
- *  ParseSessionItems (pSD)
- *
- *
- *  Description:
- *  -----------
- *  Parse session items
-
- *
- *  Inputs:
- *  ------
- *  pSD    = pointer to screen data
- *  cfileP = (global) file pointer to  NULL
- *  line   = (global) line buffer
- *  linec  = (global) line count
- *  parseP = (global) parse string pointer if cfileP == NULL
- *  pSD->rootWindow = default root window of display
-
- *
- *  Outputs:
- *  -------
- *  linec  = (global) line count incremented
- *  parseP = (global) parse string pointer if cfileP == NULL
- *
- *
- *  Comments:
- *  --------
- *  None.
- *
- *************************************<->***********************************/
-
-void
-ParseSessionItems (WmScreenData *pSD)
-{
-    unsigned char *string;
-    unsigned char *lineP;
-    int count;
-
-
-    /*
-     * Parse property string
-     */
-
-
-
-    if(GetNextLine () != NULL)
-    {
-       	pSD->totalSessionItems = atoi((char *)line);
-	pSD->remainingSessionItems = pSD->totalSessionItems;
-    }
-
-
-    if((pSD->totalSessionItems < 1) ||
-       !GetSessionHintsInfo(pSD, pSD->totalSessionItems))
-    {
-	/*
-	 * No items or couldn't allocate space
-	 */
-	return;
-    }
-
-    count = 0;
-
-    while ((count < pSD->totalSessionItems) && (GetNextLine () != NULL))
-    {
-
-	lineP = line;
-	while ((string = GetSmartSMString (&lineP)) != NULL)
-	{
-	    if (!strcmp((char *)string, "-geometry"))
-	    {
-		/*
-		 * Parse geometry if it is present
-		 */
-		string = GetSmartSMString(&lineP);
-		ParseSessionGeometry (pSD, count, string);
-	    }
-
-	    else if (!strcmp((char *)string, "-state"))
-	    {
-		/*
-		 * Parse the state if it is present
-		 */
-		string = GetSmartSMString(&lineP);
-		ParseSessionClientState (pSD, count, string);
-	    }
-
-	    else if (!strcmp((char *)string, "-workspaces"))
-	    {
-		/*
-		 * Parse the workspaces string if it is present
-		 */
-		string = GetSmartSMString(&lineP);
-		ParseSessionWorkspaces (pSD, count, string);
-	    }
-
-	    else if (!strcmp((char *)string, "-cmd"))
-	    {
-		/*
-		 * Parse the command string if it is present
-		 */
-		string = GetSmartSMString(&lineP);
-		ParseSessionCommand (pSD, count, &string);
-	    }
-
-	    else if (!strcmp((char *)string, "-host"))
-	    {
-		/*
-		 * Parse the host string if it is present
-		 */
-		string = GetSmartSMString(&lineP);
-		ParseSessionHost (pSD, count, string);
-	    }
-
-	} /* while GetSmartSMString */
-
-	count++;
-
-    } /* while GetNextLine */
-
-
-
-} /* END OF FUNCTION ParseSessionItems */
-
-
-
-/*************************************<->*************************************
- *
- *  ParseSessionClientState (pSD, count, string);
- *
- *  Description:
- *  -----------
- *  Inputs:
- *  ------
- *  Outputs:
- *  -------
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-void ParseSessionClientState (WmScreenData *pSD, int count,
-			      unsigned char *string)
-
-
-
-{
-
-    if(!strcmp((char *)string, "NormalState"))
-    {
-	pSD->pDtSessionItems[count].clientState = NORMAL_STATE;
-    }
-    else if(!strcmp((char *)string, "IconicState"))
-    {
-	pSD->pDtSessionItems[count].clientState = MINIMIZED_STATE;
-    }
-
-
-} /* END OF FUNCTION ParseSessionClientState */
-
-
-/*************************************<->*************************************
- *
- *  ParseSessionGeometry (pSD, count, string)
- *
- *  Description:
- *  -----------
- *  Inputs:
- *  ------
- *  Outputs:
- *  -------
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-void ParseSessionGeometry (WmScreenData *pSD, int count,
-			   unsigned char *string)
-
-{
-    SessionGeom *pTmpSessionGeom;
-    int mask /* = 0 */;
-    int X, Y, width, height;
-    X = Y = width = height = 0;
-
-    /*
-     *  XParseGeometry
-     */
-
-    mask = XParseGeometry((char *)string, &X, &Y, (unsigned int *)&width,
-			  (unsigned int *)&height);
-    if (mask)
-    {
-	/*
-	 * Allocate space for the geometry structure
-	 */
-
-	if ((pTmpSessionGeom =
-	     (SessionGeom *)XtMalloc (sizeof (SessionGeom))) == NULL)
-	{
-	    Warning (((char *)GETMESSAGE(60, 1, "Insufficient memory for session geometry item")));
-	    return;
-
-	}
-
-	pTmpSessionGeom->flags = mask;
-	pTmpSessionGeom->clientX = X;
-	pTmpSessionGeom->clientY = Y;
-	pTmpSessionGeom->clientWidth = width;
-	pTmpSessionGeom->clientHeight = height;
-
-	pSD->pDtSessionItems[count].sessionGeom = pTmpSessionGeom;
-    }
-
-} /* END OF FUNCTION  ParseSessionGeometry */
-
-
-/*************************************<->*************************************
- *
- * void
- * ParseSessionWorkspaces (pSD, count, string)
- *
- *  Description:
- *  -----------
- *  Inputs:
- *  ------
- *  Outputs:
- *  -------
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-void ParseSessionWorkspaces (WmScreenData *pSD,  int count,
-			     unsigned char *string)
-
-{
-
-    /*
-     * Allocate space for the workspaces string
-     */
-
-    if ((pSD->pDtSessionItems[count].workspaces =
-         (String)XtMalloc ((unsigned int) (strlen((char *)string) + 1))) == NULL)
-    {
-        Warning (((char *)GETMESSAGE(60, 2, "Insufficient memory for workspaces list in sesssion item")));
-        return;
-
-    }
-
-    strcpy(pSD->pDtSessionItems[count].workspaces, (char *)string);
-
-} /* END OF FUNCTION ParseSessionWorkspaces */
-
-
-
-/*************************************<->*************************************
- *
- * void
- * ParseSessionCommand (pSD, count, string)
- *
- *  Description:
- *  -----------
- *  Inputs:
- *  ------
- *  Outputs:
- *  -------
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-void ParseSessionCommand (WmScreenData *pSD,  int count,
-			  unsigned char **commandString)
-{
-#define ARG_AMT	100
-    int xindex;
-    unsigned char **argv;
-    int  argc = 0;
-    int  iSizeArgv;
-
-    unsigned char *string;
-
-    argv = (unsigned char **) XtMalloc (ARG_AMT * sizeof(char *));
-    iSizeArgv = ARG_AMT;
-
-    while ((string = GetSmartSMString (commandString)) != NULL)
-    {
-        /*
-         * Get pointers to strings in command line and count them
-         */
-        argv[argc] = string;
-        argc ++;
-
-	if (argc >= iSizeArgv)
-	{
-	    iSizeArgv += ARG_AMT;
-	    argv = (unsigned char **)
-		   XtRealloc ((char *)argv, (iSizeArgv * sizeof(char *)));
-	}
-    }
-    if ((pSD->pDtSessionItems[count].commandArgv =
-         (char **)XtMalloc ((argc) * sizeof(char * ))) == NULL)
-    {
-        /*
-         * Allocate space for saved argv
-         */
-
-        Warning (((char *)GETMESSAGE(60, 3, "Insufficient memory for commandArgv array")));
-    }
-    else
-    {
-        pSD->pDtSessionItems[count].commandArgc = argc;
-        for (xindex = 0; xindex < argc ; xindex++)
-        {
-            if ((pSD->pDtSessionItems[count].commandArgv[xindex] =
-                 (String) XtMalloc
-                 ((unsigned int) (strlen((char *)argv[xindex]) + 1))) == NULL)
-            {
-                /*
-                 * Allocate space for the next command segment.
-                 */
-                Warning (((char *)GETMESSAGE(60, 4, "Insufficient memory for commandArgv item")));
-            }
-            else
-            {
-                strcpy(pSD->pDtSessionItems[count].commandArgv[xindex],
-                       (char *)argv[xindex]);
-            }
-        }
-    }
-
-    XtFree ((char *) argv);
-
-} /* END OF FUNCTION ParseSessionCommand */
-
-
-
-/*************************************<->*************************************
- *
- * void
- * ParseSessionHost (pSD, count, string)
- *
- *  Description:
- *  -----------
- *  Inputs:
- *  ------
- *  Outputs:
- *  -------
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-void ParseSessionHost (WmScreenData *pSD,  int count,
-			     unsigned char *string)
-
-{
-
-    /*
-     * Allocate space for the workspaces string
-     */
-
-    if ((pSD->pDtSessionItems[count].clientMachine =
-         (String)XtMalloc ((unsigned int) (strlen((char *)string) + 1))) ==
-	NULL)
-    {
-        Warning (((char *)GETMESSAGE(60, 38,
-		"Insufficient memory for host name in sesssion item")));
-        return;
-    }
-
-    strcpy(pSD->pDtSessionItems[count].clientMachine, (char *)string);
-
-} /* END OF FUNCTION ParseSessionHost */
-
-
-
-/*************************************<->*************************************
- *
- *  GetSessionHintsInfo (pSD, numItems)
- *
- *  Description:
- *  -----------
- *  Inputs:
- *  ------
- *  Outputs:
- *  -------
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-Boolean GetSessionHintsInfo (WmScreenData *pSD, long numItems)
-
-{
-
-    if ((pSD->pDtSessionItems =
-	 (DtSessionItem *)XtMalloc (numItems * sizeof (DtSessionItem)))
-        == NULL)
-    {
-        Warning (((char *)GETMESSAGE(60, 5, "Insufficient memory for Dt Session Hints")));
-        return(False);
-    }
-
-    memset ((char *)pSD->pDtSessionItems, NULL,
-	    numItems * sizeof (DtSessionItem));
-
-    return(True);
-
-
-} /* END OF FUNCTION  GetSessionHintsInfo  */
-
-
-
-
-/*************************************<->*************************************
- *
- *  PeekAhead (currentChar, currentLev)
- *
- *
- *  Description:
- *  -----------
- *  Returns a new level value if this is a new nesting level of quoted string
- *  Otherwise it returns a zero
- *
- *
- *  Inputs:
- *  ------
- *  currentChar = current position in the string
- *  currentLev = current level of nesting
- *
- *
- *  Outputs:
- *  -------
- *  Returns either a new level of nesting or zero if the character is copied in
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-unsigned int PeekAhead(unsigned char *currentChar,
-		       unsigned int currentLev)
-
-
-{
-    Boolean		done = False;
-    unsigned int 	tmpLev = 1;
-    unsigned int	chlen;
-
-    while (((chlen = mblen ((char *)currentChar, MB_CUR_MAX)) > 0) &&
-	   (chlen == 1) && ((*currentChar == '"') || (*currentChar == '\\'))
-	   && (done == False))
-    {
-	currentChar++;
-
-	if(((chlen = mblen ((char *)currentChar, MB_CUR_MAX)) > 0) && (chlen == 1) &&
-	   ((*currentChar == '"') || (*currentChar == '\\')))
-	{
-	    tmpLev++;
-	    if(*currentChar == '"')
-	    {
-		done = True;
-	    }
-	    else
-	    {
-		currentChar++;
-	    }
-	}
-    }
-
-    /*
-     * Figure out if this is truly a new level of nesting - else ignore it
-     * This section probably could do some error checking and return -1
-	 * If so, change type of routine from unsigned int to int
-     */
-    if(done == True)
-    {
-	return(tmpLev);
-    }
-    else
-    {
-	return(0);
-    }
-} /* END OF FUNCTION PeekAhead */
-
-
-#endif /* WSM */
 
 
 
@@ -1778,34 +608,12 @@ void SyncModifierStrings(void)
 #define MENU_SPEC	"menu"
 #define BUTTON_SPEC	"buttons"
 #define KEY_SPEC	"keys"
-#ifdef PANELIST
-#define FRONT_PANEL_SPEC DTWM_FP_PANEL_OLD
-#define DROP_EFFECTS_SPEC   DTWM_FP_DROP_EFFECTS
-#define PANEL_SPEC	DTWM_FP_PANEL
-#define BOX_SPEC	DTWM_FP_BOX
-#define CONTROL_SPEC	DTWM_FP_CONTROL
-#define INCLUDE_SPEC	DTWM_FP_INCLUDE
-#define ANIMATION_SPEC	DTWM_FP_ANIMATION
-#define SWITCH_SPEC	DTWM_FP_SWITCH
-
-void ProcessWmFile (WmScreenData *pSD, Boolean bNested)
-
-#else /* PANELIST */
 void ProcessWmFile (WmScreenData *pSD)
-#endif /* PANELIST */
 {
     unsigned char *lineP;
     unsigned char *string;
     unsigned int   n;
     MenuSpec      *menuSpec;
-#ifdef PANELIST
-    static Boolean conversionInProgress = False;
-    Arg args[10];
-    int argnum;
-
-    if (!bNested)
-    {
-#endif /* PANELIST */
 
     /*
      * Initialize global data values that are set based on data in
@@ -1816,10 +624,6 @@ void ProcessWmFile (WmScreenData *pSD)
     pSD->keySpecs = NULL;
     pSD->menuSpecs = NULL;
 
-#ifdef WSM
-    /**** hhhhhhhhhhhh   ******/
-    GetFunctionTableValues (&F_EXEC_INDEX, &F_NOP_INDEX, &F_ACTION_INDEX);
-#endif /* WSM */
     /*
      * Find and parse the default system menu string, if it exists.
      */
@@ -1840,13 +644,6 @@ void ProcessWmFile (WmScreenData *pSD)
 	lineP = line;
         ParseMenuSet (pSD, lineP);
     }
-#ifdef PANELIST
-    if (wmGD.useFrontPanel &&  !wmGD.dtSD &&
-	(XDefaultScreen (wmGD.display) == pSD->screen))
-    {
-        wmGD.dtSD = pSD;  /* only one per display */
-    }
-#endif /* PANELIST */
 
     /*
      * Find and associate a stream with the window manager resource
@@ -1860,9 +657,6 @@ void ProcessWmFile (WmScreenData *pSD)
 	return;
     }
 
-#ifdef PANELIST
-    }  /* end if (!bNested) */
-#endif /* PANELIST */
     /*
      * Parse the information in the configuration file.
      * If there are more than MAXLINE characters on a line the excess are
@@ -1892,12 +686,6 @@ void ProcessWmFile (WmScreenData *pSD)
 	{
 	    ParseKeySet (pSD, lineP);
 	}
-#ifdef PANELIST
-        else if (!strcmp ((char *)string, INCLUDE_SPEC))
-        {
-            ParseIncludeSet (pSD, lineP);
-        }
-#endif /* PANELIST */
     }
 
     fclose (cfileP);
@@ -1938,11 +726,6 @@ static char *ExtractLocaleName(String lang)
 {
     return lang;
 }
-
-#ifdef WSM
-#define RC_CONFIG_SUBDIR		"/config/"
-#define RC_DEFAULT_CONFIG_SUBDIR	"/config/C"
-#endif /* WSM */
 
 /*
  * cfileName is built with bounded copies (snprintf/strncat); a name that
@@ -1994,9 +777,6 @@ FILE *FopenConfigFile (void)
     FILE    *fileP;
 
     char *homeDir = XmeGetHomeDirName();
-#ifdef PANELIST
-    Boolean stackPushed;
-#endif /* PANELIST */
 
     /*
      * Get the LANG environment variable
@@ -2032,16 +812,6 @@ FILE *FopenConfigFile (void)
      * Use the LANG variable if set and .mwmrc is in $HOME/$LANG/.mwmrc
      */
 
-#ifdef PANELIST
-    if (pConfigStackTop && pConfigStackTop->tempName)
-    {
-	fileP = fopen (pConfigStackTop->tempName, "r");
-	return (fileP);
-    }
-    stackPushed = (pConfigStackTop && (pConfigStackTop != pConfigStack));
-    fileP = NULL;
-    cfileName[0] = '\0';
-#endif /* PANELIST */
     if ((wmGD.configFile != NULL) && (wmGD.configFile[0] != '\0'))
     /* pointer to nonNULL string */
     {
@@ -2061,9 +831,7 @@ FILE *FopenConfigFile (void)
 		    XtFree(LANG);
 		    LANG = NULL;
 		}
-#ifndef PANELIST
 		return (fileP);
-#endif /* PANELIST */
 	    }
 	    else
 	    {
@@ -2079,9 +847,7 @@ FILE *FopenConfigFile (void)
 		      XtFree(LANG);
 		      LANG = NULL;
 		  }
-#ifndef PANELIST
 		  return (fileP);
-#endif /* PANELIST */
 		}
 	    }
 
@@ -2090,20 +856,6 @@ FILE *FopenConfigFile (void)
 	else
 	/* relative to current directory or absolute */
 	{
-#ifdef PANELIST
-	    char *pch;
-
-            pch = (char *) GetNetworkFileName (wmGD.configFile);
-
-	    if ((fileP = fopen (pch, "r")) != NULL)
-	    {
-	        strncpy (cfileName, pch, MAXWMPATH);
-	    }
-	    XtFree (pch);
-
-  	  if ((fileP == NULL) && !stackPushed)
-	  {
-#endif  /* PANELIST  */
             if ((fileP = fopen (wmGD.configFile, "r")) != NULL)
 	      {
 		if (LANG != NULL) {
@@ -2112,19 +864,8 @@ FILE *FopenConfigFile (void)
 		}
 		return(fileP);
 	      }
-#ifdef PANELIST
-	  }
-	  else if ((fileP == NULL) && stackPushed)
-	  {
-		snprintf (cfileName, sizeof(cfileName), "%s", wmGD.configFile);
-	  }
-#endif /* PANELIST */
 	}
     }
-#ifdef PANELIST
-  if ((fileP == NULL) && !stackPushed)
-  {
-#endif /* PANELIST */
 
     /*
      * The configFile resource didn't do it for us.
@@ -2136,59 +877,19 @@ FILE *FopenConfigFile (void)
 
     snprintf (cfileName, sizeof(cfileName), "%s", homeDir);
 
-#ifdef WSM
-    if (MwmBehavior)
-    {
-	/*
-	 *
-	 *  Looking for $HOME/$LANG/.mwmrc
-	 *  --or--if $LANG is NULL
-	 *  Looking for $HOME/.mwmrc
-	 *
-	 */
-	if (LANG != NULL)
-	{
-	    strncat(cfileName, "/", MAXWMPATH-strlen(cfileName));
-	    strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
-	}
-	strncat(cfileName, HOME_MWMRC, MAXWMPATH - strlen(cfileName));
-    }
-    else
-    {
-	/*
-	 *
-	 *  Looking for $HOME/.dt/$LANG/dtwmrc
-	 *
-	 *  --or--if $LANG is NULL--
-	 *
-	 *  Looking for $HOME/.dt/dtwmrc
-	 *
-	 */
-	strncat(cfileName, "/.dt/", MAXWMPATH-strlen(cfileName));
-
-	if (LANG != NULL)
-	{
-	    strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
-	}
-	strncat(cfileName, LANG_DT_WMRC, MAXWMPATH - strlen(cfileName));
-    }
-#else /* WSM */
     if (LANG != NULL)
     {
 	strncat(cfileName, "/", MAXWMPATH-strlen(cfileName));
 	strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
     }
     strncat(cfileName, HOME_MWMRC, MAXWMPATH - strlen(cfileName));
-#endif /* WSM */
     if ((fileP = FopenCfileName ()) != NULL)
     {
         if (LANG != NULL) {
 	    XtFree(LANG);
 	    LANG = NULL;
 	}
-#ifndef PANELIST
         return (fileP);
-#endif /* PANELIST */
     }
     else
     {
@@ -2196,92 +897,22 @@ FILE *FopenConfigFile (void)
 	 * Just try $HOME/.mwmrc
 	 */
     snprintf (cfileName, sizeof(cfileName), "%s", homeDir);
-#ifdef WSM
-	if (MwmBehavior)
-	{
-	    /*
-	     * Just try $HOME/.mwmrc
-	     */
-	    strncat(cfileName, HOME_MWMRC, MAXWMPATH - strlen(cfileName));
-	}
-	else
-	{
-	    /*
-	     * Just try $HOME/.dt/dtwmrc
-	     */
-	    strncat(cfileName, HOME_DT_WMRC, MAXWMPATH - strlen(cfileName));
-	}
-#else /* WSM */
         strncat(cfileName, HOME_MWMRC, MAXWMPATH - strlen(cfileName));
-#endif /* WSM */
 	if ((fileP = FopenCfileName ()) != NULL)
 	{
 	  if (LANG != NULL) {
 	      XtFree(LANG);
 	      LANG = NULL;
 	  }
-#ifndef PANELIST
 	  return (fileP);
-#endif /* PANELIST */
 	}
     }
-#ifdef PANELIST
-  }
-
-#define DTLIBDIR  CDE_INSTALLATION_TOP
-#define DTADMINDIR  CDE_CONFIGURATION_TOP
-#define SLASH_DT_WMRC "/sys.dtwmrc"
-
-  if ((fileP == NULL) && !stackPushed)
-  {
-    /*
-     * No home-based config file. Try the admin directory.
-     */
-    strcpy(cfileName, DTADMINDIR);
-    strncat(cfileName, RC_CONFIG_SUBDIR, MAXWMPATH-strlen(cfileName));
-    strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
-    strncat(cfileName, SLASH_DT_WMRC, MAXWMPATH - strlen(cfileName));
-
-    if (((fileP = fopen (cfileName, "r")) == NULL) && LANG && *LANG)
-    {
-	/* Try it with no LANG */
-	strcpy(cfileName, DTADMINDIR);
-	strncat(cfileName, RC_CONFIG_SUBDIR, MAXWMPATH-strlen(cfileName));
-	strncat(cfileName, SLASH_DT_WMRC, MAXWMPATH - strlen(cfileName));
-    }
-
-    if ((fileP = fopen (cfileName, "r")) != NULL)
-    {
-      XtFree(LANG);
-      LANG = NULL;
-    }
-  }
-
-  if ((fileP == NULL) && !stackPushed)
-  {
-#endif /* PANELIST */
 
 #ifndef MWMRCDIR
 #define MWMRCDIR "/usr/lib/X11"
 #endif
     if (LANG != NULL)
     {
-#ifdef WSM
-	if (MwmBehavior)
-	{
-	    strcpy(cfileName, MWMRCDIR);
-	    strncat(cfileName, "/", MAXWMPATH-strlen(cfileName));
-	    strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
-	    strncat(cfileName, SLASH_MWMRC, MAXWMPATH - strlen(cfileName));
-	}
-	else
-	{
-	    strcpy(cfileName, DTLIBDIR);
-	    strncat(cfileName, RC_CONFIG_SUBDIR, MAXWMPATH-strlen(cfileName));
-	    strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
-	    strncat(cfileName, SLASH_DT_WMRC, MAXWMPATH - strlen(cfileName));
-	}
-#else /* WSM */
        /*
 	* Try /$LANG/system.mwmrc within the install tree
 	*/
@@ -2289,45 +920,14 @@ FILE *FopenConfigFile (void)
 	strncat(cfileName, "/", MAXWMPATH-strlen(cfileName));
 	strncat(cfileName, LANG, MAXWMPATH-strlen(cfileName));
 	strncat(cfileName, SLASH_MWMRC, MAXWMPATH - strlen(cfileName));
-#endif /* WSM */
 	if ((fileP = FopenCfileName ()) != NULL)
 	{
 	  XtFree(LANG);
 	  LANG = NULL;
-#ifndef PANELIST
 	  return (fileP);
-#endif /* PANELIST */
 	}
     }
 
-#ifdef PANELIST
-    if ((fileP == NULL) && !stackPushed)
-    {
-#endif /* PANELIST */
-#ifdef WSM
-    if (MwmBehavior)
-    {
-	strcpy(cfileName, MWMRCDIR);
-	strncat(cfileName, SLASH_MWMRC, MAXWMPATH - strlen(cfileName));
-#ifdef PANELIST
-	fileP = fopen (cfileName, "r");
-#else /* PANELIST */
-	return (fopen (cfileName, "r"));
-#endif /* PANELIST */
-    }
-    else
-    {
-	strcpy(cfileName, DTLIBDIR);
-	strncat(cfileName, RC_DEFAULT_CONFIG_SUBDIR,
-					MAXWMPATH - strlen(cfileName));
-	strncat(cfileName, SLASH_DT_WMRC, MAXWMPATH - strlen(cfileName));
-#ifdef PANELIST
-	fileP = fopen (cfileName, "r");
-#else /* PANELIST */
-	return (fopen (cfileName, "r"));
-#endif /* PANELIST */
-    }
-#else /* WSM */
     /*
      * Try /system.mwmrc within the install tree
      */
@@ -2339,54 +939,7 @@ FILE *FopenConfigFile (void)
        XtFree(LANG);
        LANG = NULL;
     }
-#ifdef PANELIST
-    strcpy(cfileName, cfileName);
-    fileP = fopen (cfileName, "r");
-#else /* PANELIST */
     return (fopen (cfileName, "r"));
-#endif /* PANELIST */
-#endif /* WSM */
-#ifdef PANELIST
-    }
-  }
-
-    if (!fileP)
-    {
-	char *pch;
-
-	/*
-	 * handle "<host>:<path>" form of file name
-	 */
-	pch = (char *) GetNetworkFileName (cfileName);
-	if ((fileP = fopen (cfileName, "r")) != NULL)
-	{
-	    strncpy (cfileName, pch, MAXWMPATH);
-	    XtFree (pch);
-	}
-
-	/*
-	 * Either not "<host>:<path>" form or there was a
-	 * problem up above. This is the last attempt to
-	 * open something.
-	 */
-	if (!fileP)
-	{
-	    fileP = fopen (cfileName, "r");
-	}
-    }
-
-    if (!pConfigStack)
-    {
-	ConfigStackInit (cfileName);
-    }
-
-    if (LANG != NULL)
-    {
-	XtFree(LANG);
-	LANG = NULL;
-    }
-    return (fileP);
-#endif /* PANELIST */
 
 } /* END OF FUNCTION FopenConfigFile */
 
@@ -2518,11 +1071,9 @@ static void ParseMenuSet (WmScreenData *pSD, unsigned char *lineP)
     menuSpec->menuItems = NULL;
     menuSpec->accelContext = 0;
     menuSpec->accelKeySpecs = NULL;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     menuSpec->exclusions = NULL;
     menuSpec->clientLocal = FALSE;
     menuSpec->commandID = 0;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     menuSpec->nextMenuSpec = NULL;
 
     /*
@@ -2737,9 +1288,7 @@ static Boolean IsClientMenuFunction (WmFunction wmFunction)
  *************************************<->***********************************/
 
 static MenuItem *ParseMenuItems (WmScreenData *pSD
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 				 , MenuSpec *menuSpec
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 				)
 {
     unsigned char *string;
@@ -2748,9 +1297,7 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
     MenuItem      *lastMenuItem;
     MenuItem      *menuItem;
     int   ix = 0;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     Boolean        use_separators = False;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
     /*
      * Parse "label [mnemonic] [accelerator] function" or
@@ -2784,12 +1331,9 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	menuItem->nextMenuItem = NULL;
 	menuItem->wmFunction = (WmFunction)NULL;
 	menuItem->wmFuncArgs = NULL;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	menuItem->clientCommandName = NULL;
 	menuItem->clientCommandID = 0;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	/*
 	 * Is this a simple menu item label or is it a
 	 * client command specification.
@@ -2823,7 +1367,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	    else menuItem->wmFunction = F_InvokeCommand;
 	}
 	else /* It must be a menu item label */
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	{
 	    /*
 	     * Parse the menu item label.
@@ -2857,11 +1400,9 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	 * but we do want to search for a menu item name that occupies
 	 * the same place as the function does for normal menu items.
 	 */
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	if (menuItem->wmFunction != NULL)
 	  ParseMenuItemName(&lineP, menuItem);
 	else
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	  ix = ParseWmFunction (&lineP, CRS_MENU, &menuItem->wmFunction);
 
 	if (parseClientMenu && !IsClientMenuFunction (menuItem->wmFunction))
@@ -2877,20 +1418,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 
 	menuItem->greyedContext = functionTable[ix].greyedContext;
 	menuItem->mgtMask = functionTable[ix].mgtMask;
-#ifdef PANELIST
-        if ((menuItem->wmFunction == F_Toggle_Front_Panel) &&
-	    ((wmGD.useFrontPanel == False) ||
-	     (wmGD.dtSD != pSD)))
-	{
-	    /*
-	     * disallow this function if there's no front
-	     * panel on this screen.
-	     */
-	    menuItem->greyedContext |= (F_CONTEXT_ALL 		|
-				       F_SUBCONTEXT_IB_WICON 	|
-				       F_SUBCONTEXT_IB_IICON);
-	}
-#endif /* PANELIST */
 
         /*
 	 * Apply the function argument parser.
@@ -2902,7 +1429,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	    continue;  /* skip this menu item */
         }
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	/*
 	 * If we're working on the f.cci function, this will fix-up
 	 * the menuItem entries so that it appears that we read-in
@@ -2941,7 +1467,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	    else 		      firstMenuItem = separator;
 	    lastMenuItem = separator;
 	}
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 	/*
 	 * Add this item to the menu specification.
@@ -2957,7 +1482,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	}
 	lastMenuItem = menuItem;
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	/* If this menu item is supposed to be wrapped in separators
 	 * then create a separator template after the menu item
 	 */
@@ -2970,7 +1494,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 	}
 
 	use_separators = FALSE;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     }
 
     return (firstMenuItem);
@@ -2979,7 +1502,6 @@ static MenuItem *ParseMenuItems (WmScreenData *pSD
 
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  StoreExclusion (menuSpec, string)
@@ -3377,7 +1899,6 @@ static Boolean ParseClientCommand (unsigned char **linePP, MenuSpec *menuSpec,
 
     return(return_val);
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************
@@ -3446,13 +1967,8 @@ static Boolean ParseWmLabel (WmScreenData *pSD, MenuItem *menuItem,
      */
     {
         string++;  /* skip "@" */
-#ifdef WSM
-        if ((menuItem->labelBitmapIndex = GetBitmapIndex (pSD,
-					   (char *)string, True)) >= 0)
-#else /* WSM */
         if ((menuItem->labelBitmapIndex = GetBitmapIndex (pSD,
 					       (char *)string)) >= 0)
-#endif /* WSM */
 	{
 	    menuItem->labelType = XmPIXMAP;
 	}
@@ -3593,10 +2109,8 @@ static Boolean ParseWmAccelerator (unsigned char **linePP, MenuItem *menuItem)
 
     if ((*lineP != '\0') &&     /* something follows */
 	(*lineP != '!')  &&     /* skip if we have the ! WmFunction */
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	 /* skip label name for client command */
 	((*lineP != '"') || (menuItem->wmFunction != F_InvokeCommand)) &&
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 	(*lineP != 'f')  &&
 	(*(lineP+1) != '.'))    /* skip if we have f.xxx WmFunction */
     {
@@ -3634,7 +2148,6 @@ static Boolean ParseWmAccelerator (unsigned char **linePP, MenuItem *menuItem)
 } /* END OF FUNCTION ParseWmAccelerator */
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  ParseMenuItemName (linePP, menuItem)
@@ -3715,7 +2228,6 @@ static void ParseMenuItemName (unsigned char **linePP, MenuItem *menuItem)
 	*linePP = lineP;
     }
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************
@@ -3867,9 +2379,7 @@ int ParseWmFunction (unsigned char **linePP, unsigned int res_spec,
  *
  *************************************<->***********************************/
 
-#ifndef PANELIST
 static
-#endif
 Boolean ParseWmFuncMaybeStrArg (unsigned char **linePP,
 				       WmFunction wmFunction, String *pArgs)
 {
@@ -3884,8 +2394,6 @@ Boolean ParseWmFuncMaybeStrArg (unsigned char **linePP,
 	return (ParseWmFuncStrArg (linePP, wmFunction, pArgs));
     }
 */
-#ifdef PANELIST
-#endif /* PANELIST */
     if ((len = strlen ((char *)string)) != 0)
     {
 	if ((*pArgs = (String)XtMalloc (len + 1)) == NULL)
@@ -3979,9 +2487,7 @@ static Boolean ParseWmFuncNoArg (unsigned char **linePP, WmFunction wmFunction,
  *
  *************************************<->***********************************/
 
-#ifndef PANELIST
 static
-#endif
 Boolean ParseWmFuncStrArg (unsigned char **linePP,
 				  WmFunction wmFunction, String *pArgs)
 {
@@ -4275,7 +2781,6 @@ static Boolean ParseWmFuncNbrArg (unsigned char **linePP,
 } /* END OF FUNCTION ParseWmFuncNbrArg */
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  ParseWmFuncCCIArgs (linePP, wmFunction, pArgs)
@@ -4376,7 +2881,6 @@ static Boolean ParseWmFuncCCIArgs (unsigned char **linePP,
 
   return(TRUE);
 } /* END OF FUNCTION ParseWmFuncCCIArgs */
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************
@@ -4756,12 +3260,6 @@ static Boolean ParseContext (unsigned char **linePP, Context *context,
             *context |= F_CONTEXT_WINDOW;
 	    *subContext |= F_SUBCONTEXT_W_APP;
         }
-#ifdef WSM
-        else if (!strcmp ("ifkey", (char *)ctxStr))
-        {
-            *context |= F_CONTEXT_IFKEY;
-        }
-#endif /* WSM */
         else
         /* Unknown context name */
         {
@@ -4883,9 +3381,6 @@ static void ParseKeySet (WmScreenData *pSD, unsigned char *lineP)
     KeySpec      *lastKeySpec;
     unsigned int  eventType;
     int           ix;
-#ifdef WSM
-    Boolean 	bBadKey;
-#endif /* WSM */
 
     /*
      * Parse the key set bindings from the configuration file.
@@ -4976,21 +3471,14 @@ static void ParseKeySet (WmScreenData *pSD, unsigned char *lineP)
 	/*
 	 * Parse the key specification.
 	 */
-#ifdef WSM
-	bBadKey = False;
-#endif /* WSM */
 	if (!ParseKeyEvent(&lineP,
 			   &eventType,
 			   &keySpec->keycode,
 	                   &keySpec->state))
 	{
-#ifdef WSM
-	    bBadKey = True;
-#else /* WSM */
             PWarning (((char *)GETMESSAGE(60, 27, "Invalid key specification")));
 	    XtFree ((char *)keySpec);
 	    continue;  /* skip this key specification */
-#endif /* WSM */
 	}
 
 	/*
@@ -5001,33 +3489,10 @@ static void ParseKeySet (WmScreenData *pSD, unsigned char *lineP)
 	if (!ParseContext(&lineP, &keySpec->context,
 			  &keySpec->subContext))
 	{
-#ifdef WSM
-	    if (bBadKey)
-		PWarning (((char *)GETMESSAGE(60, 27, "Invalid key specification")));
-#endif /* WSM */
             PWarning (((char *)GETMESSAGE(60, 28, "Invalid key context")));
 	    XtFree ((char *)keySpec);
 	    continue;  /* skip this key specification */
 	}
-#ifdef WSM
-	if (bBadKey)
-	{
-	    /*
-	     * Don't print an error message if this is a "hardware
-	     * available" binding.
-	     */
-	    if (!(keySpec->context & F_CONTEXT_IFKEY))
-		PWarning (((char *)GETMESSAGE(60, 27, "Invalid key specification")));
-	    XtFree ((char *)keySpec);
-	    continue;  /* skip this key specification */
-	}
-
-	/*
-	 * This flag is only used for parsing, clear it so the
-	 * rest of the program doesn't see it.
-	 */
-	keySpec->context &= ~F_CONTEXT_IFKEY;
-#endif /* WSM */
 
 
         /*
@@ -5078,7 +3543,6 @@ static void ParseKeySet (WmScreenData *pSD, unsigned char *lineP)
 
 } /* END OF FUNCTION ParseKeySet */
 
-#ifndef WSM
 
 /*************************************<->*************************************
  *
@@ -5211,48 +3675,8 @@ GetNextLine (void)
     return (string);
 
 } /* END OF FUNCTION GetNextLine */
-#endif /* WSM */
 
-#ifndef PANELIST
 
-#ifdef WSM
-/*************************************<->*************************************
- *
- *  GetStringC (linePP, SmBehavior)
- *
- *
- *  Description:
- *  -----------
- *  Returns the next quoted or whitespace-terminated nonquoted string in the
- *  line buffer.
- *  Additional functionality added to GetString in that anything in a
- *  quoted string is considered sacred and nothing will be stripped from
- *  the middle of a quoted string.
- *
- *
- *  Inputs:
- *  ------
- *  linePP =  pointer to current line buffer pointer.
- *  SmBehavior = flag that enables parsing session manager hints
- *               if True.
- *
- *
- *  Outputs:
- *  -------
- *  linePP =  pointer to revised line buffer pointer.
- *  Return =  string
- *
- *
- *  Comments:
- *  --------
- *  May alter the line buffer contents.
- *  Handles quoted strings and characters, removing trailing whitespace from
- *  quoted strings.
- *  Returns NULL string if the line is empty or is a comment.
- *  Code stolen from dtmwm.
- *
- *************************************<->***********************************/
-#else /* WSM */
 /*************************************<->*************************************
  *
  *  GetString (linePP)
@@ -5283,21 +3707,13 @@ GetNextLine (void)
  *  Returns NULL string if the line is empty or is a comment.
  *
  *************************************<->***********************************/
-#endif /* WSM */
 
-#ifdef WSM
-unsigned char *GetStringC (unsigned char **linePP, Boolean SmBehavior)
-#else /* WSM */
 unsigned char *GetString (unsigned char **linePP)
-#endif /* WSM */
 {
     unsigned char *lineP = *linePP;
     unsigned char *endP;
     unsigned char *curP;
     unsigned char *lnwsP;
-#ifdef WSM
-    unsigned int  level = 0, checkLev, i, quoteLevel[10];
-#endif /* WSM */
     int            chlen;
 
     /* get rid of leading white space */
@@ -5306,20 +3722,11 @@ unsigned char *GetString (unsigned char **linePP)
     /*
      * Return NULL if line is empty, a comment, or invalid.
      */
-#ifdef WSM
-    if (
-	*lineP == '\0' ||
-	((chlen = mblen ((char *)lineP, MB_CUR_MAX)) < 1) ||
-        ((chlen == 1) && ((*lineP == '!') ||
-			  ((!SmBehavior) && (*lineP == '#'))))
-       )
-#else /* WSM */
     if (
 	*lineP == '\0' ||
 	((chlen = mblen ((char *)lineP, MB_CUR_MAX)) < 1) ||
         ((chlen > 0) && ((*lineP == '!') || (*lineP == '#')))
        )
-#endif /* WSM */
     {
         *linePP = lineP;
         return (NULL);
@@ -5328,9 +3735,6 @@ unsigned char *GetString (unsigned char **linePP)
     if ((chlen == 1) && (*lineP == '"'))
     /* Quoted string */
     {
-#ifdef WSM
-	quoteLevel[level] = 1;
-#endif /* WSM */
 	/*
 	 * Start beyond double quote and find the end of the quoted string.
 	 * '\' quotes the next character.
@@ -5362,40 +3766,7 @@ unsigned char *GetString (unsigned char **linePP)
 	     * point curP to next byte
 	     */
 	    {
-#ifdef WSM
-		if (SmBehavior)
-		{
-		    /*
-		     * Check to see if this is a quoted quote - if it is
-		     * strip off a level - if not - it's sacred leave it alone
-		     */
-		    checkLev = PeekAhead((curP - 1), quoteLevel[level]);
-		    if(checkLev > 0)
-		    {
-			if(quoteLevel[level] <= checkLev)
-			{
-			    level--;
-			}
-			else
-			{
-			    level++;
-			    quoteLevel[level] = checkLev;
-			}
-
-			for(i = 0;i < (checkLev - 2);i++)
-			{
-			    *endP++ = *curP++;curP++;
-			}
-			*endP = *curP++;
-		    }
-		}
-		else
-		{
-#endif /* WSM */
 		*endP = *curP++;
-#ifdef WSM
-		}
-#endif /* WSM */
             }
 
 	    if (chlen == 1)
@@ -5448,16 +3819,9 @@ unsigned char *GetString (unsigned char **linePP)
 	 */
         curP = endP = lineP;
 
-#ifdef WSM
-        while ((*endP = *curP) &&
-               ((chlen = mblen ((char *)curP, MB_CUR_MAX)) > 0) &&
-               ((chlen > 1) || (!isspace (*curP) &&
-			        (SmBehavior || (*curP != '#')))))
-#else /* WSM */
         while ((*endP = *curP) &&
                ((chlen = mblen ((char *)curP, MB_CUR_MAX)) > 0) &&
                ((chlen > 1) || (!isspace (*curP) && (*curP != '#'))))
-#endif /* WSM */
 	/* Haven't found whitespace or '#' yet.
 	 * First byte of next character has been copied to endP.
 	 */
@@ -5492,11 +3856,7 @@ unsigned char *GetString (unsigned char **linePP)
      *   NULL -> point to NULL
      */
 
-#ifdef WSM
-    if (!SmBehavior && (*endP == '#'))
-#else /* WSM */
     if (*endP == '#')
-#endif /* WSM */
     {
 	*endP = '\0';       /* write '\0' over '#' */
 	*linePP = endP;     /* point to '\0' */
@@ -5513,7 +3873,6 @@ unsigned char *GetString (unsigned char **linePP)
     return ((unsigned char *)lineP);
 
 } /* END OF FUNCTION GetString */
-#endif /* PANELIST */
 
 
 
@@ -5871,7 +4230,6 @@ static Boolean LookupModifier (unsigned char *name, unsigned int *valueP)
 } /* END OF FUNCTION LookupModifier */
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  GetCCIModifier (modString, mod)
@@ -6014,7 +4372,6 @@ static void FixMenuItem (MenuSpec *menuSpec, MenuItem *menuItem)
       break;
     }
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************
@@ -6394,7 +4751,6 @@ void ScanAlphanumeric (unsigned char **linePP)
 } /* END OF FUNCTION ScanAlphanumeric */
 
 
-#ifndef WSM
 
 /*************************************<->*************************************
  *
@@ -6430,9 +4786,7 @@ void ScanWhitespace(unsigned char  **linePP)
     }
 
 } /* END OF FUNCTION ScanWhitespace */
-#endif /* not WSM */
 
-#ifndef WSM
 
 /*************************************<->*************************************
  *
@@ -6474,7 +4828,6 @@ void ToLower (unsigned char  *string)
 	pch += chlen;
     }
 } /* END OF FUNCTION ToLower */
-#endif  /* WSM */
 
 
 /*************************************<->*************************************
@@ -6499,36 +4852,6 @@ void
 PWarning (char *message)
 {
 
-#ifdef WSM
-    char pch[MAXWMPATH+1];
-    String sMessage;
-    char *pchFile;
-
-    sMessage = XtNewString ((String) message);
-    if (cfileP != NULL)
-    {
-	if (pConfigStackTop->fileName)
-	{
-	    pchFile = pConfigStackTop->fileName;
-	}
-	else
-	{
-	    pchFile = wmGD.configFile;
-	}
-
-        sprintf (pch, pWarningStringFile,
-                     GETMESSAGE(20,1,"Workspace Manager"),
-		     sMessage, linec, pchFile);
-    }
-    else
-    {
-        sprintf (pch, pWarningStringLine,
-                     GETMESSAGE(20,1,"Workspace Manager"),
-		     sMessage, linec);
-    }
-    _DtSimpleError (wmGD.mwmName, DtIgnore, NULL, pch, NULL);
-    XtFree (sMessage);
-#else /* WSM */
     if (cfileP != NULL)
     {
         fprintf (stderr, ((char *)GETMESSAGE(60, 33, "%s: %s on line %d of configuration file %s\n")),
@@ -6541,155 +4864,9 @@ PWarning (char *message)
                      wmGD.mwmName, message, linec);
     }
     fflush (stderr);
-#endif /* WSM */
 
 
 } /* END OF FUNCTION PWarning */
-
-#ifdef WSM
-/*
- * Key substitution table entry
- */
-
-typedef struct _keySubs
-{
-    unsigned char *	pchFrom;
-    int   		lenFrom;
-    unsigned char *	pchTo;
-} KeySub;
-
-
-/*************************************<->*************************************
- *
- *  InitKeySubs (ppKeySubs, pNumKeySubs)
- *
- *
- *  Description:
- *  -----------
- *  Initialize key label substitutions used in acclerator text
- *
- *
- *  Inputs:
- *  ------
- *  ppKeySubs	= ptr to key substitution table ptr
- *  pNumKeySubs	= ptr to number of key substitutions
- *
- *
- *  Outputs:
- *  -------
- *  *ppKeySubs		= ptr to key substitution table
- *  *pNumKeySubs	= number of substitutions found
- *
- *  Comments:
- *  --------
- *  *ppKeySubs is allocated with XtMalloc in a complicated way.
- *  If this ever needs to be freed, a function to free it needs to
- *  be written.
- *
- *************************************<->***********************************/
-
-static void InitKeySubs (
-    KeySub	**ppKeySubs,
-    int		*pNumKeySubs)
-{
-    int numKS;
-    KeySub *pKS;
-    KeySub *pKSret;
-    unsigned char *pch0;
-    unsigned char *pch1;
-    int len;
-    int		chlen;
-
-    pch0 = (unsigned char *)GETMESSAGE(60, 40, "");
-
-    if ((pch0 == NULL) || (*pch0 == '\0'))
-    {
-	*ppKeySubs = NULL;
-	*pNumKeySubs = 0;
-	return;
-    }
-
-    pKSret = NULL;
-    numKS = 0;
-
-    while (*pch0 != '\0')
-    {
-	ScanWhitespace (&pch0);
-	if (*pch0 == '\0') break;
-
-	/*
-	 * allocate space for next key sub
-	 */
-	if (pKSret == NULL)
-	{
-	    pKSret = (KeySub *) XtMalloc (1*sizeof(KeySub));
-	}
-	else
-	{
-	    pKSret = (KeySub *) XtRealloc ((char *)pKSret,
-					   (numKS+1)*sizeof(KeySub));
-	}
-	pKS = &pKSret[numKS];
-
-	/* get "from" string */
-	pch1 = pch0;
-        while (*pch1 && ((chlen = mblen ((char *)pch1, MB_CUR_MAX)) > 0))
-	{
-	    if ((chlen == 1) && (*pch1 == ' '))
-	    {
-		break;
-	    }
-	    pch1 += chlen;
-	}
-	pKS->lenFrom = pch1 - pch0;
-	if (pKS->lenFrom < 1)
-	{
-	    /*
-	     * no "from" string
-	     */
-	    break;
-	}
-	pKS->pchFrom = (unsigned char *) XtMalloc (1+pKS->lenFrom);
-	memcpy (pKS->pchFrom, pch0, pKS->lenFrom);
-	pKS->pchFrom[pKS->lenFrom] = '\0';
-
-	/* get "to" string */
-	ScanWhitespace (&pch1);
-	pch0 = pch1;
-
-        while (*pch1 && ((chlen = mblen ((char *)pch1, MB_CUR_MAX)) > 0))
-	{
-	    if ((chlen == 1) && (*pch1 == ' '))
-	    {
-		break;
-	    }
-	    pch1 += chlen;
-	}
-
-	len = pch1 - pch0;
-	if (len < 1)
-	{
-	    /*
-	     * Invalid format, "from" string with no "to" string.
-	     */
-	    break;
-	}
-	pKS->pchTo = (unsigned char *) XtMalloc (1+len);
-	memcpy (pKS->pchTo, pch0, len);
-	pKS->pchTo[len] = '\0';
-
-	/* advance cursor */
-	pch0 = pch1;
-
-	/* got one, bump the counter */
-	numKS++;
-    }
-
-    *ppKeySubs = pKSret;
-    *pNumKeySubs = numKS;
-}
-
-#endif /* WSM */
 
 /*************************************<->*************************************
  *
@@ -6722,21 +4899,6 @@ static void ProcessAccelText (unsigned char *startP, unsigned char *endP,
 			      unsigned char *destP)
 {
     int   chlen;
-#ifdef WSM
-    static Boolean	bAccelInit = False;
-    static KeySub	*pKeySub;
-    static int		numKeySubs;
-    unsigned char *	pchFirst;
-    unsigned char *	pchSub;
-    int			lenSub;
-    int			i;
-
-    if (!bAccelInit)
-    {
-	InitKeySubs (&pKeySub, &numKeySubs);
-	bAccelInit = True;
-    }
-#endif /* WSM */
 
     /*
      * Copy modifiers
@@ -6750,9 +4912,6 @@ static void ProcessAccelText (unsigned char *startP, unsigned char *endP,
 	{
             *destP++ = *startP++;
         }
-#ifdef WSM
-	pchFirst = startP;
-#endif /* WSM */
 
         while (*startP &&
 	       (((chlen = mblen ((char *)startP, MB_CUR_MAX)) > 1)
@@ -6760,43 +4919,9 @@ static void ProcessAccelText (unsigned char *startP, unsigned char *endP,
         {
 	    while (chlen--)
 	    {
-#ifdef WSM
-	        startP++;
-
-#else /* WSM */
 	        *destP++ = *startP++;
-#endif /* WSM */
 	    }
 	}
-#ifdef WSM
-	/* find substitution */
-	pchSub = NULL;
-	lenSub = 0;
-
-	for (i=0; i<numKeySubs; i++)
-	{
-	    if ((pKeySub[i].lenFrom == startP-pchFirst) &&
-		(!strncasecmp ((char *)pKeySub[i].pchFrom, (char *)pchFirst,
-				pKeySub[i].lenFrom)))
-	    {
-		pchSub = pKeySub[i].pchTo;
-		lenSub = strlen((char *)pchSub);
-		break;
-	    }
-
-	}
-
-        if ((pchSub != NULL) && (lenSub > 0))
-	{
-	    memcpy (destP, pchSub, lenSub);
-	    destP += lenSub;
-	}
-	else
-	{
-	    memcpy (destP, pchFirst, startP-pchFirst);
-	    destP += startP-pchFirst;
-	}
-#endif /* WSM */
 	*destP++ = '+';
 
         ScanWhitespace (&startP);
@@ -7026,778 +5151,7 @@ void ProcessMotifBindings (void)
     XtFree (bindings);
 } /* END OF FUNCTION ProcessMotifBindings */
 
-#ifdef PANELIST
 
-/*************************************<->*************************************
- *
- *  void
- *  ParseWmFunctionArg (linePP, ix, wmFunc, ppArg, sClientName)
- *
- *
- *  Description:
- *  -----------
- *  Parse the function arguments for a window manager function.
- *
- *
- *  Inputs:
- *  ------
- *  linePP   = pointer to line buffer pointer (contains string arg).
- *  ix = window manager function index (returned by ParseWmFunction)
- *  pWmFunction = pointer to window manager function destination.
- *  ppArg = ptr to argument pointer.
- *  sClientName = string name of client
- *
- *
- *  Outputs:
- *  -------
- *  *ppArg = arg to pass to window manager function when invoking.
- *  Return = true on succes, false on some kind of parse error
- *
- *
- *  Comments:
- *  --------
- *  functionTable (window manager function table) is indexed with ix
- *  to get parsing info.
- *
- *  This function may malloc memory for the returned arg.
- *
- *  The sClientName is needed for starting some hpterm-based push_recall
- *  clients. It needs to be passed into the action so the hpterm gets
- *  named appropriately.
- *
- *************************************<->***********************************/
-
-Boolean
-ParseWmFunctionArg (
-		unsigned char **linePP,
-		int ix,
-		WmFunction wmFunc,
-		void **ppArg,
-		String sClientName,
-		String sTitle)
-{
-    unsigned char *lineP = *linePP;
-    Boolean bValidArg = True;
-    unsigned char *str = NULL;
-
-    /*
-     * If this is (possibly) a string argument, put it
-     * in quotes so that it will be parsed properly.
-     */
-    if ((functionTable[ix].parseProc == ParseWmFuncStrArg) ||
-        (functionTable[ix].parseProc == ParseWmFuncMaybeStrArg))
-    {
-	if (lineP && *lineP != '"')
-	{
-	    /*
-	     * not in quotes, repackage it, escaping the appropriate
-	     * characters.
-	     */
-	    str = _DtWmParseMakeQuotedString (lineP);
-	    if (str)
-	    {
-		lineP = str;
-	    }
-	}
-    }
-
-    /*
-     * Apply the function argument parser.
-     */
-    if ((functionTable[ix].wmFunction != wmFunc) ||
-	!(*(functionTable [ix].parseProc)) (&lineP, wmFunc, ppArg))
-    {
-	bValidArg = False;
-    }
-
-    /*
-     * Add the exec parms if this is an f.action
-     */
-    if ((wmFunc == F_Action) && ppArg && *ppArg)
-    {
-	WmActionArg *pAP = (WmActionArg *) *ppArg;
-	int totLen = 0;
-
-	/*
-	 * allocate more than enough string space to copy
-	 * strings and intervening spaces.
-	 */
-	if (sClientName && *sClientName)
-	{
-	    /* length of: "name=" + sClientName + NULL */
-	    totLen += 5 + strlen(sClientName) + 1;
-	}
-	if (sTitle && *sTitle)
-	{
-	    /* length of: "," + "title=" + sTitle + NULL */
-	    totLen += 1 + 6 + strlen(sTitle) + 1;
-	}
-
-	if (totLen > 0)
-	{
-	    pAP->szExecParms = (String) XtMalloc (totLen);
-	    /* start with empty string */
-	    pAP->szExecParms[0] = '\0';
-
-	    if (sClientName && *sClientName)
-	    {
-		strcat (pAP->szExecParms, "name=");
-		strcat (pAP->szExecParms, sClientName);
-	    }
-	    if (sTitle && *sTitle)
-	    {
-		if (pAP->szExecParms[0] != '\0')
-		{
-		    strcat (pAP->szExecParms, ",");
-		}
-		strcat (pAP->szExecParms, "title=");
-		strcat (pAP->szExecParms, sTitle);
-	    }
-	}
-    }
-
-    if (str)
-    {
-	XtFree ((char *) str);
-    }
-
-    return (bValidArg);
-
-} /* END OF FUNCTION ParseWmFunctionArg */
-
-
-/*************************************<->*************************************
- *
- *  DeleteTempConfigFileIfAny ()
- *
- *
- *  Description:
- *  -----------
- *  This function deletes the temporary config file used to process
- *  old dtwmrc syntax.
- *
- *
- *  Inputs:
- *  ------
- *
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-
-void
-DeleteTempConfigFileIfAny (void)
-{
-    if (pConfigStackTop->tempName)
-    {
-	(void) unlink (pConfigStackTop->tempName);
-	XtFree ((char *) pConfigStackTop->tempName);
-	pConfigStackTop->tempName = NULL;
-    }
-}
-
-
-/*************************************<->*************************************
- *
- *  ParseIncludeSet (pSD, lineP)
- *
- *
- *  Description:
- *  -----------
- *
- *
- *  Inputs:
- *  ------
- *  cfileP = (global) file pointer to fopened configuration file or NULL
- *  lineP = pointer to line buffer
- *  line   = (global) line buffer
- *  linec  = (global) line count
- *  parseP = (global) parse string pointer if cfileP == NULL
- *  pSD->rootWindow = default root window of display
- *
- *  Outputs:
- *  -------
- *  linec  = (global) line count incremented
- *  parseP = (global) parse string pointer if cfileP == NULL
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-
-static void ParseIncludeSet (WmScreenData *pSD, unsigned char *lineP)
-{
-    unsigned char     *string;
-    unsigned char     *pchName;
-
-    /*
-     * Require leading '{' on the next line.
-     */
-
-    while ((GetNextLine () != NULL))  /* not EOF nor read error */
-    {
-        lineP = line;
-	ScanWhitespace(&lineP);
-
-	if ((lineP == NULL) || (*line == '!') || (*lineP == '\0') || (*lineP == '#'))
-	/* ignore empty or comment line */
-        {
-            continue;
-        }
-
-        if (*lineP == '{')
-	/* found '{' */
-        {
-            break;
-        }
-
-	/* not a '{' */
-	PWarning (((char *)GETMESSAGE(60, 37, "Expected '{'")));
-        return;
-    }
-
-    /*
-     * Found leading "{" or EOF.
-     * Parse include files until "}" or EOF found.
-     */
-    while ((GetNextLine () != NULL))
-    {
-	lineP = line;
-	if ((*line == '!') || (string = GetString (&lineP)) == NULL)
-	/* ignore empty or comment lines */
-        {
-            continue;
-        }
-        if (*string == '}')  /* finished with set. */
-        {
-	    break;
-        }
-	pchName = _DtWmParseFilenameExpand (string);
-	if (pchName && ConfigStackPush (pchName))
-	{
-	    ProcessWmFile (pSD, True /* nested */);
-	    ConfigStackPop ();
-	    XtFree ((char *) pchName);
-	}
-
-    }
-
-}
-
-
-
-/*************************************<->*************************************
- *
- *  ConfigStackInit (pchFileName)
- *
- *
- *  Description:
- *  -----------
- *  Initializes the config file processing stack
- *
- *  Inputs:
- *  ------
- *  pchFileName = name of new file to start parsing
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-
-static void ConfigStackInit (char *pchFileName)
-{
-
-    pConfigStack  = XtNew (ConfigFileStackEntry);
-
-    if (pConfigStack)
-    {
-	pConfigStackTop = pConfigStack;
-	pConfigStackTop->fileName = XtNewString (pchFileName);
-	pConfigStackTop->tempName = NULL;
-	pConfigStackTop->offset = 0;
-	pConfigStackTop->pWmPB = wmGD.pWmPB;
-	pConfigStackTop->wmgdConfigFile = wmGD.configFile;
-	pConfigStackTop->pIncluder = NULL;
-
-    }
-    else
-    {
-	sprintf ((char *)wmGD.tmpBuffer,
-	    (char *)GETMESSAGE(60,36,"Insufficient memory to process included file: %s"),
-	    pchFileName);
-	Warning ((char *)wmGD.tmpBuffer);
-    }
-}
-
-
-/*************************************<->*************************************
- *
- *  ConfigStackPush (pchFileName)
- *
- *
- *  Description:
- *  -----------
- *  Open an included config file
- *
- *  Inputs:
- *  ------
- *  pchFileName = name of new file to start parsing
- *  wmGD.pWmPB = global parse buffer (pickle this)
- *
- *  Outputs:
- *  -------
- *  wmGD.pWmPB = global parse buffer (new one for new file)
- *  return = FILE * to open file or NULL
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-
-static FILE *
-ConfigStackPush (unsigned char *pchFileName)
-{
-    ConfigFileStackEntry *pEntry;
-    FILE *pNewFile = NULL;
-
-    pEntry = XtNew (ConfigFileStackEntry);
-    if (pEntry)
-    {
-	/* save off state of current config file */
-	pConfigStackTop->offset = ftell (cfileP);
-	pConfigStackTop->pWmPB = wmGD.pWmPB;
-	fclose (cfileP);
-
-	/* set up state of new config file */
-	pEntry->fileName = XtNewString ((char *)pchFileName);
-	pEntry->tempName = NULL;
-	pEntry->wmgdConfigFile = (String) pEntry->fileName;
-
-	/* set globals for new config file */
-	wmGD.pWmPB = _DtWmParseNewBuf ();
-	wmGD.configFile = pEntry->wmgdConfigFile;
-
-	/* put new entry onto stack */
-	pEntry->pIncluder = pConfigStackTop;
-	pConfigStackTop = pEntry;
-
-	/* open the file */
-	pNewFile = cfileP = FopenConfigFile();
-
-	if (!pNewFile)
-	{
-	    /* file open failed! back out */
-	    ConfigStackPop ();
-	}
-    }
-    else
-    {
-	sprintf ((char *)wmGD.tmpBuffer,
-	    (char *)GETMESSAGE(60,36,"Insufficient memory to process included file: %s"),
-	    pchFileName);
-	Warning ((char *)wmGD.tmpBuffer);
-    }
-
-    return (pNewFile);
-}
-
-
-
-/*************************************<->*************************************
- *
- *  ConfigStackPop ()
- *
- *
- *  Description:
- *  -----------
- *
- *
- *  Inputs:
- *  ------
- *  pchFileName = name of new file to start parsing
- *  wmGD.pWmPB = global parse buffer (pickle this)
- *
- *  Outputs:
- *  -------
- *  wmGD.pWmPB = global parse buffer (new one for new file)
- *
- *
- *  Comments:
- *  --------
- *  assumes cfileP is closed already
- *
- *************************************<->***********************************/
-
-static void ConfigStackPop (void)
-{
-    Boolean error = False;
-    ConfigFileStackEntry *pPrev;
-
-    if (pConfigStackTop != pConfigStack)
-    {
-	pPrev = pConfigStackTop->pIncluder;
-
-	_DtWmParseDestroyBuf (wmGD.pWmPB);
-	if (pConfigStackTop->tempName)
-	{
-	    XtFree (pConfigStackTop->tempName);
-	}
-	if (pConfigStackTop->fileName)
-	{
-	    XtFree (pConfigStackTop->fileName);
-	}
-
-	wmGD.pWmPB = pPrev->pWmPB;
-	wmGD.configFile = pPrev->wmgdConfigFile;
-	if (pPrev->tempName)
-	{
-	    cfileP = fopen (pPrev->tempName, "r");
-	}
-	else
-	{
-	    cfileP = fopen (pPrev->fileName, "r");
-	}
-	if (cfileP)
-	{
-	    fseek (cfileP, pPrev->offset, 0);
-	}
-	else
-	{
-	    char msg[MAXWMPATH+1];
-
-	    sprintf(msg, ((char *)GETMESSAGE(60, 39,
-			    "Could not reopen configuration file %s")),
-		pPrev->fileName);
-	    Warning (msg);
-	}
-
-	XtFree ((char *)pConfigStackTop);
-	pConfigStackTop = pPrev;
-    }
-}
-
-
-/*************************************<->*************************************
- *
- *  ParseWmFuncActionArg (linePP, wmFunction, pArgs)
- *
- *
- *  Description:
- *  -----------
- *  Parses a window manager f.action argument
- *
- *
- *  Inputs:
- *  ------
- *  linePP   = pointer to current line buffer pointer.
- *  wmFunction = function for which the argument string is intended.
- *  pArgs = pointer to argument destination.
- *
- *
- *  Outputs:
- *  -------
- *  linePP   = pointer to revised line buffer pointer.
- *  pArgs    = pointer to parsed argument.
- *  Return   = FALSE iff insufficient memory
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-
-Boolean ParseWmFuncActionArg (unsigned char **linePP,
-				  WmFunction wmFunction, String *pArgs)
-{
-#define WM_ACTION_ARG_INCREMENT 5
-#define WM_ACTION_ARG_PAD	256
-    unsigned char *string;
-    char *pch;
-    WmActionArg *pAP;
-    int iArgSz;
-
-    pAP = XtNew (WmActionArg);
-    if (pAP && (string = GetString (linePP)) != NULL)
-    {
-	/* Got action name */
-	pAP->actionName = XtNewString ((char *) string);
-
-	/* Get action arguments, if any */
-	if (pAP->aap = (DtActionArg *)
-		XtMalloc (WM_ACTION_ARG_INCREMENT * sizeof (DtActionArg)))
-	{
-	    iArgSz = WM_ACTION_ARG_INCREMENT;
-	    pAP->numArgs = 0;
-
-	    while ((string = GetString (linePP)) != NULL)
-	    {
-	       if (pAP->aap[pAP->numArgs].u.file.name = (char *)
-		       XtMalloc(1 + strlen((char *)string)))
-	       {
-		   pAP->aap[pAP->numArgs].argClass = DtACTION_FILE;
-
-		   /* format the action argument */
-		   pch = pAP->aap[pAP->numArgs].u.file.name;
-
-		   /*
-		    * Expand environment variable
-		    */
-		   if (string[0] == '$')
-		   {
-		       string = (unsigned char *) getenv ((char *)&string[1]);
-		       if (!string)
-		       {
-			   break;
-		       }
-		       else
-		       {
-			   /*
-			    * Make sure there's room for the new
-			    * string.
-			    */
-			   pch = (char *)
-			     XtRealloc (pch, (1+strlen((char *)string)));
-			   pAP->aap[pAP->numArgs].u.file.name = pch;
-		       }
-		   }
-
-		   /* !!! No host name processing is done!!! */
-
-		   strcpy (pch, (char *)string);
-
-		   pAP->numArgs++;
-		   if (pAP->numArgs == iArgSz)
-		   {
-		       /* need to increase our array space */
-		       iArgSz += WM_ACTION_ARG_INCREMENT;
-		       pAP->aap = (DtActionArg *)
-			   XtRealloc((char *)pAP->aap,
-			             (iArgSz * sizeof (DtActionArg)));
-		       if (!pAP->aap)
-		       {
-			   break; /* out of memory */
-		       }
-		   }
-	       }
-	       else
-	       {
-		   break; /* out of memory */
-	       }
-	    }
-
-	}
-	pAP->szExecParms = NULL;
-        *pArgs = (String) pAP;
-    }
-    else
-    /* NULL string argument */
-    {
-        *pArgs = NULL;
-    }
-
-    return (TRUE);
-
-} /* END OF FUNCTION ParseWmFuncActionArg */
-
-
-#endif /* PANELIST */
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  GetNetworkFileName (char *pchFile)
- *
- *
- *  Description:
- *  -----------
- *  This function returns a local representation for a network
- *  file.
- *
- *
- *  Inputs:
- *  ------
- *  pchFile	- pointer to file name of form [<host>:]<path>
- *
- *  Return:
- *  -------
- *  String	- ptr to allocated string of local file name. If input
- *		  is not a network file, the a copy of pchFile is returned.
- *
- *
- *  Comments:
- *  --------
- *  returned file name should be freed with XtFree().
- *
- *************************************<->***********************************/
-
-static String
-GetNetworkFileName (char *pchFile)
-{
-    char *pch;
-    char *host_part;
-    char *file_part;
-    char *netfile;
-    char *sName = NULL;
-    char *pchName = NULL;
-    int count;
-    char **pchTok;
-    String sReturn = NULL;
-    char *homeDir;
-    int len;
-
-
-    pch = strchr (pchFile, ':');
-
-    if (pch)
-    {
-	/*
-	 * Expand special chars and find matching file.
-	 */
-	pchTok = (char **)shellscan (pchFile, &count, 0);
-
-	if ((count == 1) || (count == 2))
-	{
-	    /* one match found */
-	    host_part = pchTok[0];
-	}
-	else if (count > 2)
-	{
-	    /* several matches found, pick one */
-	    host_part = pchTok[1];
-	}
-	else
-	{
-	    host_part = NULL;
-	}
-
-	if (host_part != NULL)
-	{
-	    pch = strchr (host_part, ':');
-	    if (pch)
-	    {
-		/*
-		 * copy the string so we don't munge data
-		 * inside shellscan
-		 */
-		host_part = sName = XtNewString ((String) host_part);
-		pch = strchr (sName, ':');
-
-		/*
-		 * separate the host and file parts of the
-		 * file name
-		 */
-		*pch = '\0';
-		file_part = pch+1;
-	    }
-	    else
-	    {
-		/*
-		 * The colon went away. Hmm...
-		 */
-		file_part = host_part;
-		host_part = NULL;
-	    }
-
-	    if (
-	        (mblen(file_part, MB_CUR_MAX) == 1) &&
-		(mblen(file_part+1, MB_CUR_MAX) == 1) &&
-		(*file_part == '~') &&
-		(*(file_part+1) == '/'))
-	    {
-		/*
-		 * Replace '~' with $HOME
-		 */
-		homeDir = XmeGetHomeDirName();
-		len = strlen (host_part) + 1 +
-		      strlen (homeDir) + strlen (file_part) + 1;
-		pch = (char *) XtMalloc (len);
-		strcpy (pch, sName);
-		host_part = pch;
-		pch += strlen (pch) + 1;
-		strcpy (pch, homeDir);
-		strcat (pch, file_part+1);
-		file_part = pch;
-		XtFree (sName);
-		sName = host_part;
-	    }
-	}
-	else
-	{
-	    /*
-	     * shellscan had a problem with the file name.
-	     * just operate on the name as-is.
-	     * temporarily replace ':' with a NULL
-	     */
-	    host_part = sName = XtNewString ((String) pchFile);
-	    pch = strchr (sName, ':');
-	    *pch = '\0';
-	    host_part = pchFile;
-	    file_part = pch+1;
-	}
-
-	/* convert to canonical host/file name */
-	netfile = (char *)
-		    tt_host_file_netfile (host_part, file_part);
-	if (tt_pointer_error (netfile) == TT_OK)
-	{
-	    /* convert to local file name equivalent */
-	    pchName = tt_netfile_file (netfile);
-
-	    if (tt_pointer_error (pchName) == TT_OK)
-	    {
-		sReturn = XtNewString ((String) pchName);
-		tt_free ((char *)pchName);
-	    }
-	    tt_free (netfile);
-	}
-
-	if (sName)
-	{
-	    XtFree ((char *)sName);
-	}
-    }
-
-    if (sReturn == NULL)
-    {
-	if (
-	    (mblen(pchFile, MB_CUR_MAX) == 1) &&
-	    (mblen(pchFile+1, MB_CUR_MAX) == 1) &&
-	    (*pchFile == '~') &&
-	    (*(pchFile+1) == '/'))
-	{
-	    /*
-	     * Replace '~' with $HOME
-	     */
-	    homeDir = XmeGetHomeDirName();
-	    len = strlen (homeDir) + strlen (pchFile) + 1;
-	    sReturn = (char *) XtMalloc (len);
-	    strcpy (sReturn, homeDir);
-	    strcat (sReturn, pchFile+1);
-	}
-	else
-	{
-	    sReturn = XtNewString ((String) pchFile);
-	}
-    }
-
-    return (sReturn);
-}
-/****************************   eof    ***************************/
-#endif /* WSM */
-
-
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  SetGreyedContextAndMgtMask (menuItem, wmFunction)
@@ -7891,4 +5245,3 @@ MenuItem *MakeSeparatorTemplate (int position)
 
     return(item);
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */

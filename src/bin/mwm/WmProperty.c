@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: WmProperty.c /main/7 1997/12/02 10:00:00 bill $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -41,10 +32,6 @@ static char rcsid[] = "$TOG: WmProperty.c /main/7 1997/12/02 10:00:00 bill $"
 #include "WmGlobal.h"
 #include "WmICCC.h"
 #include <stdio.h>
-#ifdef WSM
-#include <Dt/WsmP.h>
-#include <X11/Xatom.h>
-#endif /* WSM */
 
 /*
  * include extern functions
@@ -230,14 +217,10 @@ void ProcessWmProtocols (ClientData *pCD)
 {
     int rValue;
     Atom *property = NULL;
-#ifndef ICCC_COMPLIANT
     Atom actualType;
     int actualFormat;
     unsigned long leftover;
     unsigned long nitems;
-#else
-    int nitems;
-#endif /* ICCC_COMPLIANT */
     int i;
 
 
@@ -254,7 +237,6 @@ void ProcessWmProtocols (ClientData *pCD)
      * Read the WM_PROTOCOLS property.
      */
 
-#ifndef ICCC_COMPLIANT
     if (!HasProperty (pCD, wmGD.xa_WM_PROTOCOLS))
 	rValue = -1;
     else
@@ -265,15 +247,6 @@ void ProcessWmProtocols (ClientData *pCD)
 
 
     if ((rValue != Success) || (actualType == None) || (actualFormat != 32))
-#else
-    if (!HasProperty (pCD, wmGD.xa_WM_PROTOCOLS))
-	rValue = -1;
-    else
-    rValue = XGetWMProtocols (DISPLAY, pCD->client,
-		 (Atom **)&property, &nitems);
-
-    if (0 == rValue)
-#endif /* ICCC_COMPLIANT */
     {
 	/*
 	 * WM_PROTOCOLS does not exist or it is an invalid type or size.
@@ -470,44 +443,6 @@ void SetMwmInfo (Window propWindow, long flags, Window wmWindow)
 	PROP_MWM_INFO_ELEMENTS);
 
 } /* END OF FUNCTION SetMwmInfo */
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  SetMwmSaveSessionInfo (wmWindow)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the WM_SAVE_YOURSELF property on the wm window
- *
- *
- *  Inputs:
- *  ------
- *  wmWindow = motifWmInfo.wmWindow
- *
- *
- *  Outputs:
- *  -------
- *  WM_SAVE_YOURSELF = this property is set on the wm window
- *
- *************************************<->***********************************/
-
-void SetMwmSaveSessionInfo (Window wmWindow)
-{
-
-    Atom  property;
-    property = wmGD.xa_WM_SAVE_YOURSELF;
-
-    XChangeProperty (DISPLAY, wmWindow,
-		     wmGD.xa_WM_PROTOCOLS, XA_ATOM,
-		     32, PropModeReplace,
-		     (unsigned char *) &property, 1);
-    SetWMState(wmWindow, NORMAL_STATE, 0);
-
-} /* END OF FUNCTION SetMwmSaveSessionInfo */
-#endif /* WSM */
 
 
 /*************************************<->*************************************
@@ -819,9 +754,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
     XWindowAttributes wAttributes;
     ClientData *pcd;
     XSetWindowAttributes sAttributes;
-#ifndef OLD_COLORMAP /* colormaps */
     int *pCmapFlags;
-#endif
 
 
     /*
@@ -865,13 +798,11 @@ void ProcessWmColormapWindows (ClientData *pCD)
 		XtFree ((char *)pWindows);
 	    }
         }
-#ifndef OLD_COLORMAP /* colormap */
 	else if ( ! (pCmapFlags = (int *)XtCalloc(nitems+1,sizeof(int)))) {
 			/* unable to allocate space */
 			Warning (((char *)GETMESSAGE(54, 4, "Insufficient memory for window manager flags")));
 			XtFree ((char *)pWindows); XtFree ((char *)pColormaps);
 	}
-#endif
 	else
 	{
 	    /*
@@ -952,9 +883,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 		pCD->cmapWindows = pWindows;
 		pCD->clientCmapList = pColormaps;
 		pCD->clientCmapIndex = 0;
-#ifndef OLD_COLORMAP /* colormap */
 		pCD->clientCmapFlags = pCmapFlags;
-#endif
 	    }
 	    else
 	    {
@@ -966,9 +895,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 		pCD->clientCmapCount = 0;
 		XtFree ((char *)pWindows);
 		XtFree ((char *)pColormaps);
-#ifndef OLD_COLORMAP /* colormap */
 		XtFree((char *)pCmapFlags);
-#endif
 	    }
 	}
     }
@@ -1120,708 +1047,6 @@ GetMwmMenuItems(
     return (menuItems);
 
 } /* END OF FUNCTION GetMwmMenuItems */
-
-#ifdef WSM
-
-
-/*************************************<->*************************************
- *
- *  GetWorkspaceHints (display, window, ppWsAtoms, pCount, pbAll)
- *
- *
- *  Description:
- *  -----------
- *  Get the contents of the WM_COMMAND property on a window
- *
- *
- *  Inputs:
- *  ------
- *  display	- X display
- *  window	- window to get hints from
- *  ppWsAtoms	- pointer to a list of workspace atoms (to be returned)
- *  pCount	- ptr to a number of atoms (to be returned)
- *  pbAll	- ptr to a boolean (to be returned)
- *
- *
- *  Returns:
- *  --------
- *  Success if suceeded, otherwise failure code.
- *
- *
- *  Outputs:
- *  -------
- *  *ppWsAtoms 	- list of workspace atoms
- *  *pCount	- number of atoms in *ppWsAtoms
- *  *pbAll	- True if should put in all workspaces
- *
- *
- *  Comments:
- *  --------
- *  The caller must XtFree *ppWsAtoms when done!!!
- *
- *************************************<->***********************************/
-
-Status GetWorkspaceHints (Display *display, Window window,
-			  Atom **ppWsAtoms, unsigned int *pCount,
-			  Boolean *pbAll)
-{
-    int rcode;
-    DtWorkspaceHints *pWsHints;
-    Atom *paWs;
-
-    rcode = _DtWsmGetWorkspaceHints(display, window, &pWsHints);
-    if (rcode == Success)
-    {
-	if (pWsHints->flags & DT_WORKSPACE_HINTS_WORKSPACES)
-	{
-	    paWs = (Atom *)
-		XtMalloc (pWsHints->numWorkspaces * sizeof(Atom));
-	    memcpy (paWs,
-		    pWsHints->pWorkspaces,
-		    (pWsHints->numWorkspaces * sizeof(Atom)));
-
-	    *pCount = pWsHints->numWorkspaces;
-	    *ppWsAtoms = paWs;
-	}
-	else
-	{
-	    *pCount = 0;
-	    *ppWsAtoms = NULL;
-	}
-
-	if ((pWsHints->flags & DT_WORKSPACE_HINTS_WSFLAGS) &&
-	    (pWsHints->wsflags & DT_WORKSPACE_FLAGS_OCCUPY_ALL))
-	{
-	    *pbAll = True;
-	}
-	else
-	{
-	    *pbAll = False;
-	}
-
-
-	_DtWsmFreeWorkspaceHints (pWsHints);
-    }
-
-    return(rcode);
-
-} /* END OF FUNCTION GetWorkspaceHints */
-
-
-/*************************************<->*************************************
- *
- *  SetEmbeddedClientsProperty (propWindow, pEmbeddedClients,
- *  				cEmbeddedCLients)
- *
- *
- *  Description:
- *  -----------
- *  This function writes the _DT_WORKSPACE_EMBEDDED_CLIENTS property
- *
- *
- *  Inputs:
- *  ------
- *  propWindow = window on which the property is to be written
- *  pEmbeddedClients = pointer to data (array of window IDs)
- *  cEmbeddedClients = number of window IDs in the array
- *
- *************************************<->***********************************/
-
-void SetEmbeddedClientsProperty (Window propWindow,
-    Window *pEmbeddedClients, unsigned long cEmbeddedClients)
-{
-    XChangeProperty (DISPLAY, propWindow, wmGD.xa_DT_EMBEDDED_CLIENTS,
-	wmGD.xa_DT_EMBEDDED_CLIENTS,
-	32, PropModeReplace, (unsigned char *)pEmbeddedClients,
-	cEmbeddedClients);
-
-} /* END OF FUNCTION SetEmbeddedClientsProperty */
-
-#ifdef HP_VUE
-
-/*************************************<->*************************************
- *
- *  SetWorkspaceInfo (propWindow, pWsInfo, cInfo)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the _DT_WORKSPACE_INFO property
- *
- *
- *  Inputs:
- *  ------
- *  propWindow = window on which the _DT_WORKSPACE_INFO property is to be set
- *  pWsInfo =  pointer to workspace info data
- *  cInfo = size of workspace info data
- *
- *
- *************************************<->***********************************/
-
-void SetWorkspaceInfo (Window propWindow, WorkspaceInfo *pWsInfo, unsigned long cInfo)
-{
-    XChangeProperty (DISPLAY, propWindow, wmGD.xa_DT_WORKSPACE_INFO,
-	wmGD.xa_DT_WORKSPACE_INFO,
-	32, PropModeReplace, (unsigned char *)pWsInfo,
-	(cInfo * sizeof(WorkspaceInfo))/sizeof(long));
-
-} /* END OF FUNCTION SetWorkspaceInfo */
-#endif /* HP_VUE */
-
-
-/*************************************<->*************************************
- *
- *  SetWorkspaceListProperty (pSD)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the _DT_WORKSPACE_LIST property
- *
- *
- *  Inputs:
- *  ------
- *  pSD = ptr to screen data
- *
- *
- *************************************<->***********************************/
-
-void
-SetWorkspaceListProperty (WmScreenData *pSD)
-{
-    WmWorkspaceData *pws;
-    Atom *pWsList;
-    int count;
-
-    pWsList = (Atom *)
-	XtMalloc (pSD->numWorkspaces * sizeof(Atom));
-
-    pws = pSD->pWS;
-    for (count = 0; count < pSD->numWorkspaces; count++)
-    {
-	pWsList[count] = pws->id;
-	pws++;
-    }
-
-    XChangeProperty (DISPLAY, pSD->wmWorkspaceWin,
-        wmGD.xa_DT_WORKSPACE_LIST,
-	XA_ATOM,
-	32, PropModeReplace, (unsigned char *)pWsList,
-	(pSD->numWorkspaces * sizeof(Atom))/sizeof(long));
-
-    XtFree ((char *) pWsList);
-
-} /* END OF FUNCTION SetWorkspaceListProperty */
-
-
-/*************************************<->*************************************
- *
- *  SetCurrentWorkspaceProperty (pSD)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the _DT_WORKSPACE_CURRENT property
- *
- *
- *  Inputs:
- *  ------
- *  pSD = ptr to screen data
- *
- *
- *************************************<->***********************************/
-
-void
-SetCurrentWorkspaceProperty (WmScreenData *pSD)
-{
-    Atom aCurrent;
-
-    aCurrent = pSD->pActiveWS->id;
-
-    XChangeProperty (DISPLAY, pSD->wmWorkspaceWin,
-        wmGD.xa_DT_WORKSPACE_CURRENT,
-	XA_ATOM,
-	32, PropModeReplace, (unsigned char *)&aCurrent,
-	(sizeof(Atom))/sizeof(long));
-
-    XSync (DISPLAY, False);     /* XFlush didn't work here, why? */
-
-} /* END OF FUNCTION SetCurrentWorkspaceProperty */
-
-
-/*************************************<->*************************************
- *
- *  SetWorkspaceInfoProperty (pWS)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the _DT_WORKSPACE_INFO_<name> property
- *  for a particular workspace
- *
- *
- *  Inputs:
- *  ------
- *  pWS = ptr to workspace data
- *
- *
- *************************************<->***********************************/
-
-void
-SetWorkspaceInfoProperty (WmWorkspaceData *pWS)
-{
-    char *pch;
-    Atom aProperty;
-    String sTitle;
-    char **ppchList;
-    int iNumStrings;
-    int count, iwin;
-    int i, ix;
-    Status status;
-    XTextProperty tp;
-#define WIP_NUMBER_SIZE		16
-
-    /*
-     * Construct our property name
-     */
-    pch = WorkspacePropertyName (pWS);
-
-    aProperty = XmInternAtom (DISPLAY, pch, FALSE);
-
-    XtFree ((char *) pch);
-
-    /*
-     * Determine the number of strings in our vector. One for each of
-     *
-     *     workspace title
-     *     pixel set id
-     *     backdrop background
-     *     backdrop foreground
-     *     backdrop name
-     *     number of backdrop windows
-     *     list of backdrop windows
-     */
-    iNumStrings =  6;	/* number of fields minus backdrop window(s) */
-    count = 1;		/* number of backdrop windows */
-    iNumStrings += count;
-
-    /* allocate string vector */
-    ppchList = (char **) XtMalloc (iNumStrings * sizeof (char *));
-    pch = (char *) XtMalloc (iNumStrings * WIP_NUMBER_SIZE * sizeof(char));
-
-    i = 0;
-
-    /* Convert workspace title to ascii */
-    sTitle = (String) WmXmStringToString (pWS->title);
-    ppchList[i++] = (char *) sTitle;
-
-    /*  Pixel set id */
-    ix = (i * WIP_NUMBER_SIZE);
-    sprintf (&pch[ix], "%d", pWS->backdrop.colorSet);
-    ppchList[i++] = &pch[ix];
-
-    /* backdrop background */
-    ix = (i * WIP_NUMBER_SIZE);
-    sprintf (&pch[ix], "0x%lx", pWS->backdrop.background);
-    ppchList[i++] = &pch[ix];
-
-    /* backdrop foreground */
-    ix = (i * WIP_NUMBER_SIZE);
-    sprintf (&pch[ix], "0x%lx", pWS->backdrop.foreground);
-    ppchList[i++] = &pch[ix];
-
-    /* backdrop name */
-    ix = (i * WIP_NUMBER_SIZE);
-    sprintf (&pch[ix], "0x%lx", pWS->backdrop.nameAtom);
-    ppchList[i++] = &pch[ix];
-
-    /* number of backdrop windows */
-    ix = (i * WIP_NUMBER_SIZE);
-    if ((pWS->backdrop.window == None))
-    {
-	strcpy (&pch[ix], "0");
-    }
-    else
-    {
-	sprintf (&pch[ix], "%d", count);
-    }
-    ppchList[i++] = &pch[ix];
-
-    /* backdrop windows */
-    /*
-     * One or zero backdrop windows
-     * (NULL written if zero)
-     */
-    ix = (i * WIP_NUMBER_SIZE);
-    sprintf (&pch[ix], "0x%lx", pWS->backdrop.window);
-    ppchList[i++] = &pch[ix];
-
-    /*
-     * Write out the property
-     */
-    status = XmbTextListToTextProperty (DISPLAY, ppchList, iNumStrings,
-					    XStdICCTextStyle, &tp);
-    if ((status == Success) || (status > 0))
-    {
-        /*
-         * Complete or partial conversion
-         */
-        XSetTextProperty (DISPLAY, pWS->pSD->wmWorkspaceWin, &tp, aProperty);
-        XFree (tp.value);
-    }
-
-    XtFree ((char *) ppchList);
-    XtFree (pch);
-    if (sTitle) XtFree ((char *)sTitle);
-
-} /* END OF FUNCTION SetWorkspaceInfoProperty */
-
-
-/*************************************<->*************************************
- *
- *  DeleteWorkspaceInfoProperty (pWS)
- *
- *
- *  Description:
- *  -----------
- *  This function deletes a _DT_WORKSPACE_INFO_<name> property
- *  for a particular workspace
- *
- *
- *  Inputs:
- *  ------
- *  pWS = ptr to workspace data
- *
- *
- *************************************<->***********************************/
-
-void
-DeleteWorkspaceInfoProperty (WmWorkspaceData *pWS)
-{
-    char *pch;
-    Atom aProperty;
-
-    /*
-     * Get the atom for the workspace property.
-     */
-    pch = WorkspacePropertyName (pWS);
-
-    aProperty = XmInternAtom (DISPLAY, pch, FALSE);
-
-    XtFree ((char *) pch);
-
-    /*
-     * Do the property deletion
-     */
-    XDeleteProperty (DISPLAY, pWS->pSD->wmWorkspaceWin, aProperty);
-    XFlush (DISPLAY);
-
-
-} /* END OF FUNCTION DeleteWorkspaceInfoProperty */
-
-
-/*************************************<->*************************************
- *
- *  WorkspacePropertyName (pWS)
- *
- *
- *  Description:
- *  -----------
- *  This function returns a string containing the property name for a
- *  workspace.
- *
- *
- *  Inputs:
- *  ------
- *  pWS = ptr to workspace data
- *
- *  Returns
- *  -------
- *  string containing the workspace property name (Free with XtFree)
- *
- *
- *************************************<->***********************************/
-
-char *
-WorkspacePropertyName (WmWorkspaceData *pWS)
-{
-    char *pch;
-    char *pchName;
-    int len;
-    Atom aProperty;
-
-    /*
-     * Construct our property name
-     */
-    pchName = pWS->name;
-    len = strlen(pchName) + strlen (_XA_DT_WORKSPACE_INFO) + 4;
-
-    pch = (char *) XtMalloc (len);
-    strcpy (pch, _XA_DT_WORKSPACE_INFO);
-    strcat (pch, "_");
-    strcat (pch, pchName);
-
-    return (pch);
-
-} /* END OF FUNCTION WorkspacePropertyName */
-
-
-/*************************************<->*************************************
- *
- *  SetWorkspacePresence (propWindow, pWsPresence, cPresence)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the _DT_WORKSPACE_PRESENCE property
- *
- *
- *  Inputs:
- *  ------
- *  propWindow = window on which the _DT_WORKSPACE_PRESENCE property
- *               is to be set
- *  pWsPresence =  pointer to workspace presence data
- *  cPresence = size of workspace presence data
- *
- *
- *************************************<->***********************************/
-
-void SetWorkspacePresence (Window propWindow, Atom *pWsPresence, unsigned long cPresence)
-{
-    XChangeProperty (DISPLAY, propWindow, wmGD.xa_DT_WORKSPACE_PRESENCE,
-	wmGD.xa_DT_WORKSPACE_PRESENCE, 32, PropModeReplace,
-	(unsigned char *)pWsPresence, cPresence);
-    XFlush (DISPLAY);
-
-} /* END OF FUNCTION SetWorkspacePresence */
-
-
-
-
-/*************************************<->*************************************
- *
- *  GetDtSessionHints (pSD, sNum)
- *
- *
- *  Description:
- *  -----------
- *  This function reads and processes _DT_SESSION_HINTS property that is
- *  associated with the root window of each screen managed by dtwm
- *
- *
- *  Inputs:
- *  ------
- *
- *
- *  Outputs:
- *  -------
- *
- *************************************<->***********************************/
-
-void GetDtSessionHints (WmScreenData *pSD, int sNum)
-
-{
-
-    int           rValue;
-    char          *property = NULL;
-    Atom          actualType;
-    int           actualFormat;
-    unsigned long leftover;
-    unsigned long nitems;
-
-
-
-    /*
-     * Read the  property.
-     */
-
-    rValue = XGetWindowProperty (DISPLAY, pSD->rootWindow,
-                                 wmGD.xa_DT_SESSION_HINTS, 0L,
-                                 (long)1000000, False, AnyPropertyType,
-                                 &actualType, &actualFormat, &nitems,
-                                 &leftover, (unsigned char **)&property);
-
-
-    if ((rValue != Success) || (actualType == None) || (actualFormat != 8))
-        /* _DT_SESSION_HINTS does not exist or it is an invalid type.  */
-    {
-        pSD->pDtSessionItems = NULL;
-
-    }
-
-    else
-        /* parse the property string */
-    {
-	ParseDtSessionHints (pSD, (unsigned char *)property);
-    }
-
-
-    if (property)
-    {
-        XFree ((char *)property);
-    }
-
-    /*
-     * Delete the property so we don't see it if the user
-     * restarts dtwm.
-     */
-#ifndef DEBUG_SESSION_HINTS
-    XDeleteProperty (DISPLAY, pSD->rootWindow, wmGD.xa_DT_SESSION_HINTS);
-#endif /* DEBUG_SESSION_HINTS */
-} /* END OF FUNCTION GetDtSessionHints */
-
-
-
-
-/*************************************<->*************************************
- *
- *  GetDtWmRequest (pSD, pszReq, pmore)
- *
- *
- *  Description:
- *  -----------
- *  This function returns the next request
- *
- *
- *  Inputs:
- *  ------
- *  pSD - pointer to screen data
- *  psdReq - pointer to a char pointer
- *
- *
- *  Outputs:
- *  -------
- *  *pszReq	- pointer to null terminated string containing next
- *                request
- *  *pmore	- set to true if more data is left in the property
- *
- *  Comments:
- *  ---------
- *  The data for pszReq is allocated in here. The caller must free up
- *  this space using XtFree.
- *
- *
- *************************************<->***********************************/
-
-void
-GetDtWmRequest (
-		WmScreenData *pSD,
-		char **pszReq,
-		Boolean *pmore)
-
-{
-
-    int           rValue;
-    char	 *chRequest = NULL;
-    static char  *property = NULL;
-    static int    iNext = -1;
-    int 	  i;
-    Atom          actualType;
-    int           actualFormat;
-    unsigned long leftover;
-    static unsigned long nitems = 0;
-
-
-    /*
-     * We need to read the property again if we have no data left
-     * over from last time;
-     */
-    if (property == NULL)
-    {
-#ifdef PARANOID
-	/*
-	 * Lock down the server to prevent changes to this
-	 * property while we "edit" it.
-	 */
-	XGrabServer(DISPLAY);
-#endif /* PARANOID */
-
-	/*
-	 * Read the property and delete it.
-	 */
-	rValue = XGetWindowProperty (DISPLAY, pSD->wmWorkspaceWin,
-				     wmGD.xa_DT_WM_REQUEST, 0L,
-				     (long)1000000, True, AnyPropertyType,
-				     &actualType, &actualFormat, &nitems,
-				     &leftover, (unsigned char **)&property);
-
-#ifdef PARANOID
-	/* Give the server back */
-	XUngrabServer(DISPLAY);
-#endif /* PARANOID */
-
-	/*
-	 * Validate the property that we've read
-	 */
-	if ((rValue != Success) ||
-	    (actualType == None) ||
-	    (actualFormat != 8))
-	{
-	    /* The property does not exist or it is an invalid type. */
-	    property = NULL;
-	    iNext = -1;
-	    nitems = 0;
-	}
-	else
-	{
-	    /* the property is fine, set the index of the next char. */
-	    iNext = 0;
-	}
-    }
-
-
-    /*
-     * If we've got something, then extract and return the next
-     * request.
-     */
-    if (property && iNext >= 0)
-    {
-	int len = 0;
-
-	for (i=iNext; i<nitems; i++)
-	{
-	    if (property [i] == '\0')
-	    {
-		break;
-	    }
-	}
-	if (i>=nitems) i=nitems;
-
-	len = i - iNext + 1 + ((property[i] == '\0') ? 0 : 1);
-
-        chRequest = (char *) XtMalloc (len);
-	if (chRequest == NULL)
-	{
-	    Warning (((char *)GETMESSAGE(54, 2, "Insufficient memory for window management data")));
-	}
-	else
-	{
-	    /* dequeue the request */
-	    strncpy (chRequest, &property[iNext], len);
-	    if (property[i] != '\0')
-	    {
-		chRequest[len-1]='\0';
-	    }
-	    iNext = i+1;
-	}
-
-	if (iNext >= nitems)
-	{
-	    /*
-	     * Extracted the last request, free up the storage
-	     * and reset for next time.
-	     */
-	    XFree ((char *)property);
-	    iNext = -1;
-	    property = NULL;
-	}
-    }
-
-    *pmore = (property != NULL);
-    *pszReq = chRequest;
-
-} /* END OF FUNCTION GetDtWmRequest */
-#endif /* WSM */
 
 
 /*************************************<->*************************************

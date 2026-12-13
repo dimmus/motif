@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: DrawingA.c /main/16 1999/10/13 16:16:41 mgreess $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "DrawingAI.h"
 #include "GMUtilsI.h"
 #include "GadgetUtiI.h"
@@ -97,7 +89,6 @@ static XtResource resources[] = {
      XtOffsetOf(XmDrawingAreaRec, drawing_area.input_callback),
      XmRImmediate,
      (XtPointer)NULL},
-#ifndef XM_PART_BC
     {XmNconvertCallback,
      XmCCallback,
      XmRCallback,
@@ -112,7 +103,6 @@ static XtResource resources[] = {
      XtOffsetOf(XmDrawingAreaRec, drawing_area.destination_callback),
      XmRImmediate,
      (XtPointer)NULL},
-#endif
     {XmNresizePolicy,
      XmCResizePolicy,
      XmRResizePolicy,

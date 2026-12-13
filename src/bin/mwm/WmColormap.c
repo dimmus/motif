@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmColormap.c /main/5 1996/10/30 11:14:44 drk $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -149,7 +140,6 @@ void InitColormapFocus (WmScreenData *pSD)
 
 
 
-#ifndef OLD_COLORMAP
 /*************************************<->*************************************
  *
  *  ForceColormapFocus (pSD, pCD)
@@ -185,11 +175,7 @@ void ForceColormapFocus (WmScreenData *pSD, ClientData *pCD)
 		(pCD->clientState == MAXIMIZED_STATE)))
     {
 	pSD->colormapFocus = pCD;
-#ifndef OLD_COLORMAP /* colormaps */
 	ProcessColormapList (pSD, pCD);
-#else /* OSF original */
-	WmInstallColormap (pSD, pCD->clientColormap);
-#endif
     }
     else
     {
@@ -205,7 +191,6 @@ void ForceColormapFocus (WmScreenData *pSD, ClientData *pCD)
     }
 
 } /* END OF FUNCTION ForceColormapFocus */
-#endif
 
 
 
@@ -237,33 +222,7 @@ void SetColormapFocus (WmScreenData *pSD, ClientData *pCD)
 
 	return;
     }
-#ifndef OLD_COLORMAP
     ForceColormapFocus (pSD, pCD);
-#else /* OSF original */
-
-    if (pCD && ((pCD->clientState == NORMAL_STATE) ||
-		(pCD->clientState == MAXIMIZED_STATE)))
-    {
-	pSD->colormapFocus = pCD;
-#ifndef OLD_COLORMAP /* colormaps */
-	ProcessColormapList (pSD, pCD);
-#else /* OSF original */
-	WmInstallColormap (pSD, pCD->clientColormap);
-#endif
-    }
-    else
-    {
-	/*
-	 * The default colormap is installed for minimized windows that have
-	 * the colormap focus.
-	 * !!! should colormaps be installed for icons with client      !!!
-	 * !!! icon windows?  should the client colormap be installed ? !!!
-	 */
-
-	pSD->colormapFocus = NULL;
-	WmInstallColormap (pSD, pSD->workspaceColormap);
-    }
-#endif
 
 } /* END OF FUNCTION SetColormapFocus */
 
@@ -354,12 +313,7 @@ void ResetColormapData (ClientData *pCD, Window *pWindows, int count)
 	{
 	    if (pCD->cmapWindows[i] != pCD->client)
 	    {
-#ifndef	IBM_169380
 		RemoveColormapWindowReference(pCD, pCD->cmapWindows[i]);
-#else
-		XDeleteContext (DISPLAY, pCD->cmapWindows[i],
-		    wmGD.windowContextType);
-#endif
 	    }
 	}
 
@@ -370,11 +324,9 @@ void ResetColormapData (ClientData *pCD, Window *pWindows, int count)
 	XtFree ((char *)(pCD->cmapWindows));
 	XtFree ((char *)(pCD->clientCmapList));
 	pCD->clientCmapCount = 0;
-#ifndef OLD_COLORMAP /* colormap */
 	XtFree ((char  *)(pCD->clientCmapFlags));
 	pCD->clientCmapFlags = 0;		/* DEBUG: */
 	pCD->clientCmapFlagsInitialized = 0;
-#endif
     }
 
     if (count)
@@ -387,19 +339,13 @@ void ResetColormapData (ClientData *pCD, Window *pWindows, int count)
 	{
 	    if (pWindows[i] != pCD->client)
 	    {
-#ifndef	IBM_169380
 		AddColormapWindowReference(pCD, pWindows[i]);
-#else
-		XSaveContext (DISPLAY, pWindows[i], wmGD.windowContextType,
-		    (XtPointer)pCD);
-#endif
 	    }
 	}
     }
 
 } /* END OF FUNCTION ResetColormapData */
 
-#ifndef IBM_169380
 /*************************************<->*************************************
  *
  *  AddColormapWindowReference (pCD, window)
@@ -511,7 +457,6 @@ void RemoveColormapWindowReference (ClientData *pCD, Window window)
         }
     }
 }
-#endif	/* IBM_169380 */
 
 /*******************************************************************************
  **

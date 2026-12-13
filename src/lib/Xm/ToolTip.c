@@ -20,9 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "BaseClassI.h"
 #include "ToolTipI.h"
 #include "XmI.h"
@@ -229,11 +226,6 @@ void _XmToolTipRemove(Widget w)
 Widget XmToolTipGetLabel(Widget wid)
 {
   XmToolTipConfigTrait TipData = ToolTipGetData(wid);
-#ifdef BUG1232
-/* rws 25 Sep 2003
-   protect against NULL TipData
- */
-#endif
   return (TipData ? TipData->label : NULL);
 }
 

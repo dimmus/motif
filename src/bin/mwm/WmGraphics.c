@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmGraphics.c /main/4 1995/11/01 11:38:53 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -1112,16 +1103,6 @@ void WmDrawString (Display *dpy, Drawable d, GC gc, int x, int y, char *string, 
  *    B/W displays.
  *
  *************************************<->***********************************/
-#ifdef WSM
-void WmDrawXmString (Display *dpy, Window w, XmFontList xmfontlist,
-		     XmString xmstring, GC gc, Position x, Position y,
-		     Dimension width,  XRectangle *pbox, Boolean bCenter)
-{
-    WmDrawXmStringWidth (dpy, w, xmfontlist, xmstring,
-			 XmStringWidth (xmfontlist, xmstring), gc, x, y,
-			 width, pbox, bCenter);
-}
-#else /* WSM */
 void WmDrawXmString (Display *dpy, Window w, XmFontList xmfontlist,
 		     XmString xmstring, GC gc, Position x, Position y,
 		     Dimension width,  XRectangle *pbox)
@@ -1130,38 +1111,18 @@ void WmDrawXmString (Display *dpy, Window w, XmFontList xmfontlist,
 			 XmStringWidth (xmfontlist, xmstring), gc, x, y,
 			 width, pbox);
 }
-#endif /* WSM */
 
 /*
  *  WmDrawXmStringWidth: same as WmDrawXmString, for callers that already
  *  know textWidth, the XmStringWidth of xmstring in xmfontlist.
  */
-#ifdef WSM
-void WmDrawXmStringWidth (Display *dpy, Window w, XmFontList xmfontlist,
-			  XmString xmstring, Dimension textWidth, GC gc,
-			  Position x, Position y, Dimension width,
-			  XRectangle *pbox, Boolean bCenter)
-#else /* WSM */
 void WmDrawXmStringWidth (Display *dpy, Window w, XmFontList xmfontlist,
 			  XmString xmstring, Dimension textWidth, GC gc,
 			  Position x, Position y, Dimension width,
 			  XRectangle *pbox)
-#endif /* WSM */
 {
-#ifdef WSM
-    int alignment;
-#else /* WSM */
     int alignment = XmALIGNMENT_BEGINNING;
-#endif /* WSM */
 
-#ifdef WSM
-    alignment = bCenter ? XmALIGNMENT_CENTER : XmALIGNMENT_BEGINNING;
-
-    if (textWidth >= pbox->width)  /* can't center text if no room */
-    {                              /* left justify & clip text */
-	alignment = XmALIGNMENT_BEGINNING;
-    }
-#else /* WSM */
     if (textWidth < pbox->width) {      /* center text if there's room */
 	alignment = XmALIGNMENT_CENTER;
     }
@@ -1169,7 +1130,6 @@ void WmDrawXmStringWidth (Display *dpy, Window w, XmFontList xmfontlist,
     {                              /* left justify & clip text */
 	alignment = XmALIGNMENT_BEGINNING;
     }
-#endif /* WSM */
 
     if (ACTIVE_PSD->cleanText)
     {
@@ -1184,102 +1144,3 @@ void WmDrawXmStringWidth (Display *dpy, Window w, XmFontList xmfontlist,
     }
 } /* END OF FUNCTION WmDrawXmStringWidth */
 
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  WmInstallBitmapIntoXmCache (pchName, bitmap, width, height)
- *
- *
- *  Description:
- *  -----------
- *  Installs all or part of a pixmap into the Xm cache. This pixmap
- *  may be retrieved later by a call to XmGetPixmap.
- *
- *  Inputs:
- *  ------
- *  pchName	= pointer to name of bitmap
- *  bitmap	= depth-1 pixmap
- *  width 	= width of portion to install
- *  height	= height of portion to install
- *
- *  Outputs:
- *  -------
- *  none
- *
- *  Comments:
- *  --------
- *  This always installs the Northwest corner of the passed in bitmap.
- *  If the width and height match the size of the bitmap, then the
- *  whole thing is installed in the cache.
- *
- *************************************<->***********************************/
-void WmInstallBitmapIntoXmCache (unsigned char *pchName,
-    Pixmap bitmap, unsigned int width, unsigned int height)
-{
-    XImage *pImage;
-
-    pImage = XGetImage (DISPLAY, bitmap, 0, 0, width, height, 1L, XYBitmap);
-
-    XmInstallImage (pImage, (char *)pchName);
-} /* END OF FUNCTION WmInstallBitmapIntoXmCache */
-
-
-
-/*************************************<->*************************************
- *
- *  WmInstallBitmapDataIntoXmCache (pSD, pchName, pData)
- *
- *
- *  Description:
- *  -----------
- *  Installs built-in bitmap data into the Xm Pixmap cache. The image
- *  may be retrieved later by a call to XmGetPixmap.
- *
- *  Inputs:
- *  ------
- *  pSD		= pointer to screen data
- *  pchName	= pointer to name of bitmap
- *  pData	= pointer to the bitmap data
- *
- *  Outputs:
- *  -------
- *  none
- *
- *  Comments:
- *  --------
- *  This is principally for putting built-in pixmap data into the Xm
- *  cache to allow for uniform access to pixmap creation.
- *
- *  ***WARNING***
- *  Do NOT call XmDestroyPixmap on images cached via this routine unless
- *  pData passed in points to malloc'ed memory. XmDestroyPixmap could
- *  try to free this data.
- *
- *************************************<->***********************************/
-void WmInstallBitmapDataIntoXmCache (WmScreenData *pSD,
-    unsigned char *pchName, char *pData, unsigned int width,
-    unsigned int height)
-{
-    XImage *pImage;
-
-    if (pImage = (XImage *) XtMalloc (sizeof (XImage)))
-    {
-	pImage->width = width;
-	pImage->height = height;
-	pImage->xoffset = 0;
-	pImage->data = pData;
-	pImage->format = XYBitmap;
-	pImage->byte_order = MSBFirst;
-	pImage->bitmap_pad = 8;
-	pImage->bitmap_bit_order = LSBFirst;
-	pImage->bitmap_unit = 8;
-	pImage->depth = 1;
-	pImage->bytes_per_line = (width/8) + ((width%8) != 0 ? 1 : 0);
-	pImage->obdata = NULL;
-
-	XmInstallImage(pImage, (char *)pchName);
-    }
-
-} /* END OF FUNCTION WmInstallBitmapDataIntoXmCache */
-#endif /* WSM */

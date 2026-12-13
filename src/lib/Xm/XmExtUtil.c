@@ -720,11 +720,7 @@ void XmResolveAllPartOffsets64(WidgetClass w_class,
                                XmOffsetPtr *offset,
                                XmOffsetPtr *constraint_offset)
 {
-#ifdef XM_ALIGN_64
-  _XiResolveAllPartOffsets(w_class, offset, constraint_offset, True);
-#else
   _XiResolveAllPartOffsets(w_class, offset, constraint_offset, False);
-#endif
 }
 
 /* -------------------------------------------------------------------------- */

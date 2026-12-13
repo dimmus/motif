@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmCDInfo.c /main/4 1995/11/01 11:32:15 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -147,13 +138,6 @@ unsigned int UpperBorderWidth (ClientData *pcd)
     else if (decoration & MWM_DECOR_BORDER)
     {
 	uswidth = FRAME_BORDER_WIDTH(pcd);
-#ifdef PANELIST
-	if((pcd->clientFlags & FRONT_PANEL_BOX) &&
-	   (uswidth > 0))
-	{
-	    uswidth -= 1;
-	}
-#endif /* PANELIST */
     }
     else if ((decoration & MWM_DECOR_TITLE) ||
 	     (pcd->matteWidth > 0))
@@ -691,19 +675,6 @@ Boolean GetFramePartInfo (ClientData *pcd, int part, int *pX, int *pY, unsigned 
 		    rval = TRUE;
 		}
 		break;
-#ifdef WSM
-
-	case FRAME_TITLEBAR:
-		if (decor & MWM_DECOR_TITLE) {
-		    *pX = pcd->frameInfo.upperBorderWidth;
-		    *pY = pcd->frameInfo.upperBorderWidth;
-		    *pWidth = pcd->frameInfo.width -
-			    2*pcd->frameInfo.upperBorderWidth;
-		    *pHeight = boxdim;
-		    rval = TRUE;
-		}
-		break;
-#endif /* WSM */
 
 	case FRAME_MINIMIZE:
 		if (decor & MWM_DECOR_MINIMIZE) {

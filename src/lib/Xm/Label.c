@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Label.c /main/26 1997/06/18 17:40:00 samborn $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "GMUtilsI.h"
 #include "GadgetUtiI.h"
 #include "LabelGI.h"
@@ -314,7 +306,6 @@ static XtResource resources[] = {{XmNshadowThickness,
                                   XtOffsetOf(XmPrimitiveRec, primitive.highlight_thickness),
                                   XmRImmediate,
                                   (XtPointer)0},
-#ifndef XM_PART_BC
                                  {XmNlayoutDirection,
                                   XmCLayoutDirection,
                                   XmRDirection,
@@ -322,7 +313,6 @@ static XtResource resources[] = {{XmNshadowThickness,
                                   XtOffsetOf(XmPrimitiveRec, primitive.layout_direction),
                                   XmRImmediate,
                                   (XtPointer)XmDEFAULT_DIRECTION},
-#endif
                                  {XmNpixmapPlacement,
                                   XmCPixmapPlacement,
                                   XmRPixmapPlacement,
@@ -891,24 +881,6 @@ static void Initialize(Widget req,
   if (!XmRepTypeValidValue(XmRID_PIXMAP_PLACEMENT, lw->label.pixmap_placement, (Widget)lw)) {
     lw->label.pixmap_placement = XmPIXMAP_LEFT;
   }
-#ifndef NO_XM_1_2_BC
-  /*
-   * Some pre-Motif 2.0 XmManager subclasses may be bypassing the
-   * synthetic resouce GetValues hook and passing us the manager's raw
-   * string_direction field (which is now a layout_direction).  Fixup
-   * the common/simple cases.
-   */
-  switch (lw->label.string_direction) {
-    case XmLEFT_TO_RIGHT:
-    case XmRIGHT_TO_LEFT:
-      /* These string directions are erroneous uses of layout directions. */
-      lw->label.string_direction = XmDirectionToStringDirection(lw->label.string_direction);
-      break;
-    default:
-      /* Other unknown layout directions will still get a warning. */
-      break;
-  }
-#endif
   /* If layout_direction is set, it overrides string_direction.
    * If string_direction is set, but not layout_direction, use
    *	string_direction value.

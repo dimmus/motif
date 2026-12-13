@@ -24,9 +24,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XmI.h"
 #include <Xm/GadgetP.h>
 #include <Xm/ManagerP.h>
@@ -216,17 +213,6 @@ static void GetValuesHook(Widget w,
         else
           value = *(XtArgVal *)value_ptr;
         (*(resources[j].export_proc))(value_widget, value_offset, &value);
-#if defined(GETVALUES_BUG)
-        /* if the value that was in the widget prior to calling
-                 the get hook is the same as the one put by Xt in the
-                 arg list, we are in the XtSetArg(args[i], XtNfoo, NULL)
-                 case, where args[i].value is supposed to receive the
-                 result of the conversion. */
-        if (orig_value == args[i].value) {
-          args[i].value = value;
-        }
-        else
-#endif
         {
           value_ptr = (XtPointer)args[i].value;
           if (value_size == sizeof(long))

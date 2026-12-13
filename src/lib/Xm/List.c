@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: List.c /main/47 1999/10/12 16:58:17 mgreess $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "ColorI.h"
 #include "DisplayI.h"
 #include "DrawI.h"
@@ -505,7 +497,6 @@ static XtResource resources[] = {{XmNlistSpacing,
                                   XtOffsetOf(XmListRec, list.StrDir),
                                   XmRImmediate,
                                   (XtPointer)XmDEFAULT_DIRECTION},
-#ifndef XM_PART_BC
                                  {XmNlayoutDirection,
                                   XmCLayoutDirection,
                                   XmRDirection,
@@ -513,7 +504,6 @@ static XtResource resources[] = {{XmNlistSpacing,
                                   XtOffsetOf(XmPrimitiveRec, primitive.layout_direction),
                                   XmRImmediate,
                                   (XtPointer)XmDEFAULT_DIRECTION},
-#endif
                                  {XmNitems,
                                   XmCItems,
                                   XmRXmStringTable,
@@ -950,24 +940,6 @@ static void Initialize(Widget request,
     lw->list.PrimaryOwnership = XmOWN_NEVER;
   if (!XmRepTypeValidValue(XmRID_MATCH_BEHAVIOR, lw->list.matchBehavior, (Widget)lw))
     lw->list.matchBehavior = XmQUICK_NAVIGATE;
-#ifndef NO_XM_1_2_BC
-  /*
-   * Some pre-Motif 2.0 XmManager subclasses may be bypassing the
-   * synthetic resouce GetValues hook and passing us the manager's raw
-   * string_direction field (which is now a layout_direction).  Fixup
-   * the common/simple cases.
-   */
-  switch (lw->list.StrDir) {
-    case XmLEFT_TO_RIGHT:
-    case XmRIGHT_TO_LEFT:
-      /* These string directions are erroneous uses of layout directions. */
-      lw->list.StrDir = XmDirectionToStringDirection(lw->list.StrDir);
-      break;
-    default:
-      /* Other unknown layout directions will still get a warning. */
-      break;
-  }
-#endif
   /* If layout_direction is set, it overrides string_direction.
    * If string_direction is set, but not layout_direction, use
    * string_direction value.  If neither is set, get from parent.

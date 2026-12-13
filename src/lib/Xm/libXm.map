@@ -4,7 +4,7 @@
  * never remove or move a symbol, add new ones in a new version node.
  */
 
-XM_2.5 {
+XM_2.6 {
   global:
 
     /* The public API, and the widget and trait records and other symbols
@@ -886,7 +886,6 @@ XM_2.5 {
     xmDialogShellWidgetClass;
     xmDisplayClass;
     xmDisplayClassRec;
-    xmDisplayObjectClass;
     xmDragContextClass;
     xmDragContextClassRec;
     xmDragIconClassRec;
@@ -976,7 +975,6 @@ XM_2.5 {
     xmScaleWidgetClass;
     xmScreenClass;
     xmScreenClassRec;
-    xmScreenObjectClass;
     xmScrollBarClassRec;
     xmScrollBarWidgetClass;
     xmScrolledWindowClassRec;
@@ -1016,8 +1014,6 @@ XM_2.5 {
     xmUseVersion;
     xmVendorShellExtClassRec;
     xmVendorShellExtObjectClass;
-    xmWorldClass;
-    xmWorldClassRec;
     xm_std_constraint_filter;
     xm_std_filter;
 
@@ -1025,7 +1021,6 @@ XM_2.5 {
      * them): the _Xm and Xme functions of the installed P.h headers, the
      * former "private" symbols of libXm.elist, and the symbols that
      * libMrm, libUil, mwm and the examples use. */
-    SetMwmStuff;
     XmDataFieldGetAddMode;
     XmDataFieldGetBaseline;
     XmDataFieldGetCursorPosition;
@@ -1053,12 +1048,10 @@ XM_2.5 {
     XmI18ListSelectAllItems;
     XmI18ListSelectItems;
     XmI18ListSelectRow;
-    XmRegisterConverters;
     XmSetToolTipString;
     XmTabAttributesFree;
     XmTextFieldGetBaseLine;
     XmTextGetBaseLine;
-    _XmAccessColorData;
     _XmAddGrab;
     _XmAddTearOffEventHandlers;
     _XmAddToColorCache;
@@ -1076,12 +1069,9 @@ XM_2.5 {
     _XmAssignLabG_MarginRight;
     _XmAssignLabG_MarginTop;
     _XmAssignLabG_MarginWidth;
-    _XmBBUpdateDynDefaultButton;
     _XmBB_CreateButtonG;
     _XmBB_CreateLabelG;
     _XmBackgroundColorDefault;
-    _XmBaseClassPartInitialize;
-    _XmBlackPixel;
     _XmBottomShadowColorDefault;
     _XmBuildExtResources;
     _XmBuildGadgetResources;
@@ -1091,7 +1081,6 @@ XM_2.5 {
     _XmBulletinBoardFocusMoved;
     _XmBulletinBoardMap;
     _XmBulletinBoardReturn;
-    _XmBulletinBoardSetDefaultShadow;
     _XmBulletinBoardSetDynDefaultButton;
     _XmBulletinBoardSizeUpdate;
     _XmCBHelp;
@@ -1107,14 +1096,7 @@ XM_2.5 {
     _XmCascadeB_menubar_events;
     _XmCascadeB_p_events;
     _XmCascadingPopup;
-    _XmChangeNavigationType;
-    _XmCharsetCanonicalize;
-    _XmClearBCompatibility;
-    _XmClearBGCompatibility;
-    _XmClearBGPixmapName;
-    _XmClearBorder;
     _XmClearFocusPath;
-    _XmClearIconPixmapName;
     _XmClearRect;
     _XmClearShadowType;
     _XmClearTraversal;
@@ -1127,7 +1109,6 @@ XM_2.5 {
     _XmComboBox_textFocusTranslations;
     _XmCommandReturn;
     _XmCommandUpOrDown;
-    _XmConfigureObject;
     _XmConfigureWidget;
     _XmContainer_defaultTranslations;
     _XmContainer_traversalTranslations;
@@ -1141,7 +1122,6 @@ XM_2.5 {
     _XmCreateRendition;
     _XmCreateTab;
     _XmCreateTabList;
-    _XmCreateVisibilityRect;
     _XmCvtXmStringToCT;
     _XmDSMGetTreeFromDSM;
     _XmDSMUpdate;
@@ -1161,7 +1141,6 @@ XM_2.5 {
     _XmDestroyMotifWindow;
     _XmDestroyParentCallback;
     _XmDestroyTearOffShell;
-    _XmDifferentBackground;
     _XmDismissTearOff;
     _XmDispatchGadgetInput;
     _XmDisplay_baseTranslations;
@@ -1176,13 +1155,7 @@ XM_2.5 {
     _XmDragOverSetInitialPosition;
     _XmDragOverShow;
     _XmDragUnderAnimation;
-    _XmDrawArrow;
-    _XmDrawDiamond;
     _XmDrawHighlight;
-    _XmDrawSeparator;
-    _XmDrawShadow;
-    _XmDrawShadows;
-    _XmDrawSimpleHighlight;
     _XmDrawingA_defaultTranslations;
     _XmDrawingA_traversalTranslations;
     _XmDrawingAreaInput;
@@ -1201,27 +1174,18 @@ XM_2.5 {
     _XmExtUnhighlightBorder;
     _XmFastSubclassInit;
     _XmFilterArgs;
-    _XmFilterResources;
-    _XmFindNextTabGroup;
-    _XmFindPrevTabGroup;
     _XmFindTopMostShell;
     _XmFocusInGadget;
     _XmFocusIsHere;
-    _XmFocusIsInShell;
     _XmFocusModelChanged;
     _XmFocusOutGadget;
-    _XmFontListGetDefaultFont;
     _XmFontListSearch;
     _XmForegroundColorDefault;
     _XmFrame_defaultTranslations;
     _XmFreeHashTable;
     _XmFreeMotifAtom;
     _XmFreeScratchPixmap;
-    _XmFreeWidgetExtData;
-    _XmFromHorizontalPixels;
     _XmFromPanedPixels;
-    _XmFromVerticalPixels;
-    _XmGMReplyToQueryGeometry;
     _XmGadgetActivate;
     _XmGadgetArm;
     _XmGadgetButtonMotion;
@@ -1262,16 +1226,9 @@ XM_2.5 {
     _XmGetActiveItem;
     _XmGetActiveProtocolStyle;
     _XmGetActiveTopLevelMenu;
-    _XmGetActualClass;
     _XmGetAudibleWarning;
-    _XmGetBGPixmapName;
     _XmGetClassExtensionPtr;
-    _XmGetColors;
-    _XmGetDefaultBackgroundColorSpec;
-    _XmGetDefaultColors;
     _XmGetDefaultDisplay;
-    _XmGetDefaultFontList;
-    _XmGetDefaultThresholdsForScreen;
     _XmGetDragContextFromHandle;
     _XmGetDragCursorCachePtr;
     _XmGetDragProtocolStyle;
@@ -1284,41 +1241,30 @@ XM_2.5 {
     _XmGetFocusPolicy;
     _XmGetFontUnit;
     _XmGetIconControlInfo;
-    _XmGetIconPixmapName;
     _XmGetImage;
-    _XmGetImageAndHotSpotFromFile;
-    _XmGetImageFromFile;
     _XmGetInDragMode;
     _XmGetKidGeo;
     _XmGetMBStringFromXmString;
-    _XmGetMaxCursorSize;
     _XmGetMenuCursorByScreen;
     _XmGetMenuProcContext;
     _XmGetMenuState;
     _XmGetMoveOpaqueByScreen;
-    _XmGetNullCursor;
     _XmGetPixelData;
-    _XmGetPixmap;
     _XmGetPixmapData;
     _XmGetPopupMenuClick;
     _XmGetRC_PopupPosted;
-    _XmGetRealXlations;
-    _XmGetTextualDragIcon;
     _XmGetUnitType;
     _XmGetUnpostBehavior;
     _XmGetWidgetExtData;
-    _XmGetWorldObject;
     _XmGetXmDisplayClass;
     _XmGrabKeyboard;
     _XmGrabPointer;
     _XmGrabShell_translations;
-    _XmGrabTheFocus;
     _XmHWQuery;
     _XmHandleGeometryManager;
     _XmHandleMenuButtonPress;
     _XmHandleQueryGeometry;
     _XmHandleSizeUpdate;
-    _XmHighlightBorder;
     _XmHighlightColorDefault;
     _XmIEndUpdate;
     _XmImChangeManaged;
@@ -1329,20 +1275,15 @@ XM_2.5 {
     _XmInheritClass;
     _XmInitTargetsTable;
     _XmInitializeExtensions;
-    _XmInitializeScrollBars;
     _XmInitializeSyntheticResources;
     _XmInputForGadget;
-    _XmInputInGadget;
     _XmInstallImage;
-    _XmInstallPixmap;
     _XmInstallProtocols;
     _XmIntersectRect;
     _XmIsActiveTearOff;
     _XmIsEventUnique;
     _XmIsFastSubclass;
     _XmIsNavigable;
-    _XmIsSlowSubclass;
-    _XmIsStandardMotifWidgetClass;
     _XmIsSubclassOf;
     _XmIsTearOffShellDescendant;
     _XmLabelCacheCompare;
@@ -1368,17 +1309,14 @@ XM_2.5 {
     _XmManagerFocusOut;
     _XmManagerGetValuesHook;
     _XmManagerHelp;
-    _XmManagerHighlightPixmapDefault;
     _XmManagerImportArgs;
     _XmManagerLeave;
     _XmManagerParentActivate;
     _XmManagerParentCancel;
-    _XmManagerTopShadowPixmapDefault;
     _XmManagerUnmap;
     _XmManager_defaultTranslations;
     _XmManager_managerTraversalTranslations;
     _XmMapBtnEvent;
-    _XmMapKeyEvent;
     _XmMatchBDragEvent;
     _XmMatchBSelectEvent;
     _XmMatchBtnEvent;
@@ -1401,10 +1339,7 @@ XM_2.5 {
     _XmMessageBoxGeoMatrixCreate;
     _XmMessageBoxNoGeoRequest;
     _XmMgrTraversal;
-    _XmMicroSleep;
-    _XmMoveObject;
     _XmMoveWidget;
-    _XmNavigChangeManaged;
     _XmNavigDestroy;
     _XmNavigInitialize;
     _XmNavigResize;
@@ -1417,10 +1352,7 @@ XM_2.5 {
     _XmOSFileCompare;
     _XmOSFindPatternPart;
     _XmOSGetDirEntries;
-    _XmOSGetHomeDirName;
-    _XmOSGetLocalizedString;
     _XmOSInitPath;
-    _XmOSPutenv;
     _XmOSQualifyFileSpec;
     _XmParentProcess;
     _XmPopWidgetExtData;
@@ -1431,16 +1363,13 @@ XM_2.5 {
     _XmPrimitiveFocusOut;
     _XmPrimitiveGetValuesHook;
     _XmPrimitiveHelp;
-    _XmPrimitiveHighlightPixmapDefault;
     _XmPrimitiveImportArgs;
     _XmPrimitiveLeave;
     _XmPrimitiveParentActivate;
     _XmPrimitiveParentCancel;
-    _XmPrimitiveTopShadowPixmapDefault;
     _XmPrimitiveUnmap;
     _XmPrimitive_defaultTranslations;
     _XmProcessDrag;
-    _XmProcessTraversal;
     _XmPushB_defaultTranslations;
     _XmPushB_menuTranslations;
     _XmPushWidgetExtData;
@@ -1460,7 +1389,6 @@ XM_2.5 {
     _XmReCacheLabG;
     _XmReCacheLabG_r;
     _XmRecordEvent;
-    _XmRedisplayGadgets;
     _XmRegionClear;
     _XmRegionComputeExtents;
     _XmRegionCreate;
@@ -1487,13 +1415,11 @@ XM_2.5 {
     _XmRenderTableDisplay;
     _XmRequestNewSize;
     _XmResetTravGraph;
-    _XmResizeObject;
     _XmResizeWidget;
     _XmRestoreCoreClassTranslations;
     _XmRestoreExcludedTearOffToToplevelShell;
     _XmRestoreTearOffToMenuShell;
     _XmRestoreTearOffToToplevelShell;
-    _XmRootGeometryManager;
     _XmRowColumn_bar_table;
     _XmRowColumn_menu_table;
     _XmRowColumn_menu_traversal_table;
@@ -1540,14 +1466,10 @@ XM_2.5 {
     _XmSeparatorCacheCompare;
     _XmSeparatorFix;
     _XmSetActiveTabGroup;
-    _XmSetActualClass;
-    _XmSetDefaultBackgroundColorSpec;
     _XmSetDestination;
-    _XmSetEtchedSlider;
     _XmSetInDragMode;
     _XmSetInitialOfTabGroup;
     _XmSetKidGeo;
-    _XmSetLastManagedMenuTime;
     _XmSetMenuTraversal;
     _XmSetPopupMenuClick;
     _XmSetRect;
@@ -1556,41 +1478,20 @@ XM_2.5 {
     _XmSetValuesOnChildren;
     _XmSetXmDisplayClass;
     _XmShellIsExclusive;
-    _XmSleep;
     _XmSocorro;
-    _XmSortResourceList;
     _XmSpinB_defaultAccelerators;
     _XmSpinB_defaultTranslations;
     _XmStackFree;
     _XmStackInit;
     _XmStackPop;
     _XmStackPush;
-    _XmStringBaseline;
-    _XmStringByteCompare;
-    _XmStringCopy;
-    _XmStringCreate;
-    _XmStringCreateExternal;
-    _XmStringDraw;
-    _XmStringDrawImage;
-    _XmStringDrawMnemonic;
-    _XmStringDrawUnderline;
-    _XmStringEmpty;
-    _XmStringExtent;
-    _XmStringFree;
-    _XmStringFreeContext;
     _XmStringGetCurrentCharset;
     _XmStringGetNextSegment;
     _XmStringGetTextConcat;
-    _XmStringHasSubstring;
-    _XmStringHeight;
-    _XmStringInitContext;
     _XmStringIsCurrentCharset;
-    _XmStringIsXmString;
-    _XmStringLineCount;
     _XmStringSingleSegment;
     _XmStringSourceCreate;
     _XmStringSourceDestroy;
-    _XmStringSourceFindString;
     _XmStringSourceGetEditable;
     _XmStringSourceGetMaxLength;
     _XmStringSourceGetString;
@@ -1601,13 +1502,9 @@ XM_2.5 {
     _XmStringSourceSetMaxLength;
     _XmStringSourceSetValue;
     _XmStringUngenerate;
-    _XmStringUpdate;
-    _XmStringUpdateWMShellTitle;
-    _XmStringWidth;
     _XmStrings;
     _XmStrings22;
     _XmStrings23;
-    _XmStringsAreEqual;
     _XmStringsI;
     _XmSyncDropSiteTree;
     _XmTargetsToIndex;
@@ -1618,12 +1515,9 @@ XM_2.5 {
     _XmTextAdjustGC;
     _XmTextChangeBlinkBehavior;
     _XmTextChangeHOffset;
-    _XmTextClearDestination;
     _XmTextConvert;
     _XmTextCountCharacters;
-    _XmTextDestinationVisible;
     _XmTextDisableRedisplay;
-    _XmTextDrawDestination;
     _XmTextEnableRedisplay;
     _XmTextFToggleCursorGC;
     _XmTextF_EventBindings1;
@@ -1632,7 +1526,6 @@ XM_2.5 {
     _XmTextFieldConvert;
     _XmTextFieldCountBytes;
     _XmTextFieldDeselectSelection;
-    _XmTextFieldDestinationVisible;
     _XmTextFieldDrawInsertionPoint;
     _XmTextFieldGetDropReciever;
     _XmTextFieldLoseSelection;
@@ -1647,7 +1540,6 @@ XM_2.5 {
     _XmTextFindStringBackwards;
     _XmTextFindStringForwards;
     _XmTextFreeContextData;
-    _XmTextGetAnchor;
     _XmTextGetBaselines;
     _XmTextGetDisplayRect;
     _XmTextGetDropReciever;
@@ -1685,9 +1577,7 @@ XM_2.5 {
     _XmTextToggleCursorGC;
     _XmTextUpdateLineTable;
     _XmTextValueChanged;
-    _XmToHorizontalPixels;
     _XmToPanedPixels;
-    _XmToVerticalPixels;
     _XmToggleBCacheCompare;
     _XmToggleB_defaultTranslations;
     _XmToggleB_menuTranslations;
@@ -1703,16 +1593,13 @@ XM_2.5 {
     _XmTraversePrevTabGroup;
     _XmTraverseRight;
     _XmTraverseUp;
-    _XmUnhighlightBorder;
     _XmUnitTypeDefault;
     _XmUseColorObj;
     _XmUtilIsSubclassByNameQ;
     _XmVaToTypedArgList;
     _XmValidateFocus;
-    _XmVendorExtRealize;
     _XmVersionString;
     _XmVirtKeysDestroy;
-    _XmVirtKeysHandler;
     _XmVirtKeysInitialize;
     _XmVirtKeysLoadFallbackBindings;
     _XmVirtKeysLoadFileBindings;
@@ -1732,9 +1619,6 @@ XM_2.5 {
     _XmVirtKeys_siemensWx200FallbackBindingString;
     _XmVirtKeys_sunFallbackBindingString;
     _XmVirtKeys_tekFallbackBindingString;
-    _XmVirtualToActualKeysym;
-    _XmWarning;
-    _XmWhitePixel;
     _XmWidgetFocusChange;
     _Xm_AddQueue;
     _Xm_GetNewElement;
@@ -1743,10 +1627,8 @@ XM_2.5 {
     _Xm_fastPtr;
     _XmdefaultTextActionsTable;
     _XmdefaultTextActionsTableSize;
-    xmDesktopObjectClass;
     xmTabCanvasClassRec;
     xmTabCanvasWidgetClass;
-    xmWorldObjectClass;
 
     /* Internal, exported only for the unit tests and fuzzers in src/tests. */
     _XmFreeDragReceiverInfo;

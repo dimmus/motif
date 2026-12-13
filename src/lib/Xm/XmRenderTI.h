@@ -201,7 +201,6 @@ extern XmRendition _XmRenditionMerge(Display *d,
 extern Widget _XmCreateRenderTable(Widget parent, String name, ArgList arglist, Cardinal argcount);
 extern Widget _XmCreateRendition(Widget parent, String name, ArgList arglist, Cardinal argcount);
 extern Display *_XmRenderTableDisplay(XmRenderTable table);
-extern XmRendition _XmRenditionCopy(XmRendition rend, Boolean shared);
 extern Boolean _XmRenderTableFindFallback(
     XmRenderTable, XmStringTag tag, Boolean cached_tag, short *indx, XmRendition *rend_ptr);
 extern Boolean _XmRenderTableFindFirstFont(XmRenderTable rendertable,
@@ -227,7 +226,6 @@ extern XmRenderTable _XmRenderTableRemoveRenditions(XmRenderTable oldtable,
  * XftDraw cache functions, implemented in lib/Xm/FontList.c
  */
 XftDraw *_XmXftDrawCreate(Display *display, Window window);
-void _XmXftDrawDestroy(Display *display, Window window, XftDraw *d);
 void _XmXftDrawString(Display *display,
                       Window window,
                       XmRendition rend,

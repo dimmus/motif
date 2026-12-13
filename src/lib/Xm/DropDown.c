@@ -1,6 +1,3 @@
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "MenuShellI.h"
 #include "XmI.h"
 #include <X11/Shell.h>
@@ -1728,9 +1725,6 @@ static void TextButtonPress(Widget w, XtPointer client, XEvent *event, Boolean *
    * It is debatable whether or not we should eat this event.  For now,
    * we'll let it continue.
    */
-#ifdef notdef
-  *go_on = False;
-#endif
   if (event->xany.type == ButtonPress) {
     if (XmDropDown_list_state(cbw) == XmDropDown_POSTED) {
       (void)ComboPost(w, NULL, NULL, NULL);

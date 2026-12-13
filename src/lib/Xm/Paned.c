@@ -279,15 +279,6 @@ static XtResource subresources[] = {
      XtOffsetOf(XmPanedConstraintsRec, paned.max),
      XmRImmediate,
      (XtPointer)1000},
-#ifdef POSITION_IMPLEMENTED
-    {XmNposition,
-     XmCPosition,
-     XmRInt,
-     sizeof(int),
-     XtOffsetOf(XmPanedConstraintsRec, paned.position),
-     XmRImmediate,
-     (XtPointer)0},
-#endif
     {XmNpreferredPaneSize,
      XmCPreferredPaneSize,
      XmRHorizontalDimension,
@@ -2138,7 +2129,6 @@ static void ReManageChildren(XmPanedWidget pw)
                                         XmPaned_num_slots(pw),
                                         sizeof(Widget));
       }
-#ifndef POSITION_IMPLEMENTED
       /*
        * This is a hack to get around position change not
        * being implemented yet.
@@ -2146,7 +2136,6 @@ static void ReManageChildren(XmPanedWidget pw)
       if (HasSash(pw->composite.children[i]))
         PaneInfo(pane->sash)->position = XmPaned_num_panes(pw);
       pane->position = XmPaned_num_panes(pw);
-#endif
       XmPaned_managed_children(pw)[XmPaned_num_panes(pw)++] = pw->composite.children[i];
     }
   }

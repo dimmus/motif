@@ -23,14 +23,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: XmRenderT.c /main/14 1998/10/26 20:14:42 samborn $"
-#  endif
-#endif
 #include <ctype.h>
 #include <limits.h>
 #include <math.h>
@@ -1249,28 +1241,6 @@ static XmRendition CopyRendition(XmRendition rend)
  * GC, hadEnds).
  * Shared indicates whether or not this is a shared copy.
  */
-XmRendition _XmRenditionCopy(XmRendition rend, Boolean shared)
-{
-  XmRendition toRend;
-  int i;
-  if (rend == NULL)
-    return (NULL);
-  if (shared)
-    toRend = CopyRendition(rend);
-  else
-    toRend = CloneRendition(rend);
-  /* If we had to clone, copy the 'scratch' info. */
-  if (*toRend != *rend) {
-    _XmRendGC(toRend) = _XmRendGC(rend);
-    _XmRendTagCount(toRend) = _XmRendTagCount(rend);
-    _XmRendHadEnds(toRend) = _XmRendHadEnds(rend);
-    _XmRendTags(toRend) = (XmStringTag *)_XmMallocArray(_XmRendTagCount(rend), sizeof(XmStringTag));
-    for (i = 0; (unsigned int)i < _XmRendTagCount(rend); i++)
-      _XmRendTags(toRend)[i] = _XmRendTags(rend)[i];
-  }
-  return (toRend);
-}
-
 /* Creates new rendertable, adding any new renditions. */
 /* Mutate rendertable.  Copy renditions. */
 XmRenderTable XmRenderTableAddRenditions(XmRenderTable oldtable,
@@ -3470,22 +3440,6 @@ XftDraw *_XmXftDrawCreate(Display *display, Window window)
   if (rec != NULL && (widget = XtWindowToWidget(display, window)) != NULL)
     XtAddCallback(widget, XtNdestroyCallback, XftDrawWidgetDestroyed, (XtPointer)window);
   return draw;
-}
-
-void _XmXftDrawDestroy(Display *display, Window window, XftDraw *draw)
-{
-  XmXftDisplayRec *rec;
-  XtPointer found = NULL;
-  _XmProcessLock();
-  if ((rec = FindXftDisplay(display, True)) != NULL &&
-      (found = _XmGetHashEntry(rec->draws, (XmHashKey)window)) != NULL)
-    (void)_XmRemoveHashEntry(rec->draws, (XmHashKey)window);
-  _XmProcessUnlock();
-  if (found != NULL) {
-    XftDrawDestroy(draw);
-    return;
-  }
-  XmeWarning(NULL, "_XmXftDrawDestroy() this should not happen\n");
 }
 
 void _XmXftDrawString2(Display *display,

@@ -456,14 +456,8 @@ typedef struct __XmStringArraySegRec *_XmStringLine;
         break; \
     } \
   }
-#ifdef _XmDEBUG_XMSTRING_MEM
-#  define STR_OFFSET sizeof(double)
-#  define _XmStrMalloc(size) (XtMalloc((size) + STR_OFFSET) + STR_OFFSET)
-#  define _XmStrFree(ptr) (XtFree(((char *)(ptr)) - STR_OFFSET))
-#else
 #  define _XmStrMalloc(size) (XtMalloc(size))
 #  define _XmStrFree(ptr) (XtFree((char *)(ptr)))
-#endif /* _XmDEBUG_XMSTRING_MEM */
 #define _XmStrCreate(str, type, text_len) \
   { \
     switch (type) { \
@@ -892,7 +886,6 @@ extern unsigned char _XmStringCharacterCount(XtPointer text,
                                              XmTextType text_type,
                                              int byte_count,
                                              XFontStruct *font);
-extern unsigned char _XmEntryCharCountGet(_XmStringEntry entry, XmRenderTable rt);
 extern _XmStringCache _XmStringCacheGet(_XmStringCache caches, int type);
 extern void _XmStringCacheFree(_XmStringCache caches);
 extern XtPointer _XmScanningCacheGet(_XmStringNREntry entry, XmDirection d, int field);
@@ -918,7 +911,6 @@ extern Boolean _XmStringGetSegment(_XmStringContext context,
 /* Declarations for macro to function switchover. */
 extern _XmStringCache _XmEntryCacheGet(_XmStringEntry entry);
 extern XmStringTag _XmEntryTag(_XmStringEntry entry);
-extern void _XmEntryTagSet(_XmStringEntry entry, XmStringTag tag);
 extern XtPointer _XmEntryTextGet(_XmStringEntry entry);
 extern XmDirection _XmEntryPushGet(_XmStringEntry entry);
 extern Boolean _XmEntryPopGet(_XmStringEntry entry);
@@ -929,8 +921,6 @@ extern unsigned char _XmEntryRendEndCountGet(_XmStringEntry entry);
 extern unsigned char _XmEntryRendBeginCountGet(_XmStringEntry entry);
 extern XmStringTag _XmEntryRendEndGet(_XmStringEntry entry, int n);
 extern XmStringTag _XmEntryRendBeginGet(_XmStringEntry entry, int n);
-extern void _XmEntryRendEndSet(_XmStringEntry entry, XmStringTag tag, int n);
-extern void _XmEntryRendBeginSet(_XmStringEntry entry, XmStringTag tag, int n);
 extern unsigned char _XmEntryTabsGet(_XmStringEntry entry);
 extern unsigned int _XmEntryTextTypeGet(_XmStringEntry entry);
 extern void _XmEntryTextSet(_XmStringEntry entry, XtPointer val);
@@ -946,12 +936,6 @@ extern unsigned int _XmStringArrayRoom(unsigned int count);
 extern XtPointer _XmStringGrowArray(
     XtPointer array, Boolean grown, unsigned int count, unsigned int need, Cardinal size);
 extern int _XmConvertFactor(unsigned char units, float *factor);
-#ifdef _XmDEBUG_XMSTRING
-extern void _Xm_dump_fontlist(XmFontList f);
-extern void _Xm_dump_fontlist_cache(void);
-extern void _Xm_dump_stream(unsigned char *cs);
-extern void _Xm_dump_internal(_XmString string);
-#endif /* _XmDEBUG_XMSTRING */
 /********    End Private Function Declarations    ********/
 #ifdef __cplusplus
 } /* Close scope of 'extern "C"' declaration which encloses file. */

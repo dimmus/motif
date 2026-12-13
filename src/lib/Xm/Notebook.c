@@ -23,9 +23,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "CareVisualTI.h"
 #include "ColorI.h"
 #include "GMUtilsI.h"

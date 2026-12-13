@@ -32,11 +32,7 @@ extern void _XmTabBoxSelectTab(Widget widget, int idx);
 extern void _XmTabBoxStackedGeometry(XmTabBoxWidget tab, Dimension size, XRectangle *rect);
 extern void _XmTabBoxGetNumRowsColumns(Widget widget, int size, int *num_rows, int *num_cols);
 extern int _XiGetTabIndex(Widget tab, int row, int column);
-extern int _XmTabBoxGetTabWidth(Widget widget, int idx);
-extern int _XmTabBoxGetTabHeight(Widget widget, int idx);
 extern Widget _XmTabBoxCanvas(Widget widget);
-extern int _XmTabBoxGetMaxTabWidth(Widget widget);
-extern int _XmTabBoxGetMaxTabHeight(Widget widget);
 /* TabList.c */
 extern int _XmTabbedStackListCount(XmTabbedStackList tab_list);
 extern XmTabAttributes _XmTabbedStackListGet(XmTabbedStackList tab_list, int position);

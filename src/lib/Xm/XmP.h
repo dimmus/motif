@@ -49,9 +49,7 @@ extern "C" {
  *
  ***************************************************************************/
 /* Temporary hack until we can clean up our own code. ??? */
-#  ifndef NO_XM_1_2_XTMACROS
 #    define XM_1_2_XTMACROS 1
-#  endif
 #  ifdef XM_1_2_XTMACROS
 /* XtClass is a macro in IntrinsicP.h, but it does no casting
    so removing this one would certainly generate warnings everywhere,
@@ -1036,7 +1034,6 @@ extern void XmRenderTableGetDefaultFontExtents(XmRenderTable rendertable,
  *  Motif 1.2 BC compilation.
  *
  ***********************************************************************/
-#  ifndef NO_XM_1_2_BC
 /*
  * These routines have all been made obsolete by public Xme functions.
  * The declarations here are intended solely as an aid to porting,
@@ -1105,13 +1102,8 @@ extern void _XmDestroyParentCallback(Widget w, XtPointer client_data, XtPointer 
         IMAGE->bitmap_unit = 8; \
         IMAGE->bitmap_bit_order = LSBFirst; \
       }
-#  endif /* NO_XM_1_2_BC */
 #  if defined(__GNUC__) || defined(__clang__)
-#    ifdef NO_WEAK_ALIASES
-#      define XM_ALIAS(sym)
-#    else
 #      define XM_ALIAS(sym) __attribute__((__weak__, alias(#sym)))
-#    endif
 #  else
 #    define XM_ALIAS(sym)
 #  endif /* __GNUC__ || __clang__ */

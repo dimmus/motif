@@ -70,9 +70,6 @@ void _XmStackPush(XmStack stack, XtPointer elem)
         (XtPointer *)_XmReallocArray((XtPointer)stack->elems, stack->alloc, sizeof(XtPointer));
   }
   stack->elems[stack->top] = elem;
-#ifdef STACK_DEBUG
-  printf("Pushing %d as elem %d\n", (int)elem, stack->top);
-#endif
 }
 
 /*	Function Name: _XmStackPop
@@ -84,9 +81,6 @@ XtPointer _XmStackPop(XmStack stack)
 {
   if (stack->top <= 0)
     return (NULL); /* no elements on the stack. */
-#ifdef STACK_DEBUG
-  printf("Popping %d from elem %d\n", (int)stack->elems[stack->top], stack->top);
-#endif
   return (stack->elems[(stack->top)--]);
 }
 
@@ -95,11 +89,7 @@ XtPointer _XmStackPop(XmStack stack)
  *  Queue code.
  *
  ************************************************************/
-#ifdef QUEUE_DEBUG
-#  define QUEUE_INC 5
-#else
 #  define QUEUE_INC 25
-#endif
 /************************************************************
  *
  *  Queue Manipulation code.
@@ -153,20 +143,6 @@ void _XmQueueFree(XmQueue queue)
  * can remove this only when we don't support EPak integration into
  * BX 3.0 or BX 3.1.
  */
-#ifdef notdef
-void QueuePush(XmQueue queue, XtPointer data_in)
-{
-  _XmQElem *elem = _Xm_GetNewElement(queue);
-  _Xm_AddQueue(queue, queue->last, elem);
-  if (queue->first == NULL)
-    queue->first = elem;
-  queue->last = elem;
-  elem->data = data_in;
-#  ifdef QUEUE_DEBUG
-  printf("Pushing %d\n", (int)data_in);
-#  endif
-}
-#endif
 /*	Function Name: _XmQueuePop
  *	Description: Pops an element off of the queue.
  *	Arguments: queue - queue to pop off of.
@@ -180,9 +156,6 @@ XtPointer _XmQueuePop(XmQueue queue)
   if (first == NULL)
     return (NULL);
   _Xm_AddQueue(NULL, queue->free_elems, first);
-#ifdef QUEUE_DEBUG
-  printf("Popping %d\n", (int)first->data);
-#endif
   return (first->data);
 }
 
@@ -205,21 +178,6 @@ int _XmQueueCount(XmQueue queue)
  *	Arguments: queue - queue to print.
  *	Returns: none.
  */
-#ifdef QUEUE_DEBUG
-void _XmQueuePrint(XmQueue queue)
-{
-  _XmQElem *elem;
-  printf("Elements:\n");
-  for (elem = queue->first; elem != NULL; elem = elem->next)
-    printf("Element - %d\n", elem->data);
-  printf("Reverse Elements:\n");
-  for (elem = queue->last; elem != NULL; elem = elem->prev)
-    printf("Element - %d\n", elem->data);
-  printf("Free Elements:\n");
-  for (elem = queue->free_elems; elem != NULL; elem = elem->next)
-    printf("Free Element - %d\n", elem->data);
-}
-#endif
 /************************************************************
  *
  *  Internal Used (Utils Lib) functions.
@@ -446,9 +404,3 @@ XmListElem *_XmListExec(
  *	Arguments: list - list to print.
  *	Returns: none.
  */
-#ifdef QUEUE_DEBUG
-void _XmListPrint(XmList list)
-{
-  _XmQueuePrint((XmQueue)list);
-}
-#endif

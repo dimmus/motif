@@ -24,11 +24,6 @@
  * Motif Release 1.2
 */
 
-#ifdef WSM
-#ifdef DEBUGGER
-extern void PrintFormatted(char *f, char *s0, char *s1, char *s2, char *s3, char *s4, char *s5, char *s6, char *s7, char *s8, char *s9);
-#endif /* DEBUGGER */
-#endif /* WSM */
 extern void WmInitErrorHandler (Display *display);
 extern int WmXErrorHandler (Display *display, XErrorEvent *errorEvent);
 extern int WmXIOErrorHandler (Display *display);
@@ -39,6 +34,3 @@ extern void MWarning (char *format, char *message);
 #if XM_MSGCAT
 extern char * GetMessage(int set, int n, char * s);
 #endif
-#ifdef WSM
-/****************************   eof    ***************************/
-#endif /* WSM */

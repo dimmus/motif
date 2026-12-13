@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$XConsortium: GeoUtils.c /main/13 1996/08/15 17:11:25 pascale $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "GMUtilsI.h"
 #include "GeoUtilsI.h"
 #include "XmI.h"
@@ -91,11 +83,6 @@ static Position _XmGeoArrangeList(XmKidGeometry rowBoxes,
                                   Dimension marginH);
 /********    End Static Function Declarations    ********/
 /****************************************************************/
-#ifdef DEBUG_GEOUTILS
-void PrintBox(char *hdr, XmKidGeometry box);
-void PrintList(char *hdr, XmKidGeometry listPtr);
-void PrintMatrix(char *hdr, XmGeoMatrix spec);
-#endif /* DEBUG_GEOUTILS */
 /****************************************************************/
 XtGeometryResult _XmHandleQueryGeometry(Widget widget,
                                         XtWidgetGeometry *intended,
@@ -687,9 +674,6 @@ void _XmGeoMatrixGet(XmGeoMatrix geoSpec, int geoType) /* XmGET_PREFERRED_SIZE o
     rowPtr = boxPtr + 1; /* Skip over NULL box marking the end of row.*/
     ++layoutPtr;         /* Go to next row layout record.*/
   }
-#ifdef DEBUG_GEOUTILS
-  PrintMatrix("(get) ", geoSpec);
-#endif
   return;
 }
 
@@ -708,9 +692,6 @@ void _XmGeoMatrixSet(XmGeoMatrix geoSpec)
   XmGeoRowLayout layoutPtr;
   Boolean fixUps = FALSE;
 /****************/
-#ifdef DEBUG_GEOUTILS
-  PrintMatrix("(set) ", geoSpec);
-#endif
   /* Give the user a chance to avoid setting the widgets to box values.
    */
   if (!geoSpec->set_except || !(*geoSpec->set_except)(geoSpec)) {
@@ -2179,72 +2160,4 @@ XtGeometryResult _XmMakeGeometryRequest(Widget w, XtWidgetGeometry *geom)
 }
 
 /****************************************************************/
-#ifdef DEBUG_GEOUTILS
-/****************************************************************/
-void PrintBox(char *hdr, XmKidGeometry box)
-/****************
- *
- ****************/
-{
-  /****************/
-  printf("%sw: %X, m: 0x%X, x: %d, y: %d, w: %d, h: %d, b: %d\n",
-         hdr,
-         box->kid,
-         box->box.request_mode,
-         box->box.x,
-         box->box.y,
-         box->box.width,
-         box->box.height,
-         box->box.border_width);
-  return;
-}
-/****************************************************************/
-void PrintList(char *hdr, XmKidGeometry listPtr)
-/****************
- *
- ****************/
-{
-  int num;
-  char subhdr[256];
-  /****************/
-  num = 0;
-  while (listPtr->kid) {
-    snprintf(subhdr, sizeof(subhdr), "%si: %d ", hdr, num);
-    PrintBox(subhdr, listPtr);
-    ++num;
-    ++listPtr;
-  }
-  return;
-}
-/****************************************************************/
-void PrintMatrix(char *hdr, XmGeoMatrix spec)
-/****************
- *
- ****************/
-{
-  int row;
-  int col;
-  XmKidGeometry boxPtr;
-  XmGeoRowLayout layoutPtr;
-  char subhdr[256];
-  /****************/
-  row = 1;
-  boxPtr = spec->boxes;
-  layoutPtr = spec->layouts.row;
-  while (!(layoutPtr->end)) {
-    col = 1;
-    while (boxPtr->kid) {
-      snprintf(subhdr, sizeof(subhdr), "%srow: %d, col: %d, ", hdr, row, col);
-      PrintBox(subhdr, boxPtr);
-      ++col;
-      ++boxPtr;
-    }
-    ++row;
-    ++boxPtr;
-    ++layoutPtr;
-  }
-  return;
-}
-/****************************************************************/
-#endif /* DEBUG_GEOUTILS */
 /****************************************************************/

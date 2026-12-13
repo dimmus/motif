@@ -33,9 +33,6 @@
  */
 
 #ifdef LARGECURSORS
-#ifdef INTEGRATION_TESTING
-#include "integCursor.h"
-#endif /* INTEGRATION_TESTING */
 
 #ifdef MWM_NEED_TIME32
 #define time32_width 32

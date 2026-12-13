@@ -48,7 +48,7 @@ applications, built on the X Toolkit Intrinsics.
 
 This package contains the shared libraries libXm, libMrm and libUil, the
 Motif window manager mwm, the UIL compiler uil and xmbind.  The SONAMEs
-are libXm.so.5, libMrm.so.5 and libUil.so.5: programs built against
+are libXm.so.6, libMrm.so.6 and libUil.so.6: programs built against
 Motif 2.3 (libXm.so.4) must be rebuilt.
 
 %package devel
@@ -101,9 +101,9 @@ rm -rf %{buildroot}%{_datadir}/doc/motif %{buildroot}%{_datadir}/Xm
 %{_bindir}/mwm
 %{_bindir}/uil
 %{_bindir}/xmbind
-%{_libdir}/libMrm.so.5{,.*}
-%{_libdir}/libUil.so.5{,.*}
-%{_libdir}/libXm.so.5{,.*}
+%{_libdir}/libMrm.so.6{,.*}
+%{_libdir}/libUil.so.6{,.*}
+%{_libdir}/libXm.so.6{,.*}
 %{_datadir}/X11/bindings/
 %{_mandir}/man1/mwm.1*
 %{_mandir}/man1/uil.1*
@@ -131,5 +131,5 @@ rm -rf %{buildroot}%{_datadir}/doc/motif %{buildroot}%{_datadir}/Xm
 
 %changelog
 * Sun Oct 04 2026 dimmus <dmitri.chudinov@gmail.com> - 2.5.0-1
-- Package Motif 2.5.0.  The SONAMEs are libXm.so.5, libMrm.so.5 and
-  libUil.so.5; programs built against Motif 2.3 must be rebuilt.
+- Package Motif 2.5.0.  The SONAMEs are libXm.so.6, libMrm.so.6 and
+  libUil.so.6; programs built against Motif 2.3 must be rebuilt.

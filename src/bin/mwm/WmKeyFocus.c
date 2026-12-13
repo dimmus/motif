@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmKeyFocus.c /main/5 1996/05/17 12:53:16 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -362,14 +353,6 @@ void SetKeyboardFocus (ClientData *pCD, long focusFlags)
 
 void ResetExplicitSelectHandling (ClientData *pCD)
 {
-#ifdef WSM
-    Boolean bUnseen;
-
-    bUnseen = (pCD->clientState & UNSEEN_STATE) ? True : False;
-    if (bUnseen)
-	pCD->clientState &= ~UNSEEN_STATE;
-
-#endif /* WSM */
     if ((pCD->clientState == NORMAL_STATE) ||
 	(pCD->clientState == MAXIMIZED_STATE))
     {
@@ -387,11 +370,6 @@ void ResetExplicitSelectHandling (ClientData *pCD)
 
 	/* !!! grab reset if client icon window? !!! */
     }
-#ifdef WSM
-
-    if (bUnseen)
-	pCD->clientState |= UNSEEN_STATE;
-#endif /* WSM */
 
 
 } /* END OF FUNCTION ResetExplicitSelectHandling */
@@ -504,9 +482,6 @@ void SetFocusIndication (ClientData *pCD)
 void ClearFocusIndication (ClientData *pCD, Boolean refresh)
 {
     ClientData *saveCD;
-#ifdef WSM
-    Boolean bUnseen;
-#endif /* WSM */
 
     /*
      * Set the "focus" to NULL to insure correct display of the frame
@@ -516,11 +491,6 @@ void ClearFocusIndication (ClientData *pCD, Boolean refresh)
 
     saveCD = wmGD.keyboardFocus;
     wmGD.keyboardFocus = NULL;
-#ifdef WSM
-    bUnseen = (pCD->clientState & UNSEEN_STATE) ? True : False;
-    if (bUnseen)
-	pCD->clientState &= ~UNSEEN_STATE;
-#endif /* WSM */
 
     if ((pCD->clientState == NORMAL_STATE) ||
 	(pCD->clientState == MAXIMIZED_STATE))
@@ -539,11 +509,6 @@ void ClearFocusIndication (ClientData *pCD, Boolean refresh)
 
 	ShowInactiveIcon (pCD, refresh);
     }
-
-#ifdef WSM
-    if (bUnseen)
-	pCD->clientState |= UNSEEN_STATE;
-#endif /* WSM */
 
     /* restore old keyboard focus */
     wmGD.keyboardFocus = saveCD;
@@ -1310,9 +1275,6 @@ Boolean CheckForKeyFocus (ClientListEntry *pNextEntry, unsigned long type, Boole
      */
 
     if (((pNextEntry->type == NORMAL_STATE) &&
-#ifdef WSM
-         (!(pCD->clientState & UNSEEN_STATE)) &&
-#endif /* WSM */
 	 (pCD->clientState != MINIMIZED_STATE)) ||
 	((pNextEntry->type == MINIMIZED_STATE) &&
 	 (pCD->clientState == MINIMIZED_STATE)))
@@ -1472,9 +1434,6 @@ void AutoResetKeyFocus (ClientData *pcdNoFocus, Time focusTime)
 	{
 	    if ((pNextEntry->type != MINIMIZED_STATE) &&
 	        (pCD->clientState != MINIMIZED_STATE) &&
-#ifdef WSM
-	        (!(pCD->clientState & UNSEEN_STATE)) &&
-#endif /* WSM */
 	        (pCD != pcdNoFocus))
 	    {
 	        if (pCD->transientChildren)

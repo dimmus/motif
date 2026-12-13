@@ -116,19 +116,8 @@
 #  define XpmVersion 4
 #  define XpmRevision 11
 #  define XpmIncludeVersion ((XpmFormat * 100 + XpmVersion) * 100 + XpmRevision)
-#  ifndef XPM_NUMBERS
-#    ifdef FOR_MSW
-/* Modern systems use standard functions */
-#      include "simx.h" /* defines some X stuff using MSW types */
-#      include <malloc.h>
-#    else /* FOR_MSW */
-#      ifdef AMIGA
-#        include "amigax.h"
-#      else /* not AMIGA */
 #        include <X11/Xlib.h>
 #        include <X11/Xutil.h>
-#      endif /* not AMIGA */
-#    endif   /* FOR_MSW */
 /* let's define Pixel if it is not done yet */
 #    if !defined(_XtIntrinsic_h) && !defined(PIXEL_ALREADY_TYPEDEFED)
 typedef unsigned long Pixel; /* Index into colormap */
@@ -287,12 +276,7 @@ typedef struct {
 #    define XpmComments XpmInfos
 #    define XpmReturnComments XpmComments
 /* XpmAttributes mask_pixel value when there is no mask */
-#    ifndef FOR_MSW
 #      define XpmUndefPixel 0x80000000
-#    else
-/* int is only 16 bit for MSW */
-#      define XpmUndefPixel 0x8000
-#    endif
 /*
  * color keys for visual type, they must fit along with the number key of
  * each related element in xpmColorKeys[] defined in XpmI.h
@@ -437,7 +421,6 @@ FUNC(XpmCreateXpmImageFromImage,
       XImage *shapeimage,
       XpmImage *xpmimage,
       XpmAttributes *attributes));
-#    if !defined(FOR_MSW) && !defined(AMIGA)
 FUNC(XpmCreateXpmImageFromPixmap,
      int,
      (Display * display,
@@ -445,7 +428,6 @@ FUNC(XpmCreateXpmImageFromPixmap,
       Pixmap shapemask,
       XpmImage *xpmimage,
       XpmAttributes *attributes));
-#    endif
 FUNC(XpmCreateDataFromXpmImage, int, (char ***data_return, XpmImage *image, XpmInfo *info));
 FUNC(XpmCreateXpmImageFromData, int, (char **data, XpmImage *image, XpmInfo *info));
 FUNC(XpmCreateXpmImageFromBuffer, int, (char *buffer, XpmImage *image, XpmInfo *info));
@@ -483,6 +465,5 @@ FUNC(XpmFree, void, (void *ptr));
       XpmCreatePixmapFromData(dpy, d, data, pix, mask, att)
 #    define XCreateDataFromPixmap(dpy, data, pix, mask, att) \
       XpmCreateDataFromPixmap(dpy, data, pix, mask, att)
-#  endif /* XPM_NUMBERS */
 #endif
 #endif /* _XpmP_h */

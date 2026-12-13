@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: WmProtocol.c /main/8 1997/06/18 17:31:34 samborn $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -50,17 +41,10 @@ static char rcsid[] = "$TOG: WmProtocol.c /main/8 1997/06/18 17:31:34 samborn $"
 #include "WmKeyFocus.h"
 #include "WmMenu.h"
 #include "WmWinInfo.h"
-#ifndef NO_WMQUERY
 #include "WmEvent.h"
-#endif /* NO_WMQUERY */
-#ifdef PANELIST
-#include "WmPanelP.h"
-#endif /* PANELIST */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 # include "WmCmd.h"
 # include "WmDebug.h"
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 #include <Xm/TransferP.h>
 
@@ -69,7 +53,6 @@ static char rcsid[] = "$TOG: WmProtocol.c /main/8 1997/06/18 17:31:34 samborn $"
  */
 
 #include "WmProtocol.h"
-#ifndef NO_WMQUERY
 static Boolean wmq_convert (Widget w, Atom *pSelection, Atom *pTarget,
     Atom *pType_return, XtPointer *pValue_return, unsigned long *pLength_return,
     int *pFormat_return);
@@ -81,20 +64,16 @@ static void wmq_add_xid (XID win);
 static void wmq_done (Widget w, Atom *pSelection, Atom *pTarget);
 static void wmq_lose (Widget w, Atom *pSelection);
 static void wmq_bump_xids(void);
-#endif /* NO_WMQUERY */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 static void    OwnWMSelections      (Time timestamp);
 static Boolean WMiConvert           (Widget, Atom, Atom,
 				     XtPointer, unsigned long, int, Atom *,
 				     XtPointer *, unsigned long *, int *);
 static void    WMiConvertCB         (Widget, XtPointer, XtPointer);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 /*
  * Global Variables:
  */
-#ifndef NO_WMQUERY
 Atom *xa_WM_QUERY = NULL;
 Atom xa_WM_POINTER_WINDOW;
 Atom xa_WM_CLIENT_WINDOW;
@@ -102,7 +81,6 @@ Atom xa_WM_ALL_CLIENTS;
 XID *pXids = NULL;
 int numXids = -1;
 int curXids = 0;
-#endif /* NO_WMQUERY */
 
 
 
@@ -126,9 +104,7 @@ int curXids = 0;
 void SetupWmICCC (void)
 {
     enum {
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
       	   XA_TARGETS, XA_MULTIPLE, XA_TIMESTAMP,
-#endif
 	   XA_WM_STATE, XA_WM_PROTOCOLS, XA_WM_CHANGE_STATE,
 	   XA_WM_SAVE_YOURSELF, XA_WM_DELETE_WINDOW,
 	   XA_WM_COLORMAP_WINDOWS, XA_WM_TAKE_FOCUS, XA_MWM_HINTS,
@@ -137,19 +113,15 @@ void SetupWmICCC (void)
 	   XA_MOTIF_WM_CLIENT_WINDOW, XA_MOTIF_WM_POINTER_WINDOW,
 	   XA_MOTIF_WM_ALL_CLIENTS,
 #endif
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	   XA_MOTIF_WM_DEFINE_COMMAND, XA_MOTIF_WM_INCLUDE_COMMAND,
 	   XA_MOTIF_WM_REMOVE_COMMAND, XA_MOTIF_WM_ENABLE_COMMAND,
 	   XA_MOTIF_WM_DISABLE_COMMAND, XA_MOTIF_WM_RENAME_COMMAND,
 	   XA_MOTIF_WM_INVOKE_COMMAND, XA_MOTIF_WM_REQUEST_COMMAND,
 	   XA_MOTIF_WM_WINDOW_FLAGS, XA_MOTIF_WM_AUTOMATION,
-#endif
 	   XA_COMPOUND_TEXT, NUM_ATOMS };
 
     static char *atom_names[] = {
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
       	   _XA_TARGETS, _XA_MULTIPLE, _XA_TIMESTAMP,
-#endif
 	   _XA_WM_STATE, _XA_WM_PROTOCOLS, _XA_WM_CHANGE_STATE,
 	   _XA_WM_SAVE_YOURSELF, _XA_WM_DELETE_WINDOW,
 	   _XA_WM_COLORMAP_WINDOWS, _XA_WM_TAKE_FOCUS, _XA_MWM_HINTS,
@@ -163,13 +135,11 @@ void SetupWmICCC (void)
 	   "_MOTIF_WM_ALL_CLIENTS"
 # endif
 #endif
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	   _XA_MOTIF_WM_DEFINE_COMMAND, _XA_MOTIF_WM_INCLUDE_COMMAND,
 	   _XA_MOTIF_WM_REMOVE_COMMAND, _XA_MOTIF_WM_ENABLE_COMMAND,
 	   _XA_MOTIF_WM_DISABLE_COMMAND, _XA_MOTIF_WM_RENAME_COMMAND,
 	   _XA_MOTIF_WM_INVOKE_COMMAND, _XA_MOTIF_WM_REQUEST_COMMAND,
 	   _XA_MOTIF_WM_WINDOW_FLAGS, _XA_MOTIF_WM_AUTOMATION,
-#endif
 	   "COMPOUND_TEXT"
     };
 
@@ -184,12 +154,10 @@ void SetupWmICCC (void)
     XInternAtoms(DISPLAY, atom_names, XtNumber(atom_names), False, atoms);
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     wmGD.xa_TARGETS			= atoms[XA_TARGETS];
 
     wmGD.xa_MULTIPLE			= atoms[XA_MULTIPLE];
     wmGD.xa_TIMESTAMP			= atoms[XA_TIMESTAMP];
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
     wmGD.xa_WM_STATE			= atoms[XA_WM_STATE];
     wmGD.xa_WM_PROTOCOLS		= atoms[XA_WM_PROTOCOLS];
@@ -203,7 +171,6 @@ void SetupWmICCC (void)
     wmGD.xa_MWM_MESSAGES		= atoms[XA_MWM_MESSAGES];
     wmGD.xa_MWM_OFFSET			= atoms[XA_MOTIF_WM_OFFSET];
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     /* wm query targets */
     wmGD._MOTIF_WM_CLIENT_WINDOW  = atoms[XA_MOTIF_WM_CLIENT_WINDOW];
     wmGD._MOTIF_WM_POINTER_WINDOW = atoms[XA_MOTIF_WM_POINTER_WINDOW];
@@ -221,21 +188,17 @@ void SetupWmICCC (void)
     wmGD._MOTIF_WM_WINDOW_FLAGS	  = atoms[XA_MOTIF_WM_WINDOW_FLAGS];
 
     wmGD._MOTIF_WM_AUTOMATION	  = atoms[XA_MOTIF_WM_AUTOMATION];
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
     /*
      * Assert ownership of the WINDOW_MANAGER selection
      * on each screen that the window manager controls.
      * these use the format WM_Si.
      */
     OwnWMSelections(GetTimestamp());
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
     wmGD.xa_COMPOUND_TEXT = atoms[XA_COMPOUND_TEXT];
 
-#ifndef NO_WMQUERY
     if (!(xa_WM_QUERY = (Atom *) XtMalloc (wmGD.numScreens * (sizeof (Atom)))))
     {
 	Warning (((char *)GETMESSAGE(56, 2, "Insufficient memory to XInternAtom _MOTIF_WM_QUERY_nn")));
@@ -259,7 +222,6 @@ void SetupWmICCC (void)
     xa_WM_CLIENT_WINDOW  = atoms[XA_MOTIF_WM_CLIENT_WINDOW];
     xa_WM_POINTER_WINDOW = atoms[XA_MOTIF_WM_POINTER_WINDOW];
     xa_WM_ALL_CLIENTS    = atoms[XA_MOTIF_WM_ALL_CLIENTS];
-#endif /* NO_WMQUERY */
 
 
     /*
@@ -283,7 +245,6 @@ void SetupWmICCC (void)
 	}
     }
 
-#ifndef NO_WMQUERY
     /*
      * Assert ownership of the WM_QUERY selection
      */
@@ -302,7 +263,6 @@ void SetupWmICCC (void)
 	      }
 	}
     }
-#endif /* NO_WMQUERY */
 
 
 } /* END OF FUNCTION SetupWmICCC */
@@ -340,31 +300,6 @@ void SendConfigureNotify (ClientData *pCD)
     notifyEvent.display = DISPLAY;
     notifyEvent.event = pCD->client;
     notifyEvent.window = pCD->client;
-#ifdef PANELIST
-    if (pCD->pECD)
-    {
-	int rootX, rootY;
-	Window wChild;
-     	WmFpEmbeddedClientData *pECD = (WmFpEmbeddedClientData *)pCD->pECD;
-
-	/*
-	 * The front panel uses clientX, clientY for position in
-	 * front panel. Translate to root coords for client's
-	 * information.
-	 */
-
-	XTranslateCoordinates (DISPLAY, pECD->winParent,
-	    ROOT_FOR_CLIENT(pCD), pCD->clientX, pCD->clientY,
-	    &rootX, &rootY, &wChild);
-
-	notifyEvent.x = rootX;
-	notifyEvent.y = rootY;
-	notifyEvent.width = pCD->clientWidth;
-	notifyEvent.height = pCD->clientHeight;
-    }
-    else
-#else /* PANELIST */
-#endif /* PANELIST */
     if (pCD->maxConfig)
     {
 	notifyEvent.x = pCD->maxX;
@@ -773,7 +708,6 @@ void TimeoutProc (XtPointer client_data, XtIntervalId *id)
 } /* END OF FUNCTION TimeoutProc */
 
 
-#ifndef NO_WMQUERY
 
 /*************************************<->*************************************
  *
@@ -1151,11 +1085,9 @@ wmq_bump_xids ( void )
     }
 }
 
-#endif /* NO_WMQUERY */
 
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  static void OwnWMSelections ()
@@ -1196,19 +1128,6 @@ OwnWMSelections ( Time timestamp )
 
  	  snprintf(wm_scr, sizeof(wm_scr), "WM_S%d", DefaultScreen(DISPLAY));
 	  wmGD.xa_WM[scr] = XInternAtom (DISPLAY, wm_scr, False);
-
-#ifdef MWM_WSM
-	  /*
-	   * This registers the callback to be invoked when a request
-	   * is made against a WSM Protocol target.  The request
-	   * callback is stored by the WSM Protocol code and is
-	   * invoked in the convert routine (WMiConvert) below.
-	   * See WSMProcessProtoTargets().
-	   */
-
-	  WSMRegisterRequestCallback(DISPLAY, scr, HandleWsmConvertRequest,
-				     NULL);
-#endif
 
 	  /*
 	   * Own the selection through UTM.  This sets-up a convert function
@@ -1291,16 +1210,6 @@ WMiConvert (
       *targs++ = wmGD.xa_MULTIPLE;				targetCount++;
       *targs++ = wmGD.xa_TIMESTAMP;				targetCount++;
 
-#ifdef MWM_WSM
-      /* other targets */
-      *targs++ = _WSMReqTypeToTarget(DISPLAY, WSM_CONNECT);	targetCount++;
-      *targs++ = _WSMReqTypeToTarget(DISPLAY, WSM_EXTENSIONS);	targetCount++;
-      *targs++ = _WSMReqTypeToTarget(DISPLAY, WSM_CONFIG_FMT);	targetCount++;
-      *targs++ = _WSMReqTypeToTarget(DISPLAY, WSM_GET_STATE);	targetCount++;
-      *targs++ = _WSMReqTypeToTarget(DISPLAY, WSM_SET_STATE);	targetCount++;
-      *targs++ = _WSMReqTypeToTarget(DISPLAY, WSM_REG_WINDOW);	targetCount++;
-#endif
-
       /* menu command interface support */
       *targs++ = wmGD._MOTIF_WM_DEFINE_COMMAND;			targetCount++;
       *targs++ = wmGD._MOTIF_WM_INCLUDE_COMMAND;		targetCount++;
@@ -1312,12 +1221,6 @@ WMiConvert (
       *targs++ = wmGD._MOTIF_WM_REQUEST_COMMAND;		targetCount++;
       *targs++ = wmGD._MOTIF_WM_WINDOW_FLAGS;			targetCount++;
 
-#ifdef MWM_WSM
-      /* virtual screen support */
-      *targs++ = wmGD._MOTIF_WM_PAN;				targetCount++;
-      *targs++ = wmGD._MOTIF_WM_GOTO;				targetCount++;
-#endif
-
       /* automation support */
 
       *targs++ = wmGD._MOTIF_WM_AUTOMATION;			 targetCount++;
@@ -1328,56 +1231,6 @@ WMiConvert (
 
       found = True;
     }
-
-#ifdef MWM_WSM
-    /* virtual screen support */
-    else if (target == wmGD._MOTIF_WM_PAN)
-      {
-	int     dx, dy;
-	Boolean config;
-
-	dx     = (int) UnpackCARD32(&input);
-	dy     = (int) UnpackCARD32(&input);
-	config = (Boolean) UnpackCARD8(&input);
-
-	PanRoot(dx, dy, config);
-
-	/*
-	 * Update the root property
-	 */
-
-	SetPanPosition (ACTIVE_PSD->panDx, ACTIVE_PSD->panDy);
-
-	found = True;
-      }
-    else if (target == wmGD._MOTIF_WM_GOTO)
-      {
-	int  x, y;
-
-	x = (int) UnpackCARD32(&input);
-	y = (int) UnpackCARD32(&input);
-
-	PanRoot(x - ACTIVE_PSD->panDx, y - ACTIVE_PSD->panDy, 1);
-
-	found = True;
-      }
-
-    /*
-     * Handle the workspace manager protocol targets...
-     */
-
-    else if (WSMIsKnownTarget(w, target))
-      {
-	/*
-	 * Unpack data send in request and invoke CB specified
-	 * in WSMRegisterRequestCallback.
-	 */
-	found = WSMProcessProtoTarget
-	                (w, target,
-			 input, inputLen, inputFmt,
-			 outputType, output, outputLen, outputFmt);
-      }
-#endif /* MWM_WSM */
 
     /*
      *  Handle client-command interface targets.
@@ -1516,4 +1369,3 @@ WMiConvertCB (
 		  &(cnv->type), &(cnv->value), &(cnv->length), &(cnv->format));
     }
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */

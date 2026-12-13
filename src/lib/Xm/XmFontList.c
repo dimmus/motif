@@ -24,9 +24,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -603,30 +600,3 @@ void XmFontListFreeFontContext(XmFontContext context)
     XtFree((char *)context);
   _XmProcessUnlock();
 }
-#ifdef _XmDEBUG_XMSTRING
-void _Xm_dump_fontlist(XmFontList f)
-{
-  int i = 0;
-  for (; FontListFont(f) != NULL; f++, i++) {
-    printf("fontlist[%3d] of 0x%p\n", i, f);
-    printf("\ttype = %d\n", FontListType(f));
-    printf("\tfont = %p\n", FontListFont(f));
-    printf("\ttag = <%s>\n", FontListTag(f));
-  }
-}
-
-void _Xm_dump_fontlist_cache(void)
-{
-  FontlistEntry *cache;
-  if (_fontlist_cache == NULL) {
-    printf("fontlist cache is empty\n");
-    return;
-  }
-  for (cache = _fontlist_cache; cache; cache = FontCacheNext(cache)) {
-    printf("cache pointer:   %p\n", cache);
-    _Xm_dump_fontlist(FontCacheFontList(cache));
-    printf("refcount:      %d\n", FontCacheRefCount(cache));
-    printf("next:          %p\n\n", FontCacheNext(cache));
-  }
-}
-#endif /* _XmDEBUG_XMSTRING */

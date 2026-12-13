@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.4
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmEvent.c /main/7 1996/11/20 15:27:47 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -43,51 +34,19 @@ static char rcsid[] = "$XConsortium: WmEvent.c /main/7 1996/11/20 15:27:47 rswis
  * include extern functions
  */
 #include "WmEvent.h"
-#ifdef WSM
-#include "WmBackdrop.h"
-#endif /* WSM */
 #include "WmCDInfo.h"
 #include "WmCDecor.h"
 #include "WmCEvent.h"
 #include "WmColormap.h"
 #include "WmFunction.h"
 #include "WmKeyFocus.h"
-#ifdef PANELIST
-#include "WmPanelP.h"  /* for typedef in WmManage.h */
-#endif /* PANELIST */
 #include "WmManage.h"
 #include "WmMenu.h"
-#ifdef WSM
-#include "WmICCC.h"
-#include "WmProperty.h"
-#endif /* WSM */
 #include "WmWinInfo.h"
 #include "WmWinState.h"
-#ifdef PANELIST
-#include "WmResNames.h"
-#include "WmResParse.h"
-#include "WmParse.h"
-#include "WmParseP.h"
-#endif /* PANELIST */
 
 #include <Xm/RowColumnP.h> /* for MS_LastManagedMenuTime */
 extern XmMenuState _XmGetMenuState(Widget widget);
-
-#ifdef WSM
-/*
- * FUNCTION PARSER TABLE
- */
-
-typedef struct {
-   char         * funcName;
-   Context        greyedContext;
-   unsigned int   resource;
-   long           mgtMask;
-   WmFunction     wmFunction;
-   Boolean       (*parseProc)(unsigned char **linePP, WmFunction wmFunction, String *pArgs);
-} FunctionTableEntry;
-
-#endif /* WSM */
 
 
 /*
@@ -95,11 +54,6 @@ typedef struct {
  */
 
 extern unsigned int buttonModifierMasks[];
-#ifdef WSM
-int smAckState = SM_UNITIALIZED;
-extern FunctionTableEntry functionTable[];
-extern int F_NOP_INDEX;
-#endif /* WSM */
 
 #include <Xm/MenuShellP.h>
 
@@ -485,10 +439,6 @@ int SetupKeyBindings (KeySpec *keySpecs, Window grabWindow, int keyboardMode, lo
     keySpec = keySpecs;
     while (keySpec)
     {
-#ifdef OLD_CODE
-	if (((keySpec->context == F_CONTEXT_ICON) && iconContext) ||
-	    ((keySpec->context != F_CONTEXT_ICON) && !iconContext))
-#endif
 	if (((F_CONTEXT_ICON == (keySpec->context ^
 				 (F_CONTEXT_ICONBOX     |
 				  F_SUBCONTEXT_IB_IICON |
@@ -632,38 +582,6 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 	        doXtDispatchEvent = False;
 	    }
         }
-#ifdef ROOT_ICON_MENU
-        if (wmGD.menuActive && wmGD.F_NextKeySpec)
-        {
-            if (((wmGD.F_NextKeySpec->state == event->state) ||
-                 (wmGD.F_NextKeySpec->state == NOLOCKMOD(event->state))) &&
-                (wmGD.F_NextKeySpec->keycode == event->button))
-            {
-                /*
-                 * This is a key spec to traverse to the next window
-                 * via the keyboard.
-                 */
-
-                UnpostMenu (wmGD.menuActive);
-                doXtDispatchEvent = False;
-            }
-        }
-        if (wmGD.menuActive && wmGD.F_PrevKeySpec)
-        {
-            if (((wmGD.F_PrevKeySpec->state == event->state) ||
-                 (wmGD.F_PrevKeySpec->state == NOLOCKMOD(event->state))) &&
-                (wmGD.F_PrevKeySpec->keycode == event->button))
-            {
-                /*
-                 * This is a key spec to traverse to the previous window
-                 * via the keyboard.
-                 */
-
-                UnpostMenu (wmGD.menuActive);
-                doXtDispatchEvent = False;
-            }
-        }
-#endif /*  ROOT_ICON_MENU */
     }
 
     else if (wmGD.checkHotspot &&
@@ -675,12 +593,7 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 	                       (short) wmGD.hotspotRectangle.width)) &&
 	     (event->y_root < (wmGD.hotspotRectangle.y +
 	                       (short) wmGD.hotspotRectangle.height))&&
-#ifdef WSM
-	     (pCD ||
-	      (wmGD.rootButtonClick && wmGD.clickData.clickPending)))
-#else /* WSM */
 	     pCD)
-#endif /* WSM */
     {
 	/*   ^^^
 	 * Added check for NULL pCD in the above condition.
@@ -698,10 +611,6 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 
 	if (event->type == ButtonRelease)
 	{
-#ifdef WSM
-          if (pCD)
-	  {
-#endif /* WSM */
 	    /*
 	     * The system menu is posted from a system menu button or an
 	     * icon.  By doing a button release over the system menu button
@@ -719,46 +628,6 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
  	    _XmGetMenuState(XtParent(pCD->systemMenuSpec->menuWidget))
 		->MS_LastManagedMenuTime = ((XButtonEvent *)event)->time;
 	    doXtDispatchEvent = True;
-#ifdef WSM
-          }
-	  else if ((!wmGD.clickData.pCD) &&
-	      (((XButtonEvent *)event)->button == wmGD.clickData.button) &&
-	      ((((XButtonEvent *)event)->state ==
-				wmGD.clickData.releaseState) ||
-	       (NOLOCKMOD(((XButtonEvent *)event)->state) ==
-				wmGD.clickData.releaseState)))
-	  {
-	      /*
-	       * This is a button release over the root. Check for
-	       * root menu click and keep the menu up in a sticky
-	       * fashion.
-	       */
-		Time timeDiff;
-
-		/*
-		 * Check click time
-		 */
-		 if (((XButtonEvent *)event)->time > wmGD.clickData.time)
-		 {
-		   timeDiff =
-		     ((XButtonEvent *)event)->time - wmGD.clickData.time;
-		 }
-		 else
-		 {
-		   timeDiff =
-		     ~wmGD.clickData.time + ((XButtonEvent *)event)->time + 1;
-		 }
-
-		 if (timeDiff < (Time)wmGD.doubleClickTime)
-		 {
-		   _XmGetMenuState (XtParent(wmGD.menuActive->menuWidget))
-		       ->MS_LastManagedMenuTime =
-			   ((XButtonEvent *)event)->time;
-		   doXtDispatchEvent = True;
-		 }
-	    wmGD.clickData.clickPending = False;
-	    }
-#endif /* WSM */
 	}
 	else
 	{
@@ -1228,9 +1097,7 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 		}
 
 	      if ((keySpecs->wmFunction == F_Menu) ||
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 		  (keySpecs->wmFunction == F_Post_RMenu) ||
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 		  (keySpecs->wmFunction == F_Post_SMenu))
 		{
 		  wmGD.menuUnpostKeySpec = keySpecs;  /* menu unpost key spec */
@@ -1239,16 +1106,6 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 		{
 		  wmGD.passKeysKeySpec = keySpecs;
 		}
-#ifdef ROOT_ICON_MENU
-              else if (keySpecs->wmFunction == F_Next_Key)
-		{
-                  wmGD.F_NextKeySpec = keySpecs;
-		}
-              else if (keySpecs->wmFunction == F_Prev_Key)
-		{
-                  wmGD.F_PrevKeySpec = keySpecs;
-		}
-#endif /* ROOT_ICON_MENU */
 	      if (!(keySpecs->wmFunction (keySpecs->wmFuncArgs,
 					  functionClient, (XEvent *)keyEvent)))
 		{
@@ -1791,9 +1648,6 @@ void ProcessClickBPress (XButtonEvent *buttonEvent, ClientData *pCD, Context con
         wmGD.clickData.time = buttonEvent->time;
         wmGD.clickData.clickPending = True;
         wmGD.clickData.doubleClickPending = True;
-#ifdef WSM
-        wmGD.clickData.bReplayed = wmGD.bReplayedButton;
-#endif /* WSM */
     }
 
 
@@ -1872,257 +1726,6 @@ void ProcessClickBRelease (XButtonEvent *buttonEvent, ClientData *pCD, Context c
 
 } /* END OF FUNCTION ProcessClickBRelease */
 
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  HandleDtWmClientMessage (clientEvent)
- *
- *
- *  Description:
- *  -----------
- *  This function handles client message events that are sent to the
- *  wm window.  The window manager action that is taken depends on the
- *  message_type of the event.
- *
- *
- *  Inputs:
- *  ------
- *  clientEvent = pointer to a client message event on the wm window
- *
- *************************************<->***********************************/
-
-void HandleDtWmClientMessage (XClientMessageEvent *clientEvent)
-{
-    int scr;
-    /*
-     * Process the client message event based on the message_type.
-     */
-
-    if (clientEvent->message_type == wmGD.xa_DT_SM_WM_PROTOCOL)
-    {
-	if (clientEvent->data.l[0] == wmGD.xa_DT_SM_START_ACK_WINDOWS)
-	{
-	    smAckState = SM_START_ACK;
-	}
-	else if (clientEvent->data.l[0] == wmGD.xa_DT_SM_STOP_ACK_WINDOWS)
-	{
-	    smAckState = SM_STOP_ACK;
-	}
-    }
-
-    if (clientEvent->message_type == wmGD.xa_WM_PROTOCOLS)
-    {
-	if (clientEvent->data.l[0] == wmGD.xa_WM_SAVE_YOURSELF)
-	{
-	    for (scr = 0; scr < wmGD.numScreens; scr++)
-	    {
-		if (wmGD.Screens[scr].managed)
-		{
-		    /*
-		     * Write out current workspace, frontpanel
-		     * position and iconbox position and size.
-		     */
-		    SaveResources(&wmGD.Screens[scr]);
-		}
-	    } /*  for loop */
-	    XSetCommand(DISPLAY, wmGD.commandWindow, 0, 0);
-
-	} /* WM_SAVE_YOURSELF */
-    } /* WM_PROTOCOLS */
-} /* END OF FUNCTION HandleDtWmClientMessage */
-
-
-/*************************************<->*************************************
- *
- *  HandleDtWmRequest (pSD, pev)
- *
- *
- *  Description:
- *  -----------
- *  This function processes _DT_WM_REQUESTs that come in from
- *  other clients
- *
- *
- *  Inputs:
- *  ------
- *  pSD - pointer to screen data
- *  pev - pointer to the triggering event (PropertyNotify)
- *
- *  Comments:
- *  ---------
- *  This reuses the global parse buffer. It assumes that no parsing
- *  is in progress. All parsing of the config file must be completed
- *  before we call this routine.
- *
- *
- *************************************<->***********************************/
-
-void
-HandleDtWmRequest (WmScreenData *pSD, XEvent *pev)
-{
-    Boolean more = True;
-    char *pchReq = NULL;
-    String sRequest = NULL;
-    unsigned char *lineP;
-    int iFuncIndex;
-    WmFunction   wmFunction;
-    String       wmFuncArgs;
-    ClientData	 *pCD;
-    Context	 ctxDisallowed;
-    DtWmpParseBuf wmPB;
-
-    /*
-     * Save state of global parse buffer
-     */
-    memcpy (&wmPB, wmGD.pWmPB, sizeof(DtWmpParseBuf));
-
-    while (more)
-    {
-	GetDtWmRequest (pSD, &pchReq, &more);
-
-	if (pchReq)
-	{
-	    pCD = NULL;
-	    ctxDisallowed = F_CONTEXT_ROOT;
-	    if (wmGD.requestContextWin != (Window) 0L)
-	    {
-		if (!XFindContext (DISPLAY, wmGD.requestContextWin,
-					wmGD.windowContextType,
-					(char **)&pCD))
-		{
-		    /*
-		     * A valid client window was specified
-		     * in a previous F_Set_Context request.
-		     * Remove the restriction to root-only context.
-		     */
-		    ctxDisallowed = F_CONTEXT_NONE;
-		}
-	    }
-	    sRequest = XtNewString (pchReq);
-	    _DtWmParseSetLine (wmGD.pWmPB, (unsigned char *)sRequest);
-	    lineP = wmGD.pWmPB->pchLine;
-            iFuncIndex = ParseWmFunction (&lineP, CRS_BUTTON|CRS_KEY,
-		&wmFunction);
-
-	    if (iFuncIndex != F_NOP_INDEX)
-	    {
-		if (functionTable[iFuncIndex].greyedContext & ctxDisallowed)
-		{
-		    /*
-		     * Sorry, we have to disallow this function request
-		     * based on context problems.
-		     */
-		    XtFree ((char *)sRequest);
-		    sRequest = NULL;
-		    break;
-		}
-
-		/*
-		 * Apply the function argument parser.
-		 */
-		if ((*(functionTable [iFuncIndex].parseProc))
-			   (&lineP, wmFunction, &wmFuncArgs))
-		{
-		    /*
-		     * Found it in the function table!
-		     * Apply the function.
-		     */
-		    wmFunction (wmFuncArgs, pCD, NULL);
-
-		    /*
-		     * Free up allocated args, if any
-		     */
-		    if (wmFuncArgs)
-		    {
-			if ((functionTable[iFuncIndex].parseProc ==
-			    		ParseWmFuncStrArg) ||
-			    (functionTable[iFuncIndex].parseProc ==
-					ParseWmFuncMaybeStrArg))
-			{
-			    XtFree ((char *)wmFuncArgs);
-			}
-			else if ((functionTable[iFuncIndex].parseProc ==
-			    		ParseWmFuncActionArg))
-			{
-			    WmActionArg *pAP = (WmActionArg *) wmFuncArgs;
-
-			    if (pAP->actionName)
-				XtFree ((char *) pAP->actionName);
-			    if (pAP->szExecParms)
-				XtFree ((char *) pAP->szExecParms);
-			    while (pAP->numArgs > 0)
-			    {
-				XtFree ((char *)
-				    pAP->aap[--(pAP->numArgs)].u.file.name);
-			    }
-			    XtFree ((char *) pAP);
-			}
-		    }
-		}
-	    }
-	    else if (!strncmp (pchReq, DTWM_REQ_CHANGE_BACKDROP,
-			strlen(DTWM_REQ_CHANGE_BACKDROP)))
-	    {
-		Pixmap pixmap = None;
-		char *pch;
-		char *pchFile = NULL;
-
-		/* skip function name */
-		pch = pchReq;
-		(void) strtok (pch, " ");
-
-		/* get path name */
-		pch = strtok (NULL, " ");
-		if (pch)
-		{
-		    pchFile = (char *) XtMalloc (1+strlen(pch));
-		}
-		else
-		{
-		    Warning (((char *)GETMESSAGE(32, 3, "Missing path name for backdrop change request.")));
-
-		}
-		if (pchFile)
-		{
-		    strcpy (pchFile, pch);
-
-		    /* get pixmap id */
-		    pch = strtok (NULL, " ");
-		    if (pch)
-		    {
-			sscanf (pch, "%lx", &pixmap);
-			SetNewBackdrop (ACTIVE_WS, pixmap, (String)pchFile);
-		    }
-		    else
-		    {
-			Warning (((char *)GETMESSAGE(32, 4, "Missing pixmap id for backdrop change request.")));
-		    }
-		    XtFree (pchFile);
-		}
-		else
-		{
-		    Warning (((char *)GETMESSAGE(32, 2, "Insufficient memory to handle backdrop change.")));
-		}
-	    }
-	    if (sRequest)
-	    {
-		XtFree ((char *) sRequest);
-	    }
-	    XtFree (pchReq);
-	}
-    }
-
-    /*
-     * Restore state of global parse buffer
-     */
-    memcpy (wmGD.pWmPB, &wmPB, sizeof(DtWmpParseBuf));
-
-} /* END OF FUNCTION HandleDtWmRequest */
-
-
-#endif /* WSM */
 
 
 /*************************************<->*************************************
@@ -2636,7 +2239,6 @@ Time GetTimestamp (void)
 
 } /* END OF FUNCTION GetTimestamp */
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  LastTime ()
@@ -2668,7 +2270,6 @@ Time LastTime (void)
 
   return (evTime);
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************
@@ -2701,20 +2302,10 @@ void PullExposureEvents (void)
      * Force the exposure events into the queue
      */
     XSync (DISPLAY, False);
-#ifdef WSM
-    XSync (DISPLAY1, False);
-#endif /* WSM */
     /*
      * Selectively extract the exposure events
      */
-#ifdef WSM
-    while (XCheckMaskEvent (DISPLAY,
-	       ExposureMask|VisibilityChangeMask, &event) ||
-	   XCheckMaskEvent (DISPLAY1,
-	       ExposureMask|VisibilityChangeMask, &event))
-#else /* WSM */
     while (XCheckMaskEvent (DISPLAY, ExposureMask, &event))
-#endif /* WSM */
     {
         /*
 	 * Check for, and process non-widget events.  The events may be
@@ -2722,11 +2313,6 @@ void PullExposureEvents (void)
 	 * to an icon window, or to a "special" window management window.
 	 */
 
-#ifdef WSM
-      switch (event.type)
-      {
-       case Expose:
-#endif /* WSM */
 	if (event.xany.window == ACTIVE_ROOT)
 	{
 	    dispatchEvent = WmDispatchWsEvent (&event);
@@ -2735,11 +2321,6 @@ void PullExposureEvents (void)
 	{
 	    dispatchEvent = WmDispatchClientEvent (&event);
 	}
-#ifdef WSM
-       default:
-	dispatchEvent = True;
-      }
-#endif /* WSM */
 
 	if (dispatchEvent)
 	{
@@ -2753,56 +2334,3 @@ void PullExposureEvents (void)
 
 } /* END OF FUNCTION PullExposureEvents */
 
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  ReplayedButtonEvent ()
- *
- *
- *  Description:
- *  -----------
- *  Compare to button events to see if it's one event that's been
- *  replayed.
- *
- *
- *  Inputs:
- *  ------
- *
- *  Outputs:
- *  -------
- *  return	= True if event is replayed.
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-Boolean
-ReplayedButtonEvent (
-    XButtonEvent *pevB1,
-    XButtonEvent *pevB2)
-{
-    Boolean rval = False;
-
-    if ( (pevB1->type  		== pevB2->type) &&
-	 (pevB1->send_event 	== pevB2->send_event) &&
-	 (pevB1->display 	== pevB2->display) &&
-	 (pevB1->window 	== pevB2->window) &&
-	 (pevB1->root 		== pevB2->root) &&
-	 (pevB1->subwindow 	== pevB2->subwindow) &&
-	 (pevB1->time 		== pevB2->time) &&
-	 (pevB1->x 		== pevB2->x) &&
-	 (pevB1->y 		== pevB2->y) &&
-	 (pevB1->x_root 	== pevB2->x_root) &&
-	 (pevB1->y_root 	== pevB2->y_root) &&
-	 (pevB1->state 		== pevB2->state) &&
-	 (pevB1->button		== pevB2->button) &&
-	 (pevB1->same_screen	== pevB2->same_screen)
-       )
-    {
-	rval = True;
-    }
-
-    return (rval);
-}
-#endif /* WSM */

@@ -25,9 +25,6 @@
 */
 
 
-#ifdef WSM
-extern void AddIconBoxForWorkspace (WmWorkspaceData *pWS);
-#endif /* WSM */
 extern void AddNewBox (WmWorkspaceData *pWS, IconBoxData *pIBD);
 extern void ChangeActiveIconboxIconText (Widget icon, XtPointer dummy,
 					 XFocusChangeEvent *event);
@@ -83,9 +80,6 @@ extern void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD,
 extern void SetIconBoxInfo (WmWorkspaceData *pWS, ClientData *pCD);
 extern void SetNewBounds (IconBoxData *pIBD);
 extern void ShowClientIconState (ClientData *pCD, int newState);
-#ifdef WSM
-extern void UnmapIconBoxes (WmWorkspaceData *pWS);
-#endif /* WSM */
 extern void UpdateIncrements (Widget sWidget, IconBoxData *pIBD,
 			      XConfigureEvent *event);
 extern String WmXmStringToString (XmString xmString);

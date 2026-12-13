@@ -35,11 +35,7 @@ extern "C" {
 #define _XmDragCancel(dc) ((*((XmDragContextClass)XtClass(dc))->drag_class.cancel)(dc))
 #define _XmDCtoDD(dc) ((XmDisplay)XtParent(dc))
 #define _XmDRAG_MASK_BASE (ButtonPressMask | ButtonReleaseMask | ButtonMotionMask)
-#ifdef DRAG_USE_MOTION_HINTS
-#  define _XmDRAG_GRAB_MASK (_XmDRAG_MASK_BASE PointerMotionHintMask)
-#else
 #  define _XmDRAG_GRAB_MASK _XmDRAG_MASK_BASE
-#endif /* _XmDRAG_USE_MOTION_HINTS */
 #define _XmDRAG_EVENT_MASK(dc) \
   ((((XmDragContext)dc)->drag.trackingMode == XmDRAG_TRACK_WM_QUERY) ? \
        (_XmDRAG_GRAB_MASK | EnterWindowMask | LeaveWindowMask) : \

@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Display.c /main/23 1997/06/18 17:36:59 samborn $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "ColorI.h"
 #include "ColorObjI.h"
 #include "DisplayI.h"
@@ -1063,28 +1055,6 @@ void _XmSetThickness(Widget widget, int offset, XrmValue *value)
   }
   else {
     thickness = 2;
-  }
-  value->addr = (XPointer)&thickness;
-}
-
-/**********************************************************************
- *
- * _XmSetThicknessDefault0
- * This procedure is called as the resource default XtRCallProc
- * to default the shadow and highlight thickness resources.  If
- * enablethinThickness is true (CDE apps), the value is "1 pixel",
- * else defaults to "0".
- **********************************************************************/
-void _XmSetThicknessDefault0(Widget widget, int offset, XrmValue *value)
-{
-  XmDisplay xmDisplay;
-  static _Thread_local Dimension thickness;
-  xmDisplay = (XmDisplay)XmGetXmDisplay(XtDisplay(widget));
-  if (xmDisplay->display.enable_thin_thickness) {
-    thickness = 1;
-  }
-  else {
-    thickness = 0;
   }
   value->addr = (XPointer)&thickness;
 }

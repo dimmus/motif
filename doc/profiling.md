@@ -176,6 +176,13 @@ What the numbers say:
   3.78 M (24%); the dynamic loader 2.42 M (16%).  Motif's own share is
   small: the XmDisplay 0.92 M (6%, of which the virtual bindings
   0.50 M), the class initializations 0.6 M, the converters 0.27 M.
+  Since then `XmImRegister` no longer opens the input method: it is
+  opened when a widget first gets the keyboard focus (XmIm.c), so this
+  Compose-file parse is out of the startup of a program whose text
+  never gets the focus.  On the same probe, base → current tree:
+  instructions 55.9 M → 16.6 M, peak heap 1.28 MB → 400 KB,
+  allocations 14,673 → 4,227, wall time (median of 40 interleaved
+  starts) 34.0 ms → 19.6 ms.
 - `LD_DEBUG=statistics` cycle counts move by ±10% between runs here;
   the instruction counts are the reliable comparison.
 
@@ -286,14 +293,28 @@ scrolled list; the benchmark creates each item with
 | X requests | 5 per item | 5 per item |
 | Round trips | 0 per item | 0 per item |
 
-Half the cost of adding an item is updating the vertical ScrollBar:
+Half the cost of adding an item was updating the vertical ScrollBar:
 every addition calls `XtSetValues` on it (new maximum and slider size),
-which redraws it (`XmeDrawShadows`: the 5 requests per item).  Batching
-that update (once per burst of additions, or only when the slider
-changes) would halve the cost of filling a list; that is List.c, which
-another stream changes.  Each item also costs two allocations in
+which redrew it (`XmeDrawShadows`: the 5 requests per item).  XmScrollBar
+now redraws the slider only when its rectangle changes, and the size it
+computes rounds to the same pixels most of the time: filling the list
+sends 1,361 requests in all instead of 500,677, with no round trips
+where there had been 7, and `list-add` takes 1.11 µs per item instead of
+5.29 (`bench.py gate`, 15 interleaved rounds, against the tree before
+the change).  Each item still costs two allocations in
 `AddInternalElements` and one in `APIAddItems`, besides the two of the
-benchmark's string.
+benchmark's string, and its `XmStringCreateLocalized` the largest share
+of the time that is left (see [XmString creation](#xmstring-creation)).
+
+## XmString creation
+
+`xmstring-create` builds a compound string from ASCII text in a UTF-8
+locale.  `XmStringParseText` ran `mblen` on every byte, which for a
+byte below 0x80 in a single-byte or UTF-8 codeset is several times the
+cost of the rest of the loop: it now asks `nl_langinfo(CODESET)` once
+per string and reads such bytes directly (XmString.c).  15 interleaved
+gate rounds: 892 to 473 ns/op, −47 %; `xmstring-concat` −26 %.  Text
+that is not ASCII still goes through the conversion functions.
 
 ## mwm managing 200 clients
 
@@ -346,33 +367,32 @@ The profile (branch; master where it differs):
 The hotspots that this work did not change, because another stream
 owns the code or because they are outside Motif, by expected gain:
 
-1. **Opening the input method when an XmText is created**
-   (`XmImRegister` → `XOpenIM`, XmIm.c): 31% of the instructions of a
-   small program's startup, for parsing the Compose file of the locale;
-   opening it on the first focus-in instead would take it out of the
-   startup of every program with an editable text.
-2. **The ScrollBar update on every XmList addition**
-   (`SetVerticalScrollbar`, List.c): 49% of filling a list and its 5
-   requests per item.
-3. **XmList selection and deletion by value** (`UpdateSelection`,
+1. **XmList selection and deletion by value** (`UpdateSelection`,
    `ItemNumber`, `APIDeletePositions`, List.c): linear scans, about 2 ms
    per operation in a 100k list.
-4. **IconGadget cache** (`IconGCacheCompare`, IconG.c / Cache.c): 70% of
+2. **IconGadget cache** (`IconGCacheCompare`, IconG.c / Cache.c): 70% of
    creating 10,000 icons.
-5. **mwm** (not owned by another stream, but changes of behaviour
+3. **mwm** (not owned by another stream, but changes of behaviour
    rather than small fixes): `GetTimestamp` searching the event queue
    for its PropertyNotify and the `XSync` before it (one of them could
    go: `ManageWindow` already `XSync`s just before); redrawing the icon
    title of a window whose icon is not shown (17% of a title change; the
    icon is redrawn from its Expose when it is mapped, but the icon box
    and the workspace states need care).
-6. **XmString creation** (`XmStringParseText`, the locale conversion
-   per character, XmString.c), which dominates `xmstring-create` and a
-   third of `list-add`.
-7. **The text line table shift** after an edit in the middle of a long
+4. **XmString creation from non-ASCII text** (`XmStringParseText`, the
+   locale conversion per character, XmString.c), which dominates
+   `xmstring-concat` and much of `list-add`; the ASCII fast path covers
+   the rest.
+5. **The text line table shift** after an edit in the middle of a long
    XmText (`_XmTextUpdateLineTable`): bound by the installed
    `XmTextLineTableRec`.
-8. **Startup outside Motif**: the locale (`_XOpenLC`, 24%), and the
+6. **Startup outside Motif**: the locale (`_XOpenLC`, 24%), and the
    dynamic loader's binding of every import at startup under `-z now`
    (16%); `-z lazy` would trade the hardening for about 0.3 M
    instructions.
+
+Changed since this document was written (the sections above have the
+measurements): the input method is opened at the first focus instead of
+at the first text widget (1), XmScrollBar skips the slider redraw when
+its rectangle does not change (2), and the ASCII bytes of
+`XmStringParseText` no longer go through `mblen` (4).

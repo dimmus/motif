@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: WmWinInfo.c /main/18 1999/02/04 15:17:25 mgreess $"
-#endif
-#endif
 
 
 /*
@@ -48,9 +39,6 @@ static char rcsid[] = "$TOG: WmWinInfo.c /main/18 1999/02/04 15:17:25 mgreess $"
 
 #include <Xm/Xm.h>
 #include <X11/Xlocale.h>
-#ifdef PANELIST
-#include "WmPanelP.h"
-#endif /* PANELIST */
 
 #define makemult(a, b) ((b==1) ? (a) : (((int)((a) / (b))) * (b)) )
 
@@ -70,19 +58,8 @@ static char rcsid[] = "$TOG: WmWinInfo.c /main/18 1999/02/04 15:17:25 mgreess $"
 #include "WmMenu.h"
 #include "WmProperty.h"
 #include "WmResource.h"
-#ifdef WSM
-#include "WmWrkspace.h"
-#endif /* WSM */
 #include "WmWinList.h"
-#ifdef WSM
-#include "WmPresence.h"
-#endif /* WSM */
 #include "WmXSMP.h"
-
-#ifdef PANELIST
-static void AdjustSlideOutGeometry (ClientData *pCD);
-static void FixSubpanelEmbeddedClientGeometry (ClientData *pCD);
-#endif /* PANELIST */
 
 #if XM_MSGCAT
 # define LOCALE_MSG GETMESSAGE(70, 7, "[XmbTextPropertyToTextList]:\n     Locale (%.100s) not supported. (Check $LANG).")
@@ -93,9 +70,6 @@ static void FixSubpanelEmbeddedClientGeometry (ClientData *pCD);
 /*
  * Global Variables:
  */
-#ifdef WSM
-WmWorkspaceData *pIconBoxInitialWS;
-#endif /* WSM */
 
 
 
@@ -154,23 +128,13 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->clientID = ++(pSD->clientCounter);
     pCD->clientFlags = WM_INITIALIZATION;
     pCD->iconFlags = 0;
-#ifndef WSM
     pCD->pIconBox = NULL;
-#endif /* WSM */
     pCD->thisIconBox = NULL;
-#ifdef PANELIST
-    pCD->pECD = NULL;
-    pCD->pPRCD = NULL;
-    pCD->pSOR = NULL;
-#endif /* PANELIST */
     pCD->wmUnmapCount = 0;
     pCD->transientFor = (Window)0L;
     pCD->transientLeader = NULL;
     pCD->transientChildren = NULL;
     pCD->transientSiblings = NULL;
-#ifdef WSM
-    pCD->primaryStackPosition = 0;
-#endif /* WSM */
     pCD->fullModalCount = 0;
     pCD->primaryModalCount = 0;
     pCD->focusPriority = 0;
@@ -180,14 +144,10 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->clientClass = NULL;
     pCD->clientName = NULL;
     pCD->clientFrameWin = (Window)0L;
-#ifndef WSM
     pCD->iconFrameWin = (Window)0L;
-#endif /* WSM */
     pCD->iconWindow = (Window)0L;
     pCD->iconPixmap = (Pixmap)0L;
-#ifndef WSM
     pCD->iconPlace = NO_ICON_PLACE;
-#endif /* WSM */
     pCD->clientProtocols = NULL;
     pCD->clientProtocolCount = 0;
     pCD->mwmMessages = NULL;
@@ -196,14 +156,6 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->clientCmapIndex = 0;
     pCD->clientCmapFlagsInitialized = FALSE;
     pCD->systemMenuSpec = NULL;
-#ifdef WSM
-    pCD->putInAll = False;
-    pCD->pWorkspaceHints = NULL;
-    pCD->numInhabited = 0;
-    pCD->pWsList = NULL;
-    pCD->dtwmFunctions = DtWM_FUNCTION_OCCUPY_WS;
-    pCD->dtwmBehaviors = 0L;
-#endif /* WSM */
     pCD->paInitialProperties = NULL;
     pCD->numInitialProperties = 0;
 
@@ -247,21 +199,7 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
     if (manageFlags & MANAGEW_WM_CLIENTS)
     {
-#ifdef WSM
-        WmWorkspaceData *pWS;
-
-	if (manageFlags & MANAGEW_ICON_BOX)
-	{
-	    pWS = pIconBoxInitialWS;
-	}
-	else
-	{
-	    pWS = pSD->pActiveWS;
-	}
-	return (GetWmClientInfo (pWS, pCD, manageFlags));
-#else /* WSM */
 	return (GetWmClientInfo (pSD->pActiveWS, pCD, manageFlags));
-#endif /* WSM */
     }
 
 
@@ -334,30 +272,6 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     ProcessSmClientID (pCD);
     ProcessWmSaveHint (pCD);
 
-#ifdef WSM
-    /*
-     *  Set client's workspace information.  NOTE: this also may
-     *  set the geometry, initial state, etc.  For Sm-aware clients,
-     *  this info will be in private DB; for older clients, it will
-     *  be contained in the screen's pDtSessionItems.
-     */
-    if (!GetClientWorkspaceInfo (pCD, manageFlags))
-    {
-	XtFree ((char *)pCD);
-	return (NULL);
-    }
-
-    /*
-     *  Restore client's per-workspace icon information.
-     */
-    LoadClientIconPositions(pCD);
-
-    /*
-     * Retrieve and process _DT_WM_HINTS client window property
-     * (results are used in ProcessMwmHints)
-     */
-    ProcessDtWmHints (pCD);
-#else
 
     /*
      * For Sm-aware clients, retrieve geometry and initial state
@@ -365,7 +279,6 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
      */
     FindClientDBMatch(pCD, (char **)NULL);
 
-#endif /* WSM */
 
     /*
      * Retrieve and process M_CLIENT_DECOR client window property info:
@@ -494,9 +407,6 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 
 {
     Pixmap 	iconBitmap;
-#ifdef WSM
-int i;
-#endif /* WSM */
 
     /*
      * Set up the client class and name for resource retrieval.
@@ -582,38 +492,9 @@ int i;
         }
     }
 
-#ifdef WSM
-    /*
-     * Allocate initial workspace ID list
-     * fill with NULL IDs
-     */
-    if ((pCD->pWsList = (WsClientData *)
-	    XtMalloc(pCD->pSD->numWorkspaces * sizeof(WsClientData))) == NULL)
-    {
-	XtWarning (((char *)GETMESSAGE(70, 2, "Insufficient memory for client data")));
-	return (NULL);
-    }
-    pCD->sizeWsList = pCD->pSD->numWorkspaces;
-    for (i = 0; i < pCD->pSD->numWorkspaces; i++)
-    {
-	pCD->pWsList[i].wsID = NULL;
-	pCD->pWsList[i].iconPlace = NO_ICON_PLACE;
-	pCD->pWsList[i].iconX = 0;
-	pCD->pWsList[i].iconY = 0;
-	pCD->pWsList[i].iconFrameWin = (Window)0L;
-	pCD->pWsList[i].pIconBox = NULL;
-    }
-    /*
-     * Internally managed clients must be specifically inserted
-     * into workspaces the first time by calling
-     * PutClientIntoWorkspace.
-     */
-    pCD->numInhabited = 0;
-#else /* WSM */
     pCD->iconPlace = NO_ICON_PLACE;
     pCD->iconX = 0;
     pCD->iconY = 0;
-#endif /* WSM */
     pCD->windowGroup = 0L;
 #ifndef NO_OL_COMPAT
     pCD->bPseudoTransient = False;
@@ -649,21 +530,6 @@ int i;
         if (manageFlags & MANAGEW_ICON_BOX)
         {
             pCD->clientFunctions &= ICON_BOX_FUNCTIONS;
-#ifdef WSM
-	    pCD->dtwmFunctions &= ~DtWM_FUNCTION_OCCUPY_WS;
-#endif /* WSM */
-#ifdef PANELIST
-	    if (wmGD.useFrontPanel && pCD->pSD->iconBoxControl)
-	    {
-		/*
-		 * If there's a front panel button for the icon
-		 * box, then use it to "hide" the box on "close"
-		 */
-		pCD->clientFunctions &= ~MWM_FUNC_MINIMIZE;
-		pCD->clientFunctions |= MWM_FUNC_CLOSE;
-	    }
-#else /* PANELIST */
-#endif /* PANELIST */
         }
 
 
@@ -743,9 +609,6 @@ int i;
             XtWarning (((char *)GETMESSAGE(70, 3, "Couldn't make icon box")));
 	    return (NULL);
         }
-#ifdef WSM
-	PutClientIntoWorkspace (pWS, pCD);
-#endif /* WSM */
     }
     else if (manageFlags & MANAGEW_CONFIRM_BOX)
     {
@@ -767,9 +630,6 @@ int i;
         pCD->widthInc = 1;
         pCD->heightInc = 1;
         pCD->clientFlags |= CONFIRM_BOX;
-#ifdef WSM
-	PutClientIntoWorkspace (ACTIVE_WS, pCD);
-#endif /* WSM */
     }
 
     /*
@@ -800,7 +660,6 @@ int i;
 
     if (manageFlags & MANAGEW_ICON_BOX)
     {
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 	/** BEGIN FIX CR 6941 **/
 	MenuItem *iconBoxMenuItems, *lastItem;
 
@@ -832,13 +691,6 @@ int i;
 				pCD->systemMenuSpec, NULL);
 	}
 	/** END FIX CR 6941 **/
-#else
-	pCD->systemMenuSpec =
-	    MAKE_MENU (PSD_FOR_CLIENT(pCD), pCD, pCD->systemMenu,
-		       F_CONTEXT_WINDOW, F_CONTEXT_WINDOW|F_CONTEXT_ICON,
-		       GetIconBoxMenuItems(PSD_FOR_CLIENT(pCD)),
-		       TRUE);
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
     }
 
 
@@ -893,14 +745,8 @@ ProcessWmClass (ClientData *pCD)
     XClassHint classHint;
 
 
-#ifdef PORT_OLDXLIB
-    classHint.res_class = "";
-    classHint.res_name = "";
-    XGetClassHint (DISPLAY, pCD->client, &classHint);
-#else
     if ((HasProperty (pCD, XA_WM_CLASS)) &&
 	(XGetClassHint (DISPLAY, pCD->client, &classHint)))
-#endif
     {
 	/* the WM_CLASS property exists for the client window */
 	pCD->clientClass = classHint.res_class;
@@ -1112,11 +958,6 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
     long flags;
     Pixmap iconPixmap;
     Pixmap iconMask;
-#ifdef WSM
-    WmWorkspaceData *pWsTmp;
-    WsClientData *pWsc;
-    int iws;
-#endif /* WSM */
     int tmpIconX, tmpIconY;
 
 
@@ -1243,13 +1084,6 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
         }
 
 
-#ifdef WSM
-	if (!ClientInWorkspace (PSD_FOR_CLIENT(pCD)->pActiveWS, pCD))
-	{
-	    pCD->clientState |= UNSEEN_STATE;
-	}
-#endif /* WSM */
-
 
         /*
 	 * If an icon is to be made for the client then ...
@@ -1352,49 +1186,6 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
             {
 	        pCD->iconFlags |= ICON_HINTS_POSITION;
 	        if (wmGD.iconAutoPlace)
-#ifdef WSM
-	        {
-		    /*
-		     * Initialize icon placement data in all inhabited
-		     * workspaces
-		     */
-		    for (iws = 0; iws< pCD->numInhabited; iws++)
-		    {
-			pWsc = &(pCD->pWsList[iws]);
-			if (pWsTmp=GetWorkspaceData(pCD->pSD, pWsc->wsID))
-			{
-			    tmpIconX = (pCD->clientFlags & SM_ICON_X) ?
-			      pWsc->iconX : pXWMHints->icon_x;
-			    tmpIconY = (pCD->clientFlags & SM_ICON_Y) ?
-			      pWsc->iconY : pXWMHints->icon_y;
-			    pWsc->iconPlace =
-				FindIconPlace (pCD, &(pWsTmp->IPData),
-					       tmpIconX, tmpIconY);
-			    if (pWsc->iconPlace != NO_ICON_PLACE)
-			    {
-				CvtIconPlaceToPosition ( &(pWsTmp->IPData),
-				    pWsc->iconPlace,
-				    &pWsc->iconX,
-				    &pWsc->iconY);
-			    }
-			}
-		    }
-		}
-	        else
-	        {
-		    for (iws = 0; iws< pCD->numInhabited; iws++)
-		    {
-			pWsc = &(pCD->pWsList[iws]);
-			if (pWsTmp=GetWorkspaceData(pCD->pSD, pWsc->wsID))
-			{
-			    if (!(pCD->clientFlags & SM_ICON_X))
-				pWsc->iconX = pXWMHints->icon_x;
-			    if (!(pCD->clientFlags & SM_ICON_Y))
-				pWsc->iconY = pXWMHints->icon_y;
-			}
-		    }
-                }
-#else /* WSM */
 	        {
 		    tmpIconX = (pCD->clientFlags & SM_ICON_X) ?
 		      pCD->iconX : pXWMHints->icon_x;
@@ -1416,29 +1207,14 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 		    if (!(pCD->clientFlags & SM_ICON_Y))
 			pCD->iconY = pXWMHints->icon_y;
                 }
-#endif /* WSM */
 	    }
 	    else
 	    {
 	        if (wmGD.iconAutoPlace)
 	        {
-#ifdef WSM
-		    /*
-		     * Initialize icon placement data in all inhabited
-		     * workspaces
-		     */
-		    for (iws = 0; iws< pCD->numInhabited; iws++)
-		    {
-			pWsc = &(pCD->pWsList[iws]);
-			pWsc->iconPlace = NO_ICON_PLACE;
-			pWsc->iconX = 0;
-			pWsc->iconY = 0;
-		    }
-#else /* WSM */
 		    pCD->iconPlace = NO_ICON_PLACE;
 		    pCD->iconX = 0;
 		    pCD->iconY = 0;
-#endif /* WSM */
 	        }
 	    }
 	}
@@ -2321,11 +2097,7 @@ WmICCCMToXmString (XTextProperty *wmNameProp)
   xms_return = xmsTable[0];
   for (i = 1; i < nStrings; i++)
   {
-#ifdef CONCAT_TEXTLIST
-      xms_return = XmStringConcatAndFree(xms_return, xmsTable[i]);
-#else
       XmStringFree(xmsTable[i]);
-#endif /* CONCAT_TEXTLIST */
   }
   XtFree((char *)xmsTable);
 
@@ -2421,12 +2193,7 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
      * If this is a tear-off menu, then make sure title text is not clipped
      */
 
-#ifdef PANELIST
-    if ((pCD->window_status & MWM_TEAROFF_WINDOW) ||
-        (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL))
-#else /* PANELIST */
     if (pCD->window_status & MWM_TEAROFF_WINDOW)
-#endif /* PANELIST */
     {
 	unsigned int boxdim = TitleBarHeight (pCD);
 	unsigned long decor = pCD->decor;
@@ -2442,9 +2209,6 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
 	 * Calculations derived from GetTextBox() and GetFramePartInfo()
 	 */
 	minWidth = GetClientTitleWidth(pCD, fontList) +
-#ifdef PANELIST
-	    ((pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL) ? 4 : 0) +
-#endif /* PANELIST */
 			    ((decor & MWM_DECOR_MENU) ? boxdim : 0) +
 			    ((decor & MWM_DECOR_MINIMIZE) ? boxdim : 0) +
 			    ((decor & MWM_DECOR_MAXIMIZE) ? boxdim : 0) +
@@ -2455,108 +2219,9 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
 	{
 	    pCD->minWidth = minWidth;
 	}
-#ifdef PANELIST
-	if ((pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL) &&
-            (pCD->clientWidth < pCD->minWidth))
-	{
-	    FixSubpanelEmbeddedClientGeometry (pCD);
-	}
-#endif /* PANELIST */
     }
 
 } /* END OF FUNCTION ProcessWmWindowTitle */
-
-#ifdef PANELIST
-
-/*************************************<->*************************************
- *
- *  FixSubpanelEmbeddedClientGeometry ( pCD )
- *
- *
- *  Description:
- *  -----------
- *  This function adjusts the embedded clients in a subpanel if the
- *  geometry of the subpanel is adjusted.
- *
- *
- *  Inputs:
- *  ------
- *  pCD		- pointer to client data structure
- *
- *
- *  Outputs:
- *  -------
- *
- *  Comment:
- *  -------
- *  Only handles change in width right now.
- *
- *************************************<->***********************************/
-
-static void
-FixSubpanelEmbeddedClientGeometry (ClientData *pCD)
-{
-    WmScreenData *pSD = PSD_FOR_CLIENT(pCD);
-    Widget wSubpanel;
-    Arg    al[5];
-    int    ac;
-
-    /*
-     * Get the widget for the subpanel
-     */
-    wSubpanel = WmPanelistWindowToSubpanel (DISPLAY1, pCD->client);
-
-    if (pSD->wPanelist && wSubpanel)
-    {
-	WmFpEmbeddedClientData  *pECD;
-	int i;
-
-	/*
-	 * set new shell width to minimum width
-	 */
-	if (pCD->clientWidth < pCD->minWidth)
-	{
-	    ac = 0;
-	    XtSetArg (al[ac], XmNwidth, pCD->minWidth);	ac++;
-	    XtSetValues (wSubpanel, al, ac);
-	}
-
-	/*
-	 * Cause update of client geometries.
-	 */
-/*	WmPanelistSetClientGeometry (pSD->wPanelist);   */
-
-	/*
-	 * Update all affected reparented controls.
-	 */
-
-	for (i=0; i<pSD->numEmbeddedClients; i++)
-	{
-	    pECD =  &(((WmFpEmbeddedClientData *) pSD->pECD)[i]);
-
-	    if (pECD->pCD)
-	    {
-		ClientData *pCD2 = pECD->pCD;
-
-		if ((pCD2->clientWidth !=  pECD->width) ||
-		    (pCD2->clientHeight != pECD->height) ||
-		    (pCD2->clientX != pECD->x) ||
-		    (pCD2->clientY != pECD->y))
-		{
-		    pCD2->clientX = pECD->x;
-		    pCD2->clientY = pECD->y;
-		    pCD2->clientWidth = pECD->width;
-		    pCD2->clientHeight = pECD->height;
-
-		    XMoveResizeWindow (DISPLAY1, pCD2->client,
-			pECD->x, pECD->y, pECD->width, pECD->height);
-		}
-	    }
-	}
-    }
-} /* END OF FUNCTION FixEmbeddedClientGeometry */
-
-#endif /* PANELIST */
 
 
 /*************************************<->*************************************
@@ -2725,9 +2390,6 @@ ProcessWmTransientFor (ClientData *pCD)
 void
 MakeSystemMenu (ClientData *pCD)
 {
-#if defined(MWM_QATS_PROTOCOL)
-    MenuItem *lastItem;
-#endif /* MWM_QATS_PROTOCOL */
 
     pCD->mwmMenuItems = GetMwmMenuItems(pCD);
     pCD->systemMenuSpec =
@@ -2748,48 +2410,6 @@ MakeSystemMenu (ClientData *pCD)
 		    F_CONTEXT_WINDOW|F_CONTEXT_ICON, pCD->mwmMenuItems, TRUE);
     }
 #endif
-
-#if defined(MWM_QATS_PROTOCOL)
-    /* Added to fix CDExc23338
-     * Not sure what the MWM_QATS_PROTOCOL is trying to accomplish here,
-     * but this code is causing the system menu to loose it's default
-     * actions whenever client defined actions are added.  I thought
-     * it prudent to minimize the changes.  It could be that the
-     * #if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
-     * should be
-     * #if ((!defined(WSM)) && defined(MWM_QATS_PROTOCOL))
-     * throughout the wm code, but I am loath to make such a change
-     * without any documentation.
-     */
-
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
-    /** BEGIN FIX CR 6941 **/
-
-    /* if we still don't have a menu spec, then just abort. */
-    if (pCD->systemMenuSpec == NULL)
-      return;
-
-    pCD->systemMenuSpec = DuplicateMenuSpec(pCD->systemMenuSpec);
-    XtFree(pCD->systemMenuSpec->name);
-    pCD->systemMenuSpec->name = XtNewString("ProtocolsMenu");
-
-    /* Find the last menu item in the menu spec's list. */
-    for (lastItem = pCD->systemMenuSpec->menuItems;
-	 lastItem->nextMenuItem != (MenuItem *) NULL;
-	 lastItem = lastItem->nextMenuItem)
-      /*EMPTY*/;
-    lastItem->nextMenuItem = pCD->mwmMenuItems;
-
-    /* Now recreate the menu widgets since we've appended the
-       protocol menu items */
-    DestroyMenuSpecWidgets(pCD->systemMenuSpec);
-    pCD->systemMenuSpec->menuWidget =
-      CreateMenuWidget (PSD_FOR_CLIENT(pCD), pCD, "ProtocolsMenu",
-			PSD_FOR_CLIENT(pCD)->screenTopLevelW, TRUE,
-			pCD->systemMenuSpec, NULL);
-    /** END FIX CR 6941 **/
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
-#endif /* defined(MWM_QATS_PROTOCOL) */
 
 } /* END OF FUNCTION MakeSystemMenu */
 
@@ -2991,9 +2611,6 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
     Boolean rval = False;
     int xoff, yoff;
     int origX, origY, origWidth, origHeight;
-#ifdef WSM
-    int iwsc;
-#endif /* WSM */
 
 
     /*
@@ -3024,11 +2641,7 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
         (manageFlags == MANAGEW_NORMAL) &&
 	!(pCD->clientFlags & CLIENT_TRANSIENT) &&
 	(pCD->inputMode != MWM_INPUT_SYSTEM_MODAL) &&
-#ifdef WSM
-	(ClientInWorkspace(PSD_FOR_CLIENT(pCD)->pActiveWS, pCD)))
-#else /* WSM */
 	(PSD_FOR_CLIENT(pCD) == ACTIVE_PSD))
-#endif /* WSM */
     {
 	/*
 	 * Interactively place the window on the screen.
@@ -3101,22 +2714,6 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
      */
 
 
-#ifdef WSM
-#ifdef PANELIST
-    if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL)
-    {
-	if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUB_RESTORED)
-	{
-	    SetFrameInfo (pCD);
-	}
-	else
-	{
-	    AdjustSlideOutGeometry (pCD);
-	}
-    }
-    else
-#endif /* PANELIST */
-#endif /* WSM */
     if (((wmGD.positionOnScreen) && !interactivelyPlaced) &&
 	(!(pCD->clientFlags & (SM_X | SM_Y))))
     {
@@ -3137,25 +2734,12 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
 
     if (!wmGD.iconAutoPlace)
     {
-#ifdef WSM
-	if (!(pCD->iconFlags & ICON_HINTS_POSITION))
-	{
-	    for (iwsc=0; iwsc<pCD->numInhabited; iwsc++)
-	    {
-		pCD->pWsList[iwsc].iconX = pCD->clientX;
-		pCD->pWsList[iwsc].iconY = pCD->clientY;
-		PlaceIconOnScreen (pCD, &pCD->pWsList[iwsc].iconX,
-					&pCD->pWsList[iwsc].iconY);
-	    }
-	}
-#else /* WSM */
 	if (!(pCD->iconFlags & ICON_HINTS_POSITION))
 	{
 	    pCD->iconX = pCD->clientX;
 	    pCD->iconY = pCD->clientY;
 	}
 	PlaceIconOnScreen (pCD, &pCD->iconX, &pCD->iconY);
-#endif /* WSM */
     }
 
     /*
@@ -3171,97 +2755,6 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
     return (rval);
 
 } /* END OF FUNCTION InitClientPlacement */
-
-#ifdef PANELIST
-
-/******************************<->*************************************
- *
- * void AdjustSlideOutGeometry (pCD)
- *
- *  Description:
- *  -----------
- *  Adjusts the geometry of the slide out panel
- *
- *  Inputs:
- *  ------
- *  pCD = pointer to a client data of slide out
- *
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *  Subpanel is to appear above or below the front panel, centered
- *  on the vertical axis of the spawning control.
- ******************************<->***********************************/
-static void
-AdjustSlideOutGeometry ( ClientData *pCD)
-{
-    ClientData  *pCD_FP = NULL;
-    WmPanelistObject  pPanelist;
-
-    pCD->slideDirection = SLIDE_NORTH;	/* assume up for now */
-    pPanelist = (WmPanelistObject) pCD->pSD->wPanelist;
-    (void) XFindContext (DISPLAY, XtWindow(O_Shell(pPanelist)),
-		  wmGD.windowContextType, (XtPointer *)&pCD_FP);
-
-    if (pCD_FP)
-    {
-	/*
-	* Adjust slide up position if coming from front
-	* panel.
-	* (Assumes no nesting of panels !!!)
-	* (Assumes horizontal oriented front panel!!!)
-	*/
-	if (pCD->transientLeader == pCD_FP)
-	{
-	    /*
-	     * Subpanel should be sort-of centered already,
-	     * adjust by width of window manager frame.
-	     */
-	    pCD->clientX -= pCD->frameInfo.lowerBorderWidth;
-
-	    /*
-	     * Adjust to slide up above front panel.
-	     */
-	    pCD->clientY = pCD_FP->frameInfo.y -
-			 pCD->frameInfo.lowerBorderWidth -
-			 pCD->clientHeight + 3;
-
-/*  RICK -- added the (+ 3)  */
-
-
-	    if (pCD->clientY < 0)
-	    {
-		/*
-		 * Adjust to slide down below front panel.
-		 */
-	        pCD->clientY = pCD_FP->frameInfo.y +
-			     pCD_FP->frameInfo.height +
-			     pCD->frameInfo.titleBarHeight +
-			     pCD->frameInfo.upperBorderWidth - 3;
-	        pCD->slideDirection = SLIDE_SOUTH;
-/*  RICK -- added the (- 3)  */
-	    }
-
-	    if ((pCD->clientY + pCD->clientHeight +
-		   pCD->frameInfo.lowerBorderWidth) >
-		XDisplayHeight (DISPLAY, pCD->pSD->screen))
-	    {
-	       /*
-		* If the bottom of the slide-up is off the bottom
-		* of the screen, then don't slide, just pop it up.
-		*/
-	       pCD->slideDirection = SLIDE_NOT;
-	    }
-
-	    PlaceFrameOnScreen (pCD, &pCD->clientX, &pCD->clientY,
-		    pCD->clientWidth, pCD->clientHeight);
-        }
-	SetFrameInfo (pCD);
-    }
-}
-#endif  /* PANELIST */
 
 
 /*************************************<->*************************************
@@ -4038,18 +3531,6 @@ ProcessMwmHints (ClientData *pCD)
 	{
 	    pCD->clientFunctions = WM_FUNC_ALL;
 	}
-#ifdef PANELIST
-        if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL)
-	{
-	    pCD->clientFunctions &= WM_FUNC_SUBPANEL_DEFAULT;
-	    pCD->dtwmFunctions &= ~DtWM_FUNCTION_OCCUPY_WS;
-	}
-        else if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_PANEL)
-	{
-	    pCD->clientFunctions &= WM_FUNC_PANEL_DEFAULT;
-	    pCD->dtwmFunctions &= ~DtWM_FUNCTION_OCCUPY_WS;
-	}
-#endif /* PANELIST */
     }
 
     if (pCD->clientDecoration & WM_DECOR_DEFAULT)
@@ -4062,16 +3543,6 @@ ProcessMwmHints (ClientData *pCD)
 	{
 	    pCD->clientDecoration = WM_DECOR_ALL;
 	}
-#ifdef PANELIST
-        if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL)
-	{
-	    pCD->clientDecoration = pCD->pSD->subpanelDecoration;
-	}
-        else if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_PANEL)
-	{
-	    pCD->clientDecoration &= WM_DECOR_PANEL_DEFAULT;
-	}
-#endif /* PANELIST */
     }
 
 
@@ -4168,18 +3639,6 @@ ProcessMwmHints (ClientData *pCD)
 	ProcessOLDecoration (pCD);
     }
 #endif /* NO_OL_COMPAT */
-
-#ifdef WSM
-    /*
-     * If primary window can't move between workspaces, then
-     * secondary window shouldn't either.
-     */
-    if (pCD->transientLeader &&
-	!(pCD->transientLeader->dtwmFunctions & DtWM_FUNCTION_OCCUPY_WS))
-    {
-	pCD->dtwmFunctions &= ~DtWM_FUNCTION_OCCUPY_WS;
-    }
-#endif /* WSM */
 
     /*
      * Fix up functions based on system modal settings.  System modal

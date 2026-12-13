@@ -25,9 +25,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -494,14 +491,9 @@ XmString XmCvtCTToXmString(const char *text)
  * in the XmString. Note that the MIT sample implementation
  * does not deal with direction control sequences...
  */
-#ifdef XLIB_HANDLES_DIRECTION
-  ctx->dirstack[0] = ct_Dir_StackEmpty;
-  ctx->dirsp = 0;
-#else
   ctx->dirstack[0] = ct_Dir_StackEmpty;
   ctx->dirstack[1] = ct_Dir_LeftToRight;
   ctx->dirsp = 1;
-#endif
   ctx->encoding = NULL;
   ctx->encodinglen = 0;
   ctx->item = NULL;
@@ -888,14 +880,9 @@ static Boolean cvtTextToXmString(XrmValue *from, XrmValue *to)
  * in the XmString. Note that the MIT sample implementation
  * does not deal with direction control sequences...
  */
-#ifdef XLIB_HANDLES_DIRECTION
-  ctx->dirstack[0] = ct_Dir_StackEmpty;
-  ctx->dirsp = 0;
-#else
   ctx->dirstack[0] = ct_Dir_StackEmpty;
   ctx->dirstack[1] = ct_Dir_LeftToRight;
   ctx->dirsp = 1;
-#endif
   ctx->encoding = NULL;
   ctx->encodinglen = 0;
   ctx->item = NULL;
@@ -1870,11 +1857,7 @@ static Boolean cvtXmStringToText(XrmValue *from, XrmValue *to)
  * in the XmString. Note that the MIT sample implementation
  * does not deal with direction control sequences...
  */
-#ifdef XLIB_HANDLES_DIRECTION
-  ct_Direction prev_direction = ct_Dir_Undefined;
-#else
   ct_Direction prev_direction = ct_Dir_LeftToRight;
-#endif
   ct_Charset prev_charset = cs_Latin1;
   XmStringComponentType comp;
   unsigned int len;

@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: DragICC.c /main/14 1997/06/18 17:38:07 samborn $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "DisplayI.h"
 #include "DragBSI.h"
 #include "DragICCI.h"
@@ -444,17 +436,11 @@ static Boolean _XmICCCallbackToXdndEvent(Display *display,
          * XdndPosition for every motion (the rectangle is empty).
          */
         accepted = motion->dropSiteStatus == XmVALID_DROP_SITE && motion->operation != XmDROP_NOOP;
-#ifdef DEBUG_XDND
-        printf("-> xdndStatus (accepted: %d op: %d)\n", accepted, motion->operation);
-#endif
         ev->message_type = XInternAtom(display, "XdndStatus", False);
         ev->data.l[1] = 2 | (accepted ? 1 : 0);
         ev->data.l[4] = accepted ? (long)XdndOperationToAction(display, motion->operation) : None;
         return True;
       case XmCR_DROP_SITE_LEAVE:
-#ifdef DEBUG_XDND
-        puts("-> xdndStatus (leave)");
-#endif
         ev->message_type = XInternAtom(display, "XdndStatus", False);
         ev->data.l[1] = 2;
         ev->data.l[4] = None;
@@ -470,9 +456,6 @@ static Boolean _XmICCCallbackToXdndEvent(Display *display,
         ForgetXdndState(display, &xdndSourceContext, window);
         /* version 5: whether the drop succeeded, and the action done */
         accepted = finish->completionStatus == XmDROP_SUCCESS;
-#ifdef DEBUG_XDND
-        printf("-> xdndFinished (%d op: %d)\n", accepted, finish->operation);
-#endif
         ev->message_type = XInternAtom(display, "XdndFinished", False);
         ev->data.l[1] = accepted ? 1 : 0;
         ev->data.l[2] = accepted ? (long)XdndOperationToAction(display, finish->operation) : None;
@@ -494,23 +477,14 @@ static Boolean _XmICCCallbackToXdndEvent(Display *display,
         version = xdnd_version;
       if (version < xdnd_version_min)
         version = xdnd_version_min;
-#ifdef DEBUG_XDND
-      printf("-> xdndEnter from:0x%lx to:0x%lx version %ld\n", src_window, window, version);
-#endif
       ev->message_type = XInternAtom(display, "XdndEnter", False);
       ev->data.l[1] = (version << 24) | 1;
       return True;
     case XmCR_TOP_LEVEL_LEAVE:
-#ifdef DEBUG_XDND
-      printf("-> xdndLeave from:0x%lx to:0x%lx\n", src_window, window);
-#endif
       ev->message_type = XInternAtom(display, "XdndLeave", False);
       ForgetXdndState(display, &xdndTargetContext, window);
       return True;
     case XmCR_DRAG_MOTION:
-#ifdef DEBUG_XDND
-      printf("-> xdndPosition 0x%lx op: %d\n", src_window, motion->operation);
-#endif
       ev->message_type = XInternAtom(display, "XdndPosition", False);
       ev->data.l[2] = (long)((((unsigned long)motion->x & 0xffff) << 16) |
                              ((unsigned long)motion->y & 0xffff));
@@ -518,9 +492,6 @@ static Boolean _XmICCCallbackToXdndEvent(Display *display,
       ev->data.l[4] = (long)XdndOperationToAction(display, motion->operation);
       return True;
     case XmCR_DROP_START:
-#ifdef DEBUG_XDND
-      puts("-> xdndDrop");
-#endif
       ev->message_type = XInternAtom(display, "XdndDrop", False);
       ev->data.l[2] = (long)drop->timeStamp;
       return True;
@@ -602,9 +573,6 @@ static Boolean _XdndToMotifEvent(XClientMessageEvent *msgEv,
   callback->any.timeStamp = XtLastTimestampProcessed(display);
   if (type == XmICC_INITIATOR_EVENT) {
     if (message == XInternAtom(display, "XdndEnter", False)) {
-#ifdef DEBUG_XDND
-      puts("<- xdndEnter");
-#endif
       te->reason = XmCR_TOP_LEVEL_ENTER;
       te->window = peer;
       te->iccHandle = XInternAtom(display, "XdndSelection", False);
@@ -625,9 +593,6 @@ static Boolean _XdndToMotifEvent(XClientMessageEvent *msgEv,
       return True;
     }
     if (message == XInternAtom(display, "XdndLeave", False)) {
-#ifdef DEBUG_XDND
-      puts("<- xdndLeave");
-#endif
       tl->reason = XmCR_TOP_LEVEL_LEAVE;
       tl->window = peer;
       ForgetXdndState(display, &xdndSourceContext, peer);
@@ -635,9 +600,6 @@ static Boolean _XdndToMotifEvent(XClientMessageEvent *msgEv,
     }
     if (message == XInternAtom(display, "XdndPosition", False)) {
       Atom action = (Atom)msgEv->data.l[4];
-#ifdef DEBUG_XDND
-      printf("<- xdndPosition (action %lu)\n", action);
-#endif
       /*
        * The source asks for one action, which is the one operation it
        * allows: Motif computes the operation from the operations the
@@ -659,9 +621,6 @@ static Boolean _XdndToMotifEvent(XClientMessageEvent *msgEv,
     }
     if (message == XInternAtom(display, "XdndDrop", False)) {
       Time dropTime = (Time)((unsigned long)msgEv->data.l[2] & 0xffffffffUL);
-#ifdef DEBUG_XDND
-      puts("<- xdndDrop");
-#endif
       /*
        * The transfer must ask for XdndSelection at the time of the
        * drop (Qt, for one, finds the drag by it).  It is the time the
@@ -693,9 +652,6 @@ static Boolean _XdndToMotifEvent(XClientMessageEvent *msgEv,
   if (message == XInternAtom(display, "XdndStatus", False)) {
     accepted = (msgEv->data.l[1] & 1) != 0;
     op = accepted ? XdndActionToOperation(display, (Atom)msgEv->data.l[4]) : XmDROP_NOOP;
-#ifdef DEBUG_XDND
-    printf("<- xdndStatus (accepted %d op=%d)\n", accepted, op);
-#endif
     de->reason = XmCR_DROP_SITE_ENTER;
     de->x = -1;
     de->y = -1;
@@ -718,9 +674,6 @@ static Boolean _XdndToMotifEvent(XClientMessageEvent *msgEv,
       op = XmDROP_NOOP;
     }
     ForgetXdndState(display, &xdndTargetContext, peer);
-#ifdef DEBUG_XDND
-    printf("<- xdndFinished (accepted %d op=%d)\n", accepted, op);
-#endif
     df->reason = XmCR_DROP_FINISH;
     df->operation = op;
     df->operations = op;
@@ -1664,14 +1617,6 @@ static void PrintMessage(char c, xmICCMessageStruct *xmessage)
              xmessage->topLevelLeave.src_window);
       break;
     case XmCR_DRAG_MOTION:
-#  ifdef DEBUG_DRAG_MOTION
-      printf("%c ", c);
-      printf("Motion %x %x %x %x\n",
-             xmessage->dragMotion.flags,
-             xmessage->dragMotion.time,
-             xmessage->dragMotion.x,
-             xmessage->dragMotion.y);
-#  endif /* DEBUG_DRAG_MOTION */
       break;
     case XmCR_OPERATION_CHANGED:
       printf("%c ", c);

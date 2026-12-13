@@ -116,9 +116,7 @@ typedef struct _XmManagerPart {
   GC top_shadow_GC;
   GC bottom_shadow_GC;
   Widget initial_focus;
-#  ifndef XM_PART_BC
   XtCallbackList popup_handler_callback;
-#  endif
 } XmManagerPart;
 
 typedef struct _XmManagerRec {

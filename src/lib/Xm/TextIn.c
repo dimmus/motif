@@ -23,14 +23,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: TextIn.c /main/36 1999/01/27 16:10:29 mgreess $"
-#  endif
-#endif
 #include "BaseClassI.h"
 #include "DestI.h"
 #include "DisplayI.h"
@@ -589,38 +581,6 @@ static void CheckDisjointSelection(Widget w, XmTextPosition position, Time sel_t
 
 static Boolean PrintableString(XmTextWidget tw, char *str, int n)
 {
-#ifdef SUPPORT_ZERO_WIDTH
-  /* some locales (such as Thai) have characters that are
-   * printable but non-spacing. These should be inserted,
-   * even if they have zero width.
-   */
-  if (tw->text.char_size == 1) {
-    int i;
-    for (i = 0; i < n; i++) {
-      if (!isprint((unsigned char)str[i])) {
-        return False;
-      }
-    }
-    return True;
-  }
-  else {
-    /* tw->text.char_size > 1 */
-    int i, csize;
-    wchar_t wc;
-    for (i = 0, csize = mblen(str, tw->text.char_size); i < n;
-         i += csize, csize = mblen(&(str[i]), tw->text.char_size))
-    {
-      if (csize < 0)
-        return False;
-      if (mbtowc(&wc, &(str[i]), tw->text.char_size) <= 0)
-        return False;
-      if (!iswprint(wc)) {
-        return False;
-      }
-    }
-    return True;
-  }
-#else /* SUPPORT_ZERO_WIDTH */
   OutputData o_data = tw->text.output->data;
   if (o_data->use_fontset) {
     return (XmbTextEscapement((XFontSet)o_data->font, str, n) != 0);
@@ -635,7 +595,6 @@ static Boolean PrintableString(XmTextWidget tw, char *str, int n)
   else {
     return (XTextWidth(o_data->font, str, n) != 0);
   }
-#endif /* SUPPORT_ZERO_WIDTH */
 }
 
 static void SelfInsert(Widget w, XEvent *event, String *params, Cardinal *num_params)

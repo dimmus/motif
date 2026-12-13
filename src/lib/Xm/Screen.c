@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Screen.c /main/16 1997/06/18 17:41:50 samborn $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "DragIconI.h"
 #include "HashI.h"
 #include "ImageCachI.h"
@@ -250,18 +242,6 @@ static XtResource resources[] = {
      Offset(screen.insensitive_stipple_bitmap),
      XmRString,
      XmS50_foreground},
-#ifdef DEFAULT_GLYPH_PIXMAP
-    {XmNdefaultGlyphPixmap,
-     XmCDefaultGlyphPixmap,
-     /* if you move this one as a real pixmap,
-              change the code in the buttons as well,
-              move the copyplane into a copyarea */
-     XmRBitmap,
-     sizeof(Pixmap),
-     Offset(screen.default_glyph_pixmap),
-     XmRImmediate,
-     (XtPointer)XmUNSPECIFIED_PIXMAP},
-#endif
 };
 #undef Offset
 /***************************************************************************
@@ -467,20 +447,6 @@ static void Initialize(Widget requested_widget,
   xmScreen->screen.screenInfo = (XtPointer)XtNew(XmScreenInfo);
   ((XmScreenInfo *)(xmScreen->screen.screenInfo))->menu_state = (XtPointer)NULL;
   ((XmScreenInfo *)(xmScreen->screen.screenInfo))->destroyCallbackAdded = False;
-#ifdef DEFAULT_GLYPH_PIXMAP
-  if (xmScreen->screen.default_glyph_pixmap != XmUNSPECIFIED_PIXMAP) {
-    (void)XmeGetPixmapData(XtScreen(new_widget),
-                           xmScreen->screen.default_glyph_pixmap,
-                           NULL,
-                           NULL,
-                           NULL,
-                           NULL,
-                           NULL,
-                           NULL,
-                           &(xmScreen->screen.default_glyph_pixmap_width),
-                           &(xmScreen->screen.default_glyph_pixmap_height));
-  }
-#endif
 }
 
 /************************************************************************
@@ -1148,23 +1114,6 @@ Pixmap _XmGetInsensitiveStippleBitmap(Widget w)
   XmScreen xmScreen = (XmScreen)XmGetXmScreen(XtScreen(w));
   return (xmScreen->screen.insensitive_stipple_bitmap);
 }
-#ifdef DEFAULT_GLYPH_PIXMAP
-/**********************************************************************
- *
- *  _XmGetDefaultGlyphPixmap
- *
- **********************************************************************/
-Pixmap _XmGetDefaultGlyphPixmap(Screen *screen, unsigned int *width, unsigned int *height)
-{
-  XmScreen xmScreen;
-  xmScreen = (XmScreen)XmGetXmScreen(screen);
-  if (width)
-    *width = xmScreen->screen.default_glyph_pixmap_width;
-  if (height)
-    *height = xmScreen->screen.default_glyph_pixmap_height;
-  return (xmScreen->screen.default_glyph_pixmap);
-}
-#endif
 /*********************************************************************
  *
  *  XmGetXmScreen

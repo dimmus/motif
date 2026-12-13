@@ -24,20 +24,12 @@
 #ifndef _WM_DEBUG_
 #define _WM_DEBUG_
 
-#ifdef MWM_DEBUG
-
-# ifndef PRINT
-#   define PRINT printf
-# endif
-
-#else
 
 # ifndef PRINT
     static int noop (char *fmt, ...) { return 0; }
 #   define PRINT noop
 # endif
 
-#endif /* MWM_DEBUG */
 
 
 #endif /* _WM_DEBUG_ */

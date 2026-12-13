@@ -23,11 +23,6 @@
 /*
  * HISTORY
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$XConsortium: CntrbmI.h /main/5 1995/07/14 10:15:34 drk $"
-#  endif
-#endif
 #ifndef _XmCntrbmP_h
 #  define _XmCntrbmP_h
 #  ifdef __cplusplus

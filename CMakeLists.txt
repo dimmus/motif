@@ -86,8 +86,18 @@ set(XM_VERSION "${PROJECT_VERSION}")
 # Xm.  Bump MOTIF_SOVERSION again for any further ABI break (compare with
 # abidiff against the previous release), and record it in the release
 # notes.
-set(MOTIF_SOVERSION 5)
-set(MOTIF_LIBRARY_VERSION 5.0.0)
+#
+# SONAME 5 → 6: the backward-compatibility layer is gone.  The
+# Obso1_2.c, Obso2_0.c, ObsoStr.c and ObsoXme.c sources (the Motif 1.2
+# shims and the pre-2.0 _XmString format, 117 exported symbols among
+# them _XmStringDraw, _XmStringExtent, _XmProcessTraversal,
+# XmRegisterConverters and the class-ext record aliases), the
+# NO_XM_1_2_BC runtime fix-ups in Label, LabelG and List, and the
+# static-library workspace message code's place in the build (it moved
+# to mwm) are removed.  _XmGetColors and the text cursor functions keep
+# their exported names, with implementations from the modern sources.
+set(MOTIF_SOVERSION 6)
+set(MOTIF_LIBRARY_VERSION 6.0.0)
 
 
 # -----------------------------------------------------------------------------

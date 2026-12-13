@@ -22,9 +22,6 @@
  * Floor, Boston, MA 02110-1301 USA
  *
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "CallbackI.h"
 #include "ColorI.h"
 #include "ColorObjI.h"

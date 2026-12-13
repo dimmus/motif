@@ -35,6 +35,11 @@ set(MWM_SRCS
     WmInitWs.c
     WmMenu.c
     WmProtocol.c
+    # The wire format of the workspace messages, from the library that
+    # used to be built here (see src/lib/Wsm/CMakeLists.txt in the
+    # history).  Only what mwm uses is left of it.
+    ${CMAKE_SOURCE_DIR}/src/lib/Wsm/pack.c
+    ${CMAKE_SOURCE_DIR}/src/lib/Wsm/utm_send.c
 )
 
 set_source_files_properties(version.c
@@ -43,6 +48,7 @@ set_source_files_properties(version.c
 # Create mwm executable
 add_executable(mwm ${MWM_SRCS})
 
+# The workspace message headers the sources above include
 target_include_directories(mwm PRIVATE
     ${CMAKE_SOURCE_DIR}/src/lib/Wsm
 )
@@ -61,7 +67,6 @@ target_compile_definitions(mwm PRIVATE
 )
 
 target_link_libraries(mwm
-    Wsm
     Xm
     PkgConfig::MOTIF_XEXT
 )

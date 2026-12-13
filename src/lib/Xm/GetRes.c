@@ -25,9 +25,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "XmI.h"
 /********    Static Function Declarations    ********/
 static Cardinal GetSecResData(WidgetClass w_class, XmSecondaryResourceData **secResDataRtn);

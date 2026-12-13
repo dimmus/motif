@@ -20,17 +20,9 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$XConsortium: TearOffB.c /main/12 1996/03/06 17:09:22 pascale $"
-#  endif
-#endif
 /*
  * Include files & Static Routine Definitions
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "MapEventsI.h"
 #include "MessagesI.h"
 #include "RCMenuI.h"

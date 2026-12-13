@@ -19,9 +19,9 @@ test suite under Xvfb (skip it with `DEB_BUILD_OPTIONS=nocheck` or
 
 | Debian package   | RPM package    | Contents |
 |------------------|----------------|----------|
-| `libxm5`         | `motif`        | `libXm.so.5` |
-| `libmrm5`        | `motif`        | `libMrm.so.5` |
-| `libuil5`        | `motif`        | `libUil.so.5` |
+| `libxm6`         | `motif`        | `libXm.so.6` |
+| `libmrm6`        | `motif`        | `libMrm.so.6` |
+| `libuil6`        | `motif`        | `libUil.so.6` |
 | `libmotif-common`| `motif`        | the virtual key bindings (`/usr/share/X11/bindings`) |
 | `mwm`            | `motif`        | `mwm`, `xmbind`, `system.mwmrc` |
 | `uil`            | `motif`        | the UIL compiler `uil` |
@@ -29,7 +29,7 @@ test suite under Xvfb (skip it with `DEB_BUILD_OPTIONS=nocheck` or
 
 The Debian symbols files match every symbol of the version nodes
 (`(symver)XM_2.5` and so on), so a new version node needs a new line
-there.  The SONAME is 5 (`doc/abi-policy.md`): these packages install
+there.  The SONAME is 6 (`doc/abi-policy.md`): these packages install
 next to the `libxm4` of a distribution's Motif 2.3, and replace its
 `libmotif-dev`, `libmotif-common`, `mwm` and `uil` (or `motif` and
 `motif-devel`).

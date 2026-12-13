@@ -25,9 +25,6 @@
  * HISTORY
  */
 /* ComboBox.c */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "GeoUtilsI.h"
 #include "MenuShellI.h"
 #include "MessagesI.h"

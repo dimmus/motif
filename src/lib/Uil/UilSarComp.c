@@ -20,15 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
 */
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: UilSarComp.c /main/11 1995/07/14 09:36:46 drk $"
-#endif
-#endif
-
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
 
 /*
@@ -58,10 +49,6 @@ static char rcsid[] = "$XConsortium: UilSarComp.c /main/11 1995/07/14 09:36:46 d
 #include <Mrm/MrmAppl.h>
 
 
-
-#ifdef DXM_V11
-#include <DXm/DXmHelpB.h>
-#endif
 
 #include "UilDefI.h"
 

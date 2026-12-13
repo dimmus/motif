@@ -21,9 +21,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "ImageCachI.h"
 #include "PixConvI.h"
 #include "ScreenI.h"
@@ -122,7 +119,6 @@ void _XmRegisterPixmapConverters(void)
                        XtNumber(pixmapArgs),
                        (XtCacheNone | XtCacheRefCount),
                        NULL);
-#ifndef _NO_PIXMAP_CONV_BC
     /* Here we install the 1.2 pixmap converters by default,
    so that subwidgets can still use them.
    They use the pixmapArgs, meaning they create a matching
@@ -213,7 +209,6 @@ void _XmRegisterPixmapConverters(void)
                        XtNumber(bitmapArgs),
                        (XtCacheNone | XtCacheRefCount),
                        NULL);
-#endif /* _NO_PIXMAP_CONV_BC */
   }
   _XmProcessUnlock();
 }

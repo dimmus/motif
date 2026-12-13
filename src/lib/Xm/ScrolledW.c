@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: ScrolledW.c /main/16 1997/07/25 16:49:57 samborn $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "GeoUtilsI.h"
 #include "MessagesI.h"
 #include "RepTypeI.h"
@@ -1930,17 +1922,6 @@ static void UpdateAutoDrag(XmScrolledWindowWidget sw)
     XmDropSiteUpdate(hsb, args, n);
     /* Assign drop data in auto_drag_rects */
     rects->left = hrect[0];
-#ifdef AUTODRAG_DEBUG
-    printf("hrect %d %d %d %d / %d %d %d %d \n",
-           hrect[0].x,
-           hrect[0].y,
-           hrect[0].width,
-           hrect[0].height,
-           hrect[1].x,
-           hrect[1].y,
-           hrect[1].width,
-           hrect[1].height);
-#endif
     XtFree((char *)hrect);
   }
   if (vsb) {
@@ -1966,17 +1947,6 @@ static void UpdateAutoDrag(XmScrolledWindowWidget sw)
     XmDropSiteUpdate(vsb, args, n);
     /* Assign drop data in auto_drag_rects */
     rects->up = vrect[0];
-#ifdef AUTODRAG_DEBUG
-    printf("vrect %d %d %d %d / %d %d %d %d \n",
-           vrect[0].x,
-           vrect[0].y,
-           vrect[0].width,
-           vrect[0].height,
-           vrect[1].x,
-           vrect[1].y,
-           vrect[1].width,
-           vrect[1].height);
-#endif
     XtFree((char *)vrect);
   }
 }

@@ -25,9 +25,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "BulletinBI.h"
 #include "MessagesI.h"
 #include <Xm/LabelG.h>

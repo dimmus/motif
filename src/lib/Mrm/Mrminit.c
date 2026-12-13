@@ -20,16 +20,7 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$TOG: Mrminit.c /main/14 1999/05/19 15:25:33 mgreess $"
-#endif
-#endif
 
 /*
  *++
@@ -64,11 +55,6 @@ static char rcsid[] = "$TOG: Mrminit.c /main/14 1999/05/19 15:25:33 mgreess $"
 #include <X11/ShellP.h>
 #include <X11/VendorP.h>
 #include <X11/RectObjP.h>
-
-#ifdef DXM_V11
-#include <DXm/DXmHelpB.h>
-#include <DXm/DXmHelpBp.h>
-#endif
 
 #include <Xm/XmP.h>
 #include <Xm/Label.h>
@@ -246,11 +232,6 @@ void MrmInitialize (void)
   /*
    * Initialize the class descriptors for all the known widgets.
    */
-#ifdef DXM_V11
-  MrmRegisterClass
-    (0, NULL, "DXmCreateHelpWidget", DXmCreateHelp,
-     (WidgetClass)&dxmhelpwidgetclassrec);
-#endif
 
   MrmRegisterClass
     (0, NULL, "XmCreateArrowButton", XmCreateArrowButton,

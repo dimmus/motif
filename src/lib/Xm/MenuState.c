@@ -25,9 +25,6 @@
 /*
  * HISTORY
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "MenuStateI.h"
 #include <Xm/RowColumnP.h>
 #include <Xm/ScreenP.h>

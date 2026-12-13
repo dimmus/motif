@@ -23,15 +23,6 @@
 /*
  * Motif Release 1.2.4
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmResCvt.c /main/4 1995/11/01 11:49:54 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -91,10 +82,6 @@ long           DecStrToL (unsigned char *str, unsigned char **ptr);
 
 void AddWmResourceConverters (void)
 {
-#ifdef WSM
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRAbsentMapBehavior,
-	(XtConverter)WmCvtStringToAMBehavior, NULL, 0);
-#endif /* WSM */
     XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRCFocusPolicy,
 	(XtConverter)WmCvtStringToCFocus, NULL, 0);
     XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRClientDecor,
@@ -117,95 +104,6 @@ void AddWmResourceConverters (void)
 	(XtConverter)WmCvtStringToUsePPosition, NULL, 0);
 
 } /* END OF FUNCTION AddWmResourceConverters */
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  WmCvtStringToAMBehavior (args, numArgs, fromVal, toVal)
- *
- *
- *  Description:
- *  -----------
- *  This function converts a string to an absent map behavior description.
- *
- *
- *  Inputs:
- *  ------
- *  args = additional XrmValue arguments to the converter - NULL here
- *
- *  numArgs = number of XrmValue arguments - 0 here
- *
- *  fromVal = resource value to convert
- *
- *
- *  Outputs:
- *  -------
- *  toVal = descriptor to use to return converted value
- *
- *************************************<->***********************************/
-
-void WmCvtStringToAMBehavior (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, XrmValue *toVal)
-{
-    unsigned char      *pch = (unsigned char *) (fromVal->addr);
-    unsigned char      *pchNext;
-    int        len;
-    static int cval;
-    Boolean    fHit = False;
-
-/*
- * Absent map behavior policies:
- */
-#define AMAP_BEHAVIOR_ADD_STR           (unsigned char *)"add"
-#define AMAP_BEHAVIOR_MOVE_STR          (unsigned char *)"move"
-#define AMAP_BEHAVIOR_IGNORE_STR        (unsigned char *)"ignore"
-
-    /*
-     * Convert the absent map behavior policy resource value:
-     */
-
-    if (*pch && NextToken (pch, &len, &pchNext))
-    {
-	if ((*pch == 'A') || (*pch == 'a'))
-	{
-	    if (StringsAreEqual (pch, AMAP_BEHAVIOR_ADD_STR, len))
-	    {
-	        cval = AMAP_BEHAVIOR_ADD;
-	        fHit = True;
-	    }
-	}
-
-	else if ((*pch == 'M') || (*pch == 'm'))
-	{
-	    if (StringsAreEqual (pch, AMAP_BEHAVIOR_MOVE_STR, len))
-	    {
-	        cval = AMAP_BEHAVIOR_MOVE;
-	        fHit = True;
-	    }
-	}
-
-	else if ((*pch == 'I') || (*pch == 'i'))
-	{
-	    if (StringsAreEqual (pch, AMAP_BEHAVIOR_IGNORE_STR, len))
-	    {
-	        cval = AMAP_BEHAVIOR_IGNORE;
-	        fHit = True;
-	    }
-        }
-    }
-
-    if (!fHit)
-    {
-	cval =  AMAP_BEHAVIOR_ADD;
-    }
-
-
-    (*toVal).size = sizeof (int);
-    (*toVal).addr = (XtPointer)&cval;
-
-
-} /* END OF FUNCTION WmCvtStringToAMBehavior */
-#endif /* WSM */
 
 
 /*************************************<->*************************************

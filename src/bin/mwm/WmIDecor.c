@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmIDecor.c /main/6 1996/06/20 09:38:43 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -51,9 +42,6 @@ static char rcsid[] = "$XConsortium: WmIDecor.c /main/6 1996/06/20 09:38:43 rswi
 #include "WmIconBox.h"
 #include "WmMenu.h"
 #include "WmWinInfo.h"
-#ifdef WSM
-#include "WmWrkspace.h"
-#endif /* WSM */
 
 
 
@@ -104,9 +92,6 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
     unsigned long attr_mask;
     int xOffset;
     int yOffset;
-#ifdef WSM
-    WsClientData *pWsc = GetWsClientData (pWS, pcd);
-#endif /* WSM */
 
 
     /*
@@ -149,24 +134,12 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
 				ICON_APPEARANCE(pcd).background;
     }
 
-#ifdef WSM
-    if ((!pcd->pSD->useIconBox) ||
-	(pcd->clientFlags & (CLIENT_WM_CLIENTS | FRONT_PANEL_BOX)))
-#else
     if ((!pcd->pSD->useIconBox) || (pcd->clientFlags & ICON_BOX))
-#endif /* WSM */
     {
-#ifdef WSM
-	pWsc->iconFrameWin = XCreateWindow (DISPLAY,
-			       ROOT_FOR_CLIENT(pcd),	/* parent */
-			       pWsc->iconX,
-			       pWsc->iconY,
-#else /* WSM */
 	pcd->iconFrameWin = XCreateWindow (DISPLAY,
 			       ROOT_FOR_CLIENT(pcd),	/* parent */
 			       pcd->iconX,
 			       pcd->iconY,
-#endif /* WSM */
 			       (unsigned int) ICON_WIDTH(pcd),
 			       (unsigned int) ICON_HEIGHT(pcd),
 			       0,		/* border width */
@@ -187,11 +160,7 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
          */
 
         if ((pcd->pSD->useIconBox) &&
-#ifdef WSM
-	    (!(pcd->clientFlags & CLIENT_WM_CLIENTS)) &&
-#else
 	    (!(pcd->clientFlags & ICON_BOX)) &&
-#endif /* WSM */
 	    (pcd->clientFunctions & MWM_FUNC_MINIMIZE) )
         {
             if (!InsertIconIntoBox(pWS->pIconBox, pcd))
@@ -226,12 +195,7 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
      * Don't adjust the icon for the icon box itself
      */
 
-#ifdef PANELIST
-    if (pWS->pIconBox && (pWS->pIconBox->pCD_iconBox != pcd) &&
-	!(pcd->clientFlags & FRONT_PANEL_BOX))
-#else /* PANELIST */
     if (pWS->pIconBox && (pWS->pIconBox->pCD_iconBox != pcd))
-#endif /* PANELIST */
     {
 	xOffset = IB_MARGIN_WIDTH;
 	yOffset = IB_MARGIN_HEIGHT;
@@ -252,9 +216,6 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
 	ReparentIconWindow (pcd, xOffset, yOffset);
     }
 
-#ifdef WSM
-    if (pcd->piconTopShadows->used == 0)
-#endif /* WSM */
     MakeIconShadows (pcd, xOffset, yOffset);
 
     return(TRUE);
@@ -868,17 +829,7 @@ void DrawIconTitle (ClientData *pcd)
     GetIconTitleBox (pcd, &textBox);
 
     /* get appropriate GCs */
-#ifdef WSM
-#ifdef PANELIST
-    if ((ACTIVE_PSD->useIconBox &&
-	!((pcd->dtwmBehaviors & (DtWM_BEHAVIOR_PANEL)) ||
-          (pcd->clientFlags & CLIENT_WM_CLIENTS))) ||
-#else /* PANELIST */
-    if ((ACTIVE_PSD->useIconBox && !(pcd->clientFlags & CLIENT_WM_CLIENTS)) ||
-#endif /* PANELIST */
-#else
     if ((ACTIVE_PSD->useIconBox && !(pcd->clientFlags & ICON_BOX)) ||
-#endif /* WSM */
 	!(wmGD.keyboardFocus == pcd))
     {
 	iconGC = ICON_APPEARANCE(pcd).inactiveGC;
@@ -904,15 +855,9 @@ void DrawIconTitle (ClientData *pcd)
 
 
     /* paint the text */
-#ifdef WSM
-    WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd), ICON_APPEARANCE(pcd).fontList,
-		   pcd->iconTitle, iconGC,
-		   textBox.x, textBox.y, textBox.width, &textBox, True);
-#else /* WSM */
     WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd), ICON_APPEARANCE(pcd).fontList,
 		   pcd->iconTitle, iconGC,
 		   textBox.x, textBox.y, textBox.width, &textBox);
-#endif /* WSM */
 
 } /* END OF FUNCTION DrawIconTitle */
 
@@ -964,13 +909,8 @@ void RedisplayIconTitle (ClientData *pcd)
 	 * Get appropriate GCs
 	 * Dim text if this is in the icon box and the client is mapped
 	 */
-#ifdef WSM
-	if ((ACTIVE_PSD->useIconBox && (P_ICON_BOX(pcd)) &&
-	    !(pcd->clientFlags & CLIENT_WM_CLIENTS)) ||
-#else
 	if ((ACTIVE_PSD->useIconBox && (P_ICON_BOX(pcd)) &&
 	    !(pcd->clientFlags & ICON_BOX)) ||
-#endif /* WSM */
 	    !(wmGD.keyboardFocus == pcd))
 	{
 	    iconGC = ICON_APPEARANCE(pcd).inactiveGC;
@@ -996,18 +936,10 @@ void RedisplayIconTitle (ClientData *pcd)
 	    FALSE);
 
 	/* in with the new */
-#ifdef WSM
-	WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd),
-		       ICON_APPEARANCE(pcd).fontList,
-		       pcd->iconTitle, iconGC,
-		       textBox.x, textBox.y, textBox.width, &textBox,
-		       True);
-#else /* WSM */
 	WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd),
 		       ICON_APPEARANCE(pcd).fontList,
 		       pcd->iconTitle, iconGC,
 		       textBox.x, textBox.y, textBox.width, &textBox);
-#endif /* WSM */
 
 	/*
 	 * Erase & paint text in the active icon text window
@@ -1502,10 +1434,6 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
     XWindowChanges windowChanges;
     unsigned int mask;
 
-#ifdef PANELIST
-    if (!pcd->pECD)
-    {
-#endif /* PANELIST */
     /*
      * Check if window size is too big
      */
@@ -1573,9 +1501,6 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
     /*
      * Map the icon window when the icon frame is mapped.
      */
-#ifdef PANELIST
-    } /* END if (!pcd->pECD) */
-#endif /* PANELIST */
 } /* END OF FUNCTION ReparentIconWindow */
 
 
@@ -1825,17 +1750,10 @@ void PaintActiveIconText (ClientData *pcd, Boolean erase)
 		    FALSE);
     }
 
-#ifdef WSM
-    WmDrawXmString(DISPLAY, pcd->pSD->activeIconTextWin,
-		   ICON_APPEARANCE(pcd).fontList,
-		   pcd->iconTitle, iconGC,
-		   textBox.x, textBox.y, textBox.width, &textBox, True);
-#else /* WSM */
     WmDrawXmString(DISPLAY, pcd->pSD->activeIconTextWin,
 		   ICON_APPEARANCE(pcd).fontList,
 		   pcd->iconTitle, iconGC,
 		   textBox.x, textBox.y, textBox.width, &textBox);
-#endif /* WSM */
 
 
 } /* END OF FUNCTION PaintActiveIconText */

@@ -127,14 +127,10 @@ extern "C" {
 #  ifdef sequent
 extern FILE *popen();
 #  endif
-#  ifdef FOR_MSW
-#    include "simx.h"
-#  else
 /* Include X11 headers after system headers to avoid conflicts */
 #    include <X11/Xfuncs.h>
 #    include <X11/Xmd.h>
 #    include <X11/Xos.h>
-#  endif
 /* The following should help people wanting to use their own memory allocation
  * functions. To avoid the overhead of a function call when the standard
  * functions are used these are all macros, even the XpmFree function which
@@ -148,16 +144,9 @@ extern FILE *popen();
 #    endif
 #    define XpmFree(ptr) free(ptr)
 #  endif
-#  ifndef FOR_MSW
 #    define XpmMalloc(size) malloc((size))
 #    define XpmRealloc(ptr, size) realloc((ptr), (size))
 #    define XpmCalloc(nelem, elsize) calloc((nelem), (elsize))
-#  else
-/* checks for mallocs bigger than 64K */
-#    define XpmMalloc(size) boundCheckingMalloc((long)(size)) /* in simx.[ch] */
-#    define XpmRealloc(ptr, size) boundCheckingRealloc((ptr), (long)(size))
-#    define XpmCalloc(nelem, elsize) boundCheckingCalloc((long)(nelem), (long)(elsize))
-#  endif
 
 #  include <limits.h>
 #  ifndef SIZE_MAX
@@ -184,10 +173,6 @@ typedef struct {
   const char *Bcmt, *Ecmt;
   char Bos, Eos;
   int format; /* 1 if XPM1, 0 otherwise */
-#  ifdef CXPMPROG
-  int lineNum;
-  int charNum;
-#  endif
 } xpmData;
 
 #  define XPMARRAY 0
@@ -316,10 +301,6 @@ FUNC(xpmParseExtensions,
 FUNC(xpmReadRgbNames, int, (char *rgb_fname, xpmRgbName *rgbn));
 FUNC(xpmGetRgbName, char *, (xpmRgbName * rgbn, int rgbn_max, int red, int green, int blue));
 FUNC(xpmFreeRgbNames, void, (xpmRgbName * rgbn, int rgbn_max));
-#  ifdef FOR_MSW
-FUNC(xpmGetRGBfromName, int, (char *name, int *r, int *g, int *b));
-#  endif
-#  ifndef AMIGA
 FUNC(xpm_xynormalizeimagebits, void, (unsigned char *bp, XImage *img));
 FUNC(xpm_znormalizeimagebits, void, (unsigned char *bp, XImage *img));
 /*
@@ -355,7 +336,6 @@ FUNC(xpm_znormalizeimagebits, void, (unsigned char *bp, XImage *img));
 #    define ZINDEX16(x, y, img) ((y) * img->bytes_per_line) + ((x) << 1)
 #    define ZINDEX8(x, y, img) ((y) * img->bytes_per_line) + (x)
 #    define ZINDEX1(x, y, img) ((y) * img->bytes_per_line) + ((x) >> 3)
-#  endif /* not AMIGA */
 #  if !HAVE_STRDUP
 FUNC(xpmstrdup, char *, (char *s1));
 #  else

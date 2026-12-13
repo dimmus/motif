@@ -20,21 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: XmString.c /main/34 1998/04/16 14:35:32 mgreess $"
-#  endif
-#endif
-#include <ctype.h>
-#include <limits.h> /* for MB_LEN_MAX */
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <X11/Xlocale.h>
 #include "MessagesI.h"
 #include "ResIndI.h"
 #include "XmI.h"
@@ -42,10 +27,18 @@ static char rcsid[] = "$TOG: XmString.c /main/34 1998/04/16 14:35:32 mgreess $"
 #include "XmStringI.h"
 #include "XmTabListI.h"
 #include "XmosI.h"
+#include <X11/Xlocale.h>
 #include <Xm/AtomMgr.h>
 #include <Xm/Display.h>  /* for XmGetXmDisplay */
 #include <Xm/DisplayP.h> /* for noFontCallback list */
 #include <Xm/XmosP.h>
+#include <ctype.h>
+#include <langinfo.h>
+#include <limits.h> /* for MB_LEN_MAX */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 /* Warning Messages */
 #define NO_FONT_MSG _XmMMsgXmString_0000
 /* These are the os-specific environment variables checked for a language
@@ -97,6 +90,29 @@ enum {
             &(_tag_cache[_XmEntryRendIndex(entry)]) : \
             NULL) : \
        _XmUnoptSegRendEnds(entry))
+
+/*
+ * AsciiIsOneByte - whether in the current locale every byte below 0x80 is
+ * one character that leaves no shift state: so in UTF-8 and in every
+ * single-byte codeset.  MBLen then need not call mblen() for such a byte,
+ * which is most of the characters of most strings; a call to mblen() costs
+ * several times as much as the rest of a loop over them.  Ask once per
+ * loop, not per character.
+ */
+static Boolean AsciiIsOneByte(void)
+{
+  return (MB_CUR_MAX == 1) || (strcmp(nl_langinfo(CODESET), "UTF-8") == 0);
+}
+
+/* MBLen - mblen(s, MB_CUR_MAX), without a call for ASCII where that is
+   one byte (AsciiIsOneByte). */
+static int MBLen(const char *s, Boolean ascii_is_one_byte)
+{
+  if (ascii_is_one_byte && (*((const unsigned char *)s) < 0x80))
+    return 1;
+  return mblen(s, MB_CUR_MAX);
+}
+
 /*
  * this set constructs ASN.1 XmString format object.  The TLV version
  */
@@ -370,7 +386,6 @@ static void end_context_rends(_XmStringContext context,
                               Boolean update_context,
                               XmStringTag *rendition,
                               int count);
-static XFontStruct *GetFont(XmRenderTable rt, _XmStringEntry entry);
 static _XmStringCache CacheGet(_XmStringEntry entry, int type, int create, XtPointer match_value);
 static _XmStringEntry EntryCvtToOpt(_XmStringEntry entry);
 static _XmStringEntry EntryCvtToUnopt(_XmStringEntry entry);
@@ -1303,7 +1318,6 @@ XmString XmStringConcatAndFree(XmString a, XmString b)
   if (modify_b)
     b_str = b;
   else if (_XmStrOptimized(b)) {
-#ifndef _XmDEBUG_XMSTRING_MEM
     /* This won't work in that case -
        _XmStrMalloc adds bytes at the beginning */
     if (_XmStrRefCountGet(b) == 1) {
@@ -1345,12 +1359,9 @@ XmString XmStringConcatAndFree(XmString a, XmString b)
       free_b = False;
     }
     else {
-#endif
       b_str = _XmStringOptToNonOpt((_XmStringOpt)b);
       XmStringFree(b);
-#ifndef _XmDEBUG_XMSTRING_MEM
     }
-#endif
     modify_b = TRUE;
   }
   else
@@ -2328,31 +2339,6 @@ static void LineMetrics(_XmStringEntry line,
     *descender = max_dsc;
 }
 
-static XFontStruct *GetFont(XmRenderTable rt, _XmStringEntry entry)
-{
-  XmRendition rend = _XmEntryRenditionGet(entry, rt);
-  short indx = -1;
-  Cardinal n;
-  Arg args[2];
-  XmFontType type;
-  XtPointer font;
-  if (rend == NULL)
-    (void)_XmRenderTableFindFallback(rt, _XmEntryTag(entry), TRUE, &indx, &rend);
-  if (rend != NULL) {
-    n = 0;
-    XtSetArg(args[n], XmNfontType, &type);
-    n++;
-    XtSetArg(args[n], XmNfont, &font);
-    n++;
-    XmRenditionRetrieve(rend, args, n);
-    if (type == XmFONT_IS_FONT)
-      return (XFontStruct *)font;
-    else
-      return (XFontStruct *)NULL;
-  }
-  return (XFontStruct *)NULL;
-}
-
 unsigned char _XmStringCharacterCount(XtPointer text,
                                       XmTextType text_type,
                                       int byte_count,
@@ -2396,33 +2382,6 @@ unsigned char _XmStringCharacterCount(XtPointer text,
     default:
       return byte_count;
   }
-}
-
-unsigned char _XmEntryCharCountGet(_XmStringEntry entry, XmRenderTable rt)
-{
-  unsigned int len;
-  if (_XmEntryOptimized(entry)) {
-    if ((len = _XmEntryByteCountGet(entry)) == 0) {
-      return 0;
-    }
-    else {
-      return _XmStringCharacterCount((char *)_XmEntryTextGet(entry),
-                                     (XmTextType)_XmEntryTextTypeGet(entry),
-                                     len,
-                                     GetFont(rt, entry));
-    }
-  }
-  if (_XmEntryUnoptimized(entry)) {
-    if (((_XmStringUnoptSeg)entry)->char_count == 0 && (len = _XmEntryByteCountGet(entry)) != 0) {
-      ((_XmStringUnoptSeg)entry)->char_count = _XmStringCharacterCount(
-          (char *)_XmEntryTextGet(entry),
-          (XmTextType)_XmEntryTextTypeGet(entry),
-          len,
-          GetFont(rt, entry));
-    }
-    return ((_XmStringUnoptSeg)entry)->char_count;
-  }
-  return (0);
 }
 
 _XmStringCache _XmStringCacheGet(_XmStringCache caches, int type)
@@ -5054,19 +5013,6 @@ XmStringTag _XmEntryTag(_XmStringEntry entry)
   return rettag;
 }
 
-void _XmEntryTagSet(_XmStringEntry entry, XmStringTag tag)
-{
-  if (_XmEntryOptimized(entry)) {
-    if (tag == NULL)
-      _XmEntryTagIndex(entry) = TAG_INDEX_UNSET;
-    else
-      _XmEntryTagIndex(entry) = _XmStringIndexCacheTag(tag, XmSTRING_TAG_STRLEN);
-  }
-  else {
-    _XmUnoptSegTag(entry) = tag;
-  }
-}
-
 XmDirection _XmEntryPushGet(_XmStringEntry entry)
 {
   return (_XmEntryUnoptimized(entry) ? ((_XmStringEntry)(entry))->unopt_single.push_before :
@@ -5182,90 +5128,6 @@ XmStringTag _XmEntryRendBeginGet(_XmStringEntry entry, int n)
                                                NULL) :
                                           (((_XmStringUnoptSeg)(entry))->rend_begin_tags)[n]) :
               NULL);
-}
-
-void _XmEntryRendEndSet(_XmStringEntry entry, XmStringTag tag, int n)
-{
-  int i;
-  if (_XmEntryOptimized(entry)) {
-    if (tag == NULL) {
-      if (_XmEntryRendBeginCountGet(entry) == 0)
-        _XmEntryRendIndex(entry) = REND_INDEX_UNSET;
-    }
-    else {
-      _XmEntryRendIndex(entry) = _XmStringIndexCacheTag(tag, XmSTRING_TAG_STRLEN);
-    }
-    _XmEntryRendEndCountSet(entry, ((tag == NULL) ? 0 : 1));
-  }
-  else {
-    if (tag == NULL) {
-      if (_XmEntryRendEndCountGet(entry) > n) {
-        for (i = n; i < _XmEntryRendEndCountGet(entry) - 1; i++)
-          _XmUnoptSegRendEnds(entry)[i] = _XmUnoptSegRendEnds(entry)[i + 1];
-        _XmUnoptSegRendEndCount(entry)--;
-        _XmUnoptSegRendEnds(entry)[_XmEntryRendEndCountGet(entry)] = NULL;
-        if (_XmEntryRendEndCountGet(entry) == 0) {
-          XtFree((char *)_XmUnoptSegRendEnds(entry));
-          _XmUnoptSegRendEnds(entry) = NULL;
-        }
-      }
-    }
-    else {
-      if (n >= _XmUnoptSegRendEndCount(entry)) {
-        if (_XmUnoptSegRendEndCount(entry) == UCHAR_MAX)
-          return; /* the count would wrap */
-        n = _XmUnoptSegRendEndCount(entry);
-        _XmUnoptSegRendEndCount(entry)++;
-        _XmUnoptSegRendEnds(entry) =
-            (XmStringTag *)_XmReallocArray((char *)_XmUnoptSegRendEnds(entry),
-                                           _XmUnoptSegRendEndCount(entry),
-                                           sizeof(XmStringTag));
-      }
-      _XmUnoptSegRendEnds(entry)[n] = tag;
-    }
-  }
-}
-
-void _XmEntryRendBeginSet(_XmStringEntry entry, XmStringTag tag, int n)
-{
-  int i;
-  if (_XmEntryOptimized(entry)) {
-    if (tag == NULL) {
-      if (_XmEntryRendEndCountGet(entry) == 0)
-        _XmEntryRendIndex(entry) = REND_INDEX_UNSET;
-    }
-    else {
-      _XmEntryRendIndex(entry) = _XmStringIndexCacheTag(tag, XmSTRING_TAG_STRLEN);
-    }
-    _XmEntryRendBeginCountSet(entry, ((tag == NULL) ? 0 : 1));
-  }
-  else {
-    if (tag == NULL) {
-      if (_XmEntryRendBeginCountGet(entry) > n) {
-        for (i = n; i < _XmEntryRendBeginCountGet(entry) - 1; i++)
-          _XmUnoptSegRendBegins(entry)[i] = _XmUnoptSegRendBegins(entry)[i + 1];
-        _XmUnoptSegRendBeginCount(entry)--;
-        _XmUnoptSegRendBegins(entry)[_XmEntryRendBeginCountGet(entry)] = NULL;
-        if (_XmEntryRendBeginCountGet(entry) == 0) {
-          XtFree((char *)_XmUnoptSegRendBegins(entry));
-          _XmUnoptSegRendBegins(entry) = NULL;
-        }
-      }
-    }
-    else {
-      if (n >= _XmUnoptSegRendBeginCount(entry)) {
-        if (_XmUnoptSegRendBeginCount(entry) == UCHAR_MAX)
-          return; /* the count would wrap */
-        n = _XmUnoptSegRendBeginCount(entry);
-        _XmUnoptSegRendBeginCount(entry)++;
-        _XmUnoptSegRendBegins(entry) =
-            (XmStringTag *)_XmReallocArray((char *)_XmUnoptSegRendBegins(entry),
-                                           _XmUnoptSegRendBeginCount(entry),
-                                           sizeof(XmStringTag));
-      }
-      _XmUnoptSegRendBegins(entry)[n] = tag;
-    }
-  }
 }
 
 unsigned char _XmEntryTabsGet(_XmStringEntry entry)
@@ -6182,203 +6044,6 @@ void XmStringDrawUnderline(Display *d,
           (_XmString)under);
   _XmAppUnlock(app);
 }
-#ifdef _XmDEBUG_XMSTRING
-void _Xm_dump_stream(unsigned char *cs)
-{
-  const unsigned char *c;
-  const unsigned char *end;
-  int k;
-  if (_is_asn1(cs)) {
-    printf("Compound string\n");
-    printf("overall length = %d\n", _read_string_length(cs));
-    c = _read_header(cs);
-  }
-  else {
-    printf("Not a compound string\n");
-    return;
-  }
-  c = cs;
-  end = c + _read_string_length(c) + _read_header_length(c);
-  while (c < end) {
-    unsigned short length = _read_asn1_length(c);
-    switch (*c) {
-      case XmSTRING_COMPONENT_TAG:
-      case XmSTRING_COMPONENT_LOCALE:
-        if (*c == XmSTRING_COMPONENT_LOCALE)
-          printf("\tLocale name component\n");
-        else
-          printf("\tCharacter set component\n");
-        printf("\tlength = %d\n", length);
-        printf("\tvalue  = <");
-        for (k = 0; k < length; k++)
-          printf("%c", *(c + _asn1_size(length) + k));
-        printf(">\n");
-        c += length + _asn1_size(length);
-        break;
-      case XmSTRING_COMPONENT_TEXT:
-      case XmSTRING_COMPONENT_LOCALE_TEXT:
-        if (*c == XmSTRING_COMPONENT_TEXT)
-          printf("\tText component\n");
-        else
-          printf("\tLocalized text component\n");
-        printf("\tlength = %d\n", length);
-        printf("\tvalue  = <");
-        for (k = 0; k < length; k++)
-          printf("%c", *(c + _asn1_size(length) + k));
-        printf(">\n");
-        c += length + _asn1_size(length);
-        break;
-      case XmSTRING_COMPONENT_WIDECHAR_TEXT:
-        printf("\tWide char text component\n");
-        printf("\tlength = %d\n", length);
-        printf("\tvalue  = <");
-        for (k = 0; k < length; k++)
-          printf("%c", *(c + _asn1_size(length) + k));
-        printf(">\n");
-        c += length + _asn1_size(length);
-        break;
-      case XmSTRING_COMPONENT_DIRECTION: /* record dir */
-        printf("\tDirection component\n");
-        printf("\tlength = %d\n", length);
-        printf("\tvalue  = %d\n", *(c + _asn1_size(length)));
-        c += length + _asn1_size(length);
-        break;
-      case XmSTRING_COMPONENT_SEPARATOR: /* start new line */
-        printf("\tSeparator component\n");
-        printf("\tlength = %d\n", length);
-        c += length + _asn1_size(length);
-        break;
-      default:
-        printf("\tUnknown component\n");
-        printf("\tlength = %d\n", length);
-        printf("\tvalue  = <");
-        for (k = 0; k < length; k++)
-          printf("%3d ", (int)*(c + _asn1_size(length) + k));
-        printf("\n");
-        c += length + _asn1_size(length);
-        break;
-    }
-    printf("\n");
-  }
-}
-
-static char *type_image(XmTextType type)
-{
-  switch (type) {
-    case XmCHARSET_TEXT:
-      return "XmCHARSET_TEXT";
-    case XmMULTIBYTE_TEXT:
-      return "XmMULTIBYTE_TEXT";
-    case XmWIDECHAR_TEXT:
-      return "XmWIDECHAR_TEXT";
-    case XmNO_TEXT:
-      return "XmNO_TEXT";
-    default:
-      return "unknown";
-  }
-}
-
-static char *entry_type_image(int type)
-{
-  switch (type) {
-    case XmSTRING_ENTRY_OPTIMIZED:
-      return "XmSTRING_ENTRY_OPTIMIZED";
-    case XmSTRING_ENTRY_ARRAY:
-      return "XmSTRING_ENTRY_ARRAY";
-    case XmSTRING_ENTRY_UNOPTIMIZED:
-      return "XmSTRING_ENTRY_UNOPTIMIZED";
-    default:
-      return "unknown";
-  }
-}
-
-void _Xm_dump_internal(_XmString string)
-{
-  int i, j, k;
-  if (_XmStrOptimized(string)) {
-    printf("string with 1 line\n");
-    printf("\tOptimized string - single segment\n");
-    printf("\t    tag type      = %4d\n", _XmStrTextType(string));
-    printf("\t    direction     = %4d\n", _XmStrDirection(string));
-    printf("\t    tag index     = %4d\n", _XmStrTagIndex(string));
-    printf("\t    rend_begin    = %4d\n", _XmStrRendBegin(string));
-    printf("\t    rend_end      = %4d\n", _XmStrRendEnd(string));
-    printf("\t    rend_index    = %4d <%s>\n",
-           _XmStrRendIndex(string),
-           (_XmStrRendTagGet(string) ? _XmStrRendTagGet(string) : "(unset)"));
-    printf("\t    tab_before    = %4d\n", _XmStrTabs(string));
-    printf("\t    refcount      = %4d\n", _XmStrRefCountGet(string));
-    printf("\t    char count    = %4d\n", _XmStrByteCount(string));
-    printf("\t    text          = <");
-    for (k = 0; k < _XmStrByteCount(string); k++)
-      printf("%c", _XmStrText(string)[k]);
-    printf(">\n");
-  }
-  else {
-    _XmStringEntry line;
-    int line_count;
-    _XmStringEntry seg;
-    int seg_count;
-    _XmStringArraySegRec array_seg;
-    line_count = _XmStrLineCountGet(string);
-    printf("string with %d lines\n", line_count);
-    for (i = 0; i < line_count; i++) {
-      if (_XmStrImplicitLine(string)) {
-        line = _XmStrEntry(string)[i];
-      }
-      else {
-        _XmEntryType(&array_seg) = XmSTRING_ENTRY_ARRAY;
-        _XmEntrySegmentCount(&array_seg) = _XmStrEntryCount(string);
-        _XmEntrySegment(&array_seg) = (_XmStringNREntry *)_XmStrEntry(string);
-        line = (_XmStringEntry)&array_seg;
-      }
-      if (_XmEntryMultiple(line))
-        seg_count = _XmEntrySegmentCount(line);
-      else
-        seg_count = 1;
-      printf("\tline [%d] has %d segments\n", i, seg_count);
-      for (j = 0; j < seg_count; j++) {
-        if (_XmEntryMultiple(line))
-          seg = (_XmStringEntry)_XmEntrySegment(line)[j];
-        else
-          seg = line;
-        printf("\t    segment [%d]\n", j);
-        if (seg == NULL) {
-          printf("\t\tNULL?\n");
-          continue;
-        }
-        printf("\t\ttype            = %d (%s)\n",
-               _XmEntryType(seg),
-               entry_type_image(_XmEntryType(seg)));
-        printf("\t\tpush before     = %d \n", _XmEntryPushGet(seg));
-        printf("\t\trend_begin_tags = (%d)\n", _XmEntryRendBeginCountGet(seg));
-        for (k = 0; k < _XmEntryRendBeginCountGet(seg); k++)
-          printf("\t\t  %4d <%s>\n",
-                 _XmStringIndexCacheTag(_XmEntryRendBeginGet(seg, k), XmSTRING_TAG_STRLEN),
-                 _XmEntryRendBeginGet(seg, k));
-        printf("\t\ttag             = <%s>\n", _XmEntryTag(seg));
-        printf("\t\ttabs            = %d\n", _XmEntryTabsGet(seg));
-        printf("\t\tdirection       = %d\n", _XmEntryDirectionGet(seg));
-        printf("\t\ttext type       = %d (%s)\n",
-               _XmEntryTextTypeGet(seg),
-               type_image(_XmEntryTextTypeGet(seg)));
-        printf("\t\ttext            = <");
-        for (k = 0; k < _XmEntryByteCountGet(seg); k++)
-          printf("%c", ((char *)_XmEntryTextGet(seg))[k]);
-        printf(">\n");
-        printf("\t\tbyte count      = %d\n", _XmEntryByteCountGet(seg));
-        printf("\t\trend_end_tags   = (%d)\n", _XmEntryRendEndCountGet(seg));
-        for (k = 0; k < _XmEntryRendEndCountGet(seg); k++)
-          printf("\t\t  %4d <%s>\n",
-                 _XmStringIndexCacheTag(_XmEntryRendEndGet(seg, k), XmSTRING_TAG_STRLEN),
-                 _XmEntryRendEndGet(seg, k));
-        printf("\t\tpop after       = %d \n", _XmEntryPopGet(seg));
-      }
-    }
-  }
-  printf("\n\n");
-}
-#endif /* _XmDEBUG_XMSTRING */
 /****************************************************************
  * _XmStringGetTextConcat:
  * Note: at some point this could be reimplemented as two pass
@@ -6743,6 +6408,7 @@ XmString XmStringParseText(XtPointer text,
   XmString result;
   Boolean has_dir_pattern;
   Boolean wide_char = False;
+  Boolean ascii_is_one_byte;
   Boolean advanced;
   Boolean halt;
   unsigned int index;
@@ -6806,11 +6472,12 @@ XmString XmStringParseText(XtPointer text,
   /* Process characters until text has been consumed. */
   dir_ptr = NULL;
   (void)mblen((char *)NULL, MB_CUR_MAX);
+  ascii_is_one_byte = AsciiIsOneByte();
   (void)XmOSGetMethod(NULL, XmMInitialCharsDirection, &method, NULL);
   init_char_proc = (XmInitialDirectionProc)method;
   halt = (end_ptr && (ptr >= (char *)end_ptr));
   while (!halt && (wide_char ? *((wchar_t *)ptr) : *ptr)) {
-    int len = (wide_char ? (int)sizeof(wchar_t) : mblen(ptr, MB_CUR_MAX));
+    int len = (wide_char ? (int)sizeof(wchar_t) : MBLen(ptr, ascii_is_one_byte));
     advanced = False;
     /* If we have an invalid character, treat it as a single byte. */
     if (len < 0)

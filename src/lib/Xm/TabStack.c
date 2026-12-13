@@ -45,20 +45,11 @@
 #include <sys/types.h>
 #include <unistd.h>
 #undef TEAR_OFF_TABS
-#ifdef TEAR_OFF_TABS
-#  include <Xm/DragCP.h>
-#  include <Xm/DragDrop.h>
-#  include <Xm/DragIcon.h>
-#  include <Xm/DragOverSP.h>
-#endif
 #ifdef _ARGS
 #  undef _ARGS
 #endif
 #define _ARGS(a) a
 static void ClassInitialize(void);
-#ifdef TEAR_OFF_TABS
-static void ClassPartInitialize _ARGS((WidgetClass));
-#endif
 static void Initialize _ARGS((Widget, Widget, ArgList, Cardinal *));
 static void Destroy _ARGS((Widget));
 static void Resize _ARGS((Widget));
@@ -85,28 +76,6 @@ static void DrawShadows _ARGS((XmTabStackWidget, GC, GC, int, int, int, int));
 static void DrawStackedShadows _ARGS((XmTabStackWidget, GC, GC, int, int, int, int));
 static void TabSelectedCallback _ARGS((Widget, XtPointer, XtPointer));
 static void CheckSetRenderTable(Widget wid, int offs, XrmValue *value);
-#ifdef TEAR_OFF_TABS
-static void TearOffCallback _ARGS((Widget, XtPointer, XtPointer));
-static void XmTabStackMenu _ARGS((Widget, XEvent *, String *, Cardinal *));
-static void BuildMenu _ARGS((XmTabStackWidget));
-static void XmTabBoxDragTab _ARGS((Widget, XEvent *, String *, Cardinal *));
-static Atom TabAtom _ARGS((Widget));
-static void HandleTabDrop _ARGS((Widget, XtPointer, XtPointer));
-static void TabTransferProc
-    _ARGS((Widget, XtPointer, Atom *, Atom *, XtPointer, unsigned long *, int));
-static Boolean TabConvertProc _ARGS((Widget,
-                                     Atom *,
-                                     Atom *,
-                                     Atom *,
-                                     XtPointer *,
-                                     unsigned long *,
-                                     int *,
-                                     unsigned long *,
-                                     XtPointer,
-                                     XtRequestId));
-static void XiMoveTabPanel _ARGS((Widget, Widget));
-#  define WidgetAtom(w) XmInternAtom(XtDisplay(w), "WIDGET", False)
-#endif
 #define ValidPixmap(p) \
   ((p) != (Pixmap)NULL && (p) != (Pixmap)XmUNSPECIFIED_PIXMAP && (p) != (Pixmap)XmPIXMAP_DYNAMIC)
 #define SetSolidGC(d, g, p) \
@@ -167,16 +136,6 @@ static void XiMoveTabPanel _ARGS((Widget, Widget));
 // #define BBPart(w) (*(XmBulletinBoardPart*)((char*)(w) +
 // XmTabStack_offsets[XmBulletinBoardIndex]))
 #define BBPart(w) (((XmBulletinBoardWidget)(w))->bulletin_board)
-#ifdef TEAR_OFF_TABS
-static XtActionsRec actions[] = {
-    {"XmTabStackMenu", (XtActionProc)XmTabStackMenu},
-    {"XmTabBoxDragTab", (XtActionProc)XmTabBoxDragTab},
-};
-static char drag_translations[] =
-    "<Btn2Down>:   XmTabBoxArmTab() XmTabBoxDragTab()\n\
-     <Btn3Down>:   XmTabStackMenu()\n\
-     <Key>osfMenu: XmTabStackMenu()";
-#endif
 static XtConvertArgRec XmColorConvertArgs[] = {
     {XtWidgetBaseOffset, (XtPointer)XtOffsetOf(WidgetRec, core.self), sizeof(Widget)},
 };
@@ -197,81 +156,6 @@ static String tab_stack_filter[] = {XmNx,
                                     XmNselectCallback,
                                     XmNunselectCallback,
                                     NULL};
-#ifdef TEAR_OFF_TABS
-/*
- * Bitmap used for Drag Icon
- */
-#  define tab_pix_width 32
-#  define tab_pix_height 32
-#  define tab_pix_x_hot 0
-#  define tab_pix_y_hot 0
-static unsigned char tab_pix_bits[] = {
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x03,
-    0xe0, 0xff, 0xff, 0xa9, 0xea, 0x03, 0x00, 0x54, 0xd5, 0xfb, 0xff, 0xff, 0xbf, 0x00, 0x00,
-    0x00, 0xe0, 0xaa, 0xaa, 0xaa, 0xba, 0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa, 0xba, 0x54,
-    0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa, 0xba, 0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa, 0xba,
-    0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa, 0xba, 0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa,
-    0xba, 0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa, 0xba, 0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa,
-    0xaa, 0xba, 0x54, 0x55, 0x55, 0xf5, 0xaa, 0xaa, 0xaa, 0xba, 0x54, 0x55, 0x55, 0xf5, 0xfe,
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-static unsigned char tab_mask_bits[] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfc, 0x1f,
-    0x00, 0x00, 0xfe, 0x1f, 0xec, 0xff, 0xff, 0x3f, 0xfc, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-    0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-    0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-    0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-    0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-    0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-};
-/*
-static unsigned char invalid_bits[] = {
-  0x00, 0xf0, 0x0f, 0x00, 0x00, 0x0e, 0x70, 0x00, 0x00, 0x01, 0x80, 0x00,
-  0xff, 0x00, 0x00, 0xe3, 0x3f, 0xe0, 0x07, 0xec, 0x13, 0x1c, 0x3c, 0xd8,
-  0x0b, 0xfe, 0x7f, 0xb0, 0x08, 0x01, 0x20, 0xf0, 0x86, 0xaa, 0x1a, 0xa0,
-  0x42, 0x55, 0x0d, 0xc2, 0xa2, 0xaa, 0x06, 0xc7, 0x62, 0x55, 0x83, 0xc5,
-  0xa1, 0xaa, 0xc1, 0x86, 0x51, 0xd5, 0x60, 0x8d, 0xb1, 0x6a, 0xb0, 0x8a,
-  0x51, 0x35, 0x58, 0x8d, 0xb1, 0x1a, 0xac, 0x8a, 0x51, 0x0d, 0x56, 0x8d,
-  0xb1, 0x06, 0xab, 0x8a, 0x61, 0x83, 0x55, 0x85, 0xa2, 0xc1, 0xaa, 0xc6,
-  0xe2, 0x60, 0x55, 0xc5, 0x42, 0xb0, 0xaa, 0xc2, 0x04, 0x58, 0x55, 0xe1,
-  0x0a, 0xac, 0xaa, 0xb0, 0x0c, 0x56, 0x55, 0xf0, 0x1e, 0xfc, 0x3f, 0xf8,
-  0x20, 0xe0, 0x07, 0x04, 0xc0, 0x00, 0x00, 0x03, 0x00, 0x01, 0x80, 0x00,
-  0x00, 0x0e, 0x70, 0x00, 0x00, 0xf0, 0x0f, 0x00, };
-static unsigned char invalid_mask_bits[] = {
-  0x00, 0xf0, 0x0f, 0x00, 0x00, 0xfe, 0x7f, 0x00, 0x00, 0xff, 0xff, 0x00,
-  0xc0, 0xff, 0xff, 0x1f, 0xe0, 0xff, 0xff, 0x1f, 0xfc, 0xff, 0xff, 0x3f,
-  0xfc, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-  0xff, 0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f,
-  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f,
-  0xff, 0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x3f,
-  0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f, 0xff, 0xff, 0xff, 0x3f,
-  0xe0, 0xff, 0xff, 0x07, 0xc0, 0xff, 0xff, 0x03, 0x00, 0xff, 0xff, 0x00,
-  0x00, 0xfe, 0x7f, 0x00, 0x00, 0xf0, 0x0f, 0x00, };
-*/
-static unsigned char invalid_bits[] = {
-    0x00, 0xf0, 0x0f, 0x00, 0x00, 0x0e, 0x70, 0x00, 0x00, 0x01, 0x80, 0x00, 0xc0, 0x00, 0x00, 0x03,
-    0x20, 0xe0, 0x07, 0x04, 0x10, 0x1c, 0x38, 0x08, 0x08, 0x02, 0x40, 0x10, 0x08, 0x01, 0x20, 0x10,
-    0x86, 0x00, 0x10, 0x20, 0x42, 0x00, 0x08, 0x42, 0x22, 0x00, 0x04, 0x45, 0x22, 0x00, 0x82, 0x44,
-    0x21, 0x00, 0x41, 0x84, 0x11, 0x80, 0x20, 0x88, 0x11, 0x40, 0x10, 0x88, 0x11, 0x20, 0x08, 0x88,
-    0x11, 0x10, 0x04, 0x88, 0x11, 0x08, 0x02, 0x88, 0x11, 0x04, 0x01, 0x88, 0x21, 0x82, 0x00, 0x84,
-    0x22, 0x41, 0x00, 0x44, 0xa2, 0x20, 0x00, 0x44, 0x42, 0x10, 0x00, 0x42, 0x04, 0x08, 0x00, 0x21,
-    0x08, 0x04, 0x80, 0x10, 0x08, 0x02, 0x40, 0x10, 0x10, 0x1c, 0x38, 0x08, 0x20, 0xe0, 0x07, 0x04,
-    0xc0, 0x00, 0x00, 0x03, 0x00, 0x01, 0x80, 0x00, 0x00, 0x0e, 0x70, 0x00, 0x00, 0xf0, 0x0f, 0x00,
-};
-static unsigned char invalid_mask_bits[] = {
-    0x00, 0xf0, 0x0f, 0x00, 0x00, 0xfe, 0x7f, 0x00, 0x00, 0xff, 0xff, 0x00, 0xc0, 0xff, 0xff, 0x03,
-    0xe0, 0xff, 0xff, 0x07, 0xf0, 0x1f, 0xf8, 0x0f, 0xf8, 0x03, 0xc0, 0x1f, 0xf8, 0x01, 0xe0, 0x1f,
-    0xfe, 0x00, 0xf0, 0x3f, 0x7e, 0x00, 0xf8, 0x7f, 0x3e, 0x00, 0xfc, 0x7d, 0x3e, 0x00, 0xfe, 0x7c,
-    0x3f, 0x00, 0x7f, 0xfc, 0x1f, 0x80, 0x3f, 0xf8, 0x1f, 0xc0, 0x1f, 0xf8, 0x1f, 0xe0, 0x0f, 0xf8,
-    0x1f, 0xf0, 0x07, 0xf8, 0x1f, 0xf8, 0x03, 0xf8, 0x1f, 0xfc, 0x01, 0xf8, 0x3f, 0xfe, 0x00, 0xfc,
-    0x3e, 0x7f, 0x00, 0x7c, 0xbe, 0x3f, 0x00, 0x7c, 0xfe, 0x1f, 0x00, 0x7e, 0xfc, 0x0f, 0x00, 0x3f,
-    0xf8, 0x07, 0x80, 0x1f, 0xf8, 0x03, 0xc0, 0x1f, 0xf0, 0x1f, 0xf8, 0x0f, 0xe0, 0xff, 0xff, 0x07,
-    0xc0, 0xff, 0xff, 0x03, 0x00, 0xff, 0xff, 0x00, 0x00, 0xfe, 0x7f, 0x00, 0x00, 0xf0, 0x0f, 0x00,
-};
-#endif
 static XtResource resources[] = {
     /* Inherit (but changed default) resources */
     {XmNshadowThickness,
@@ -289,22 +173,6 @@ static XtResource resources[] = {
      XmRImmediate,
      (XtPointer)False},
 /* TabBox Resources */
-#ifdef TEAR_OFF_TABS
-    {XmNallowTearOffTabs,
-     XmCAllowTearOffTabs,
-     XmRBoolean,
-     sizeof(Boolean),
-     XtOffsetOf(XmTabStackRec, tab_stack.allow_tear_offs),
-     XmRImmediate,
-     (XtPointer)True},
-    {XmNtearOffLabelString,
-     XmCTearOffLabelString,
-     XmRXmString,
-     sizeof(XmString),
-     XtOffsetOf(XmTabStackRec, tab_stack.tear_off_label),
-     XmRString,
-     (XtPointer) "Tear Off Tab"},
-#endif
     {XmNtabAutoSelect,
      XmCTabAutoSelect,
      XmRBoolean,
@@ -538,15 +406,6 @@ static XtResource constraint_resources[] = {
      XtOffsetOf(XmTabStackConstraintRec, tab_stack.tab_foreground),
      XmRImmediate,
      (XtPointer)XmCOLOR_DYNAMIC},
-#ifdef TEAR_OFF_TABS
-    {XmNtabTearOffEnabled,
-     XmCTabTearOffEnabled,
-     XmRBoolean,
-     sizeof(Boolean),
-     XtOffsetOf(XmTabStackConstraintRec, tab_stack.tear_off_enabled),
-     XmRImmediate,
-     (XtPointer)True}
-#endif
 };
 static void Get_tabLabelString(Widget, int, XtArgVal *);
 static XmSyntheticResource cont_get_resources[] = {
@@ -566,22 +425,13 @@ XmTabStackClassRec xmTabStackClassRec = {{/* Core Fields */
                                           /* class_name	  */ "XmTabStack",
                                           /* widget_size	  */ sizeof(XmTabStackRec),
                                           /* class_initialize   */ ClassInitialize,
-#ifdef TEAR_OFF_TABS
-                                          /* class_part_initial */ ClassPartInitialize,
-#else
                                           /* class_part_initial */ NULL,
-#endif
                                           /* class_inited       */ False,
                                           /* initialize	  */ Initialize,
                                           /* initialize hook    */ NULL,
                                           /* realize		  */ Realize,
-#ifdef TEAR_OFF_TABS
-                                          /* actions		  */ actions,
-                                          /* num_actions	  */ XtNumber(actions),
-#else
                                           /* actions		  */ NULL,
                                           /* num_actions	  */ 0,
-#endif
                                           /* resources	  */ (XtResource *)resources,
                                           /* num_resources	  */ XtNumber(resources),
                                           /* xrm_class	  */ NULLQUARK,
@@ -631,11 +481,7 @@ XmTabStackClassRec xmTabStackClassRec = {{/* Core Fields */
                                           /* focus_moved_proc   */ XmInheritFocusMovedProc,
                                           /* extension          */ (XtPointer)NULL},
                                          {/* EPak Stack Box Fields */
-#ifdef TEAR_OFF_TABS
-                                          /* drag_translations  */ drag_translations,
-#else
                                           /* drag_translations  */ "",
-#endif
                                           /* extension          */ (XtPointer)NULL}};
 WidgetClass xmTabStackWidgetClass = (WidgetClass)&xmTabStackClassRec;
 
@@ -679,24 +525,6 @@ static void ClassInitialize(void)
                      XtCacheNone,
                      NULL);
 }
-#ifdef TEAR_OFF_TABS
-static void ClassPartInitialize(WidgetClass widget_class)
-{
-  XmTabStackWidgetClass tab = (XmTabStackWidgetClass)widget_class;
-  _XmFastSubclassInit(w_class, XmTABSTACK_BIT);
-  if (XmTabStack_class(tab).drag_translations != NULL) {
-    if ((String)XmTabStack_class(tab).drag_translations == XtInheritTranslations) {
-      XmTabStack_class(tab).drag_translations =
-          (String)((XmTabStackWidgetClass)tab->core_class.superclass)
-              ->tab_stack_class.drag_translations;
-    }
-    else {
-      XmTabStack_class(tab).drag_translations = (String)XtParseTranslationTable(
-          (String)XmTabStack_class(tab).drag_translations);
-    }
-  }
-}
-#endif
 /*
  * Function:
  *	Initialize(request, set, arg_list, arg_cnt)
@@ -867,40 +695,6 @@ static void Initialize(Widget request, Widget set, ArgList arg_list, Cardinal *a
   else {
     XtSetValues(XmTabStack_tab_box(ts), merged_args, n + num_filtered_args);
   }
-#ifdef TEAR_OFF_TABS
-  if (XmTabStack_tear_off_label(ts) != NULL) {
-    XmTabStack_tear_off_label(ts) = XmStringCopy(XmTabStack_tear_off_label(ts));
-  }
-  canvas = XmTabBox__canvas(XmTabStack_tab_box((XmTabBoxWidget)ts));
-  n = 0;
-  XmTabStack__menu(ts) = XmCreatePopupMenu(canvas, "tabMenu", args, n);
-  XtOverrideTranslations(canvas,
-                         (XtTranslations)((XmTabStackWidgetClass)(ts->core.widget_class))
-                             ->tab_stack_class.drag_translations);
-  target = TabAtom(set);
-  n = 0;
-  XtSetArg(args[n], XmNdropSiteActivity, XmDROP_SITE_ACTIVE);
-  ++n;
-  XtSetArg(args[n], XmNdropSiteOperations, XmDROP_MOVE);
-  ++n;
-  XtSetArg(args[n], XmNdropSiteType, XmDROP_SITE_COMPOSITE);
-  ++n;
-  XtSetArg(args[n], XmNimportTargets, &target);
-  ++n;
-  XtSetArg(args[n], XmNnumImportTargets, 1);
-  ++n;
-  XtSetArg(args[n], XmNdropProc, HandleTabDrop);
-  ++n;
-  XmDropSiteRegister(set, args, n);
-  n = 0;
-  XtSetArg(args[n], XmNlabelString, XmTabStack_tear_off_label(ts));
-  ++n;
-  XmTabStack__tear_off_button(ts) = XtCreateManagedWidget(
-      "tearOffTab", xmPushButtonWidgetClass, XmTabStack__menu(ts), args, n);
-  XtAddCallback(XmTabStack__tear_off_button(ts), XmNactivateCallback, TearOffCallback, NULL);
-  n = 0;
-  (void)XtCreateManagedWidget("separator", xmSeparatorWidgetClass, XmTabStack__menu(ts), NULL, 0);
-#endif
   /*
    * Add a callback to the XmTabBox so that we know when to display
    * the correct child.
@@ -968,23 +762,6 @@ static void Destroy(Widget widget)
   if (XmTabStack__gc(tab) != NULL) {
     XFreeGC(XtDisplay(tab), XmTabStack__gc(tab));
   }
-#ifdef TEAR_OFF_TABS
-  if (XmTabStack_tear_off_label(tab) != NULL) {
-    XmStringFree(XmTabStack_tear_off_label(tab));
-  }
-  if (ValidPixmap(XmTabStack__source_pixmap(tab))) {
-    XFreePixmap(XtDisplay(widget), XmTabStack__source_pixmap(tab));
-  }
-  if (ValidPixmap(XmTabStack__source_mask(tab))) {
-    XFreePixmap(XtDisplay(widget), XmTabStack__source_mask(tab));
-  }
-  if (ValidPixmap(XmTabStack__invalid_pixmap(tab))) {
-    XFreePixmap(XtDisplay(widget), XmTabStack__invalid_pixmap(tab));
-  }
-  if (ValidPixmap(XmTabStack__invalid_mask(tab))) {
-    XFreePixmap(XtDisplay(widget), XmTabStack__invalid_mask(tab));
-  }
-#endif
 }
 
 /*
@@ -1319,17 +1096,6 @@ static Boolean SetValues(
     XtFree((XtPointer)filtered_args);
     XtFree((XtPointer)merged_args);
   }
-#ifdef TEAR_OFF_TABS
-  if (cfield(tear_off_label) != sfield(tear_off_label)) {
-    if (cfield(tear_off_label) != NULL) {
-      XmStringFree(cfield(tear_off_label));
-    }
-    if (sfield(tear_off_label) != NULL) {
-      sfield(tear_off_label) = XmStringCopy(sfield(tear_off_label));
-    }
-    XtVaSetValues(sfield(_tear_off_button), XmNlabelString, sfield(tear_off_label), NULL);
-  }
-#endif /* TEAR_OFF_TABS */
   if (need_layout) {
     Resize(set);
   }
@@ -1731,9 +1497,6 @@ static XtGeometryResult GeometryManager(Widget widget,
   if (XmTabStack__set_tab_list(tab) && (request->request_mode & CWBorderWidth)) {
     XmTabStack__set_tab_list(tab) = False;
     XtVaSetValues(XmTabStack_tab_box(tab), XmNtabList, XmTabStack__tab_list(tab), NULL);
-#ifdef TEAR_OFF_TABS
-    BuildMenu(tab);
-#endif
     XiReturn(1, XtGeometryNo);
   }
   *allowed = *request;
@@ -1801,16 +1564,6 @@ static XtGeometryResult GeometryManager(Widget widget,
    * changing our size and if so we will just return yes.  We will
    * also use this chance to check our resize policy.
    */
-#ifdef DKB
-  if (save_width == XtWidth(tab) && save_height == XtHeight(tab)) {
-    /*
-     * We can satify this request without changing our size so
-     * lets retrun XtGeometryNo, to let the kid know it should
-     * stay the same size.
-     */
-    XiReturn(3, GeometryNo(tab, widget, request, allowed));
-  }
-#endif
   /*
    * If we got here that means that the our child wants us to change
    * our size, so lets see if our resize polify will allow this
@@ -2022,9 +1775,6 @@ static void ChangeManaged(Widget widget)
     XmTabbedStackListFree(XmTabStack__tab_list(tab));
   }
   XmTabStack__tab_list(tab) = tl;
-#ifdef TEAR_OFF_TABS
-  BuildMenu(tab);
-#endif
   /*
    * Now lets see how this new kid affects our geometry and request
    * a new size.
@@ -2721,24 +2471,6 @@ static void CheckSetRenderTable(Widget wid, int offs, XrmValue *value)
     value->addr = (char *)&(lw->tab_stack.font_list);
   }
 }
-#ifdef TEAR_OFF_TABS
-static Widget IndexToTab(XmTabStackWidget tab, int idx)
-{
-  WidgetList kid = tab->composite.children;
-  int i;
-  if (tab == NULL || idx < 0)
-    return ((Widget)NULL);
-  for (i = 0; kid != NULL; kid++) {
-    if (!IsValidChild(tab, *kid))
-      continue;
-    if (i == idx) {
-      return (*kid);
-    }
-    ++i;
-  }
-  return ((Widget)NULL);
-}
-#endif /* TEAR_OFF_TABS */
 static int TabToIndex(XmTabStackWidget tab, Widget child)
 {
   WidgetList kid;
@@ -3464,421 +3196,3 @@ Widget XmTabStackGetSelectedTab(Widget widget)
   _XmAppUnlock(app);
   return (XmTabStack__active_child(tab));
 }
-#ifdef TEAR_OFF_TABS
-static void TearOffCallback(Widget widget, XtPointer client, XtPointer cbdata)
-{
-  XtPointer data;
-  XtVaGetValues(widget, XmNuserData, &data, NULL);
-  if (data == NULL)
-    return;
-}
-
-static void MenuSelectCallback(Widget widget, XtPointer client, XtPointer cbdata)
-{
-  XtPointer data;
-  XtVaGetValues(widget, XmNuserData, &data, NULL);
-  XmTabStackSelectTab((Widget)data);
-}
-
-static void BuildMenu(XmTabStackWidget tab)
-{
-  WidgetList kids, buttons;
-  Cardinal kidCnt, validKids, i, j, buttonCnt, validButtons;
-  Widget menu = XmTabStack__menu(tab), tmp;
-  Boolean done;
-  /*
-   * First thing we need to do is get the list of child for the
-   * menu.
-   */
-  XtVaGetValues(tab, XmNchildren, &kids, XmNnumChildren, &kidCnt, NULL);
-  for (i = 0, validKids = 0; i < kidCnt; ++i) {
-    if (IsValidChild(tab, kids[i]))
-      validKids++;
-  }
-  XtVaGetValues(menu, XmNchildren, &buttons, XmNnumChildren, &buttonCnt, NULL);
-  for (i = 0, validButtons = 0; i < buttonCnt; ++i) {
-    if (XmIsPushButton(buttons[i]))
-      validButtons++;
-  }
-  for (i = validButtons; i <= validKids; ++i) {
-    tmp = XtVaCreateWidget("menuItem", xmPushButtonWidgetClass, menu, NULL);
-    XtAddCallback(tmp, XmNactivateCallback, MenuSelectCallback, NULL);
-  }
-  XtVaGetValues(menu, XmNchildren, &buttons, XmNnumChildren, &buttonCnt, NULL);
-  for (j = 0; j < buttonCnt; ++j) {
-    if (!XmIsSeparator(buttons[j]) && buttons[j] != XmTabStack__tear_off_button(tab))
-      break;
-  }
-  for (i = 0, done = False; i < kidCnt; ++i) {
-    if (!IsValidChild(tab, kids[i]))
-      continue;
-    XtVaSetValues(buttons[j],
-                  XmNlabelString,
-                  XmTabStackC_tab_label_string(kids[i]),
-                  XmNuserData,
-                  (XtPointer)kids[i],
-                  NULL);
-    XtManageChild(buttons[j]);
-    for (j++; j < buttonCnt; ++j) {
-      if (!XmIsSeparator(buttons[j]) && buttons[j] != XmTabStack__tear_off_button(tab))
-        break;
-    }
-  }
-  for (; j < buttonCnt; ++j) {
-    if (XmIsSeparator(buttons[j]))
-      continue;
-    XtUnmanageChild(buttons[j]);
-  }
-}
-
-static void TabTransferProc(Widget widget,
-                            XtPointer closure,
-                            Atom *selType,
-                            Atom *type,
-                            XtPointer value,
-                            unsigned long *length,
-                            int format)
-{
-  Widget child, tmp, tab = (Widget)closure;
-  Colormap c_cmap, p_cmap;
-  Cardinal c_depth, p_depth;
-  if (*length != sizeof(Widget) || *type != WidgetAtom(widget)) {
-    XtVaSetValues(widget, XmNtransferStatus, XmTRANSFER_FAILURE, NULL);
-    return;
-  }
-  child = *((Widget *)value);
-  /*
-   * Lets just do a quick validity check here. Also if the child is
-   * already a child of the tab stack then lets fail.
-   */
-  if (child->core.self != child || tab->core.self != tab || XtParent(child) == tab) {
-    XtVaSetValues(widget, XmNtransferStatus, XmTRANSFER_FAILURE, NULL);
-    return;
-  }
-  /*
-   * Now lets check some specific values to make sure that the
-   * transfer will not cause an X Error.
-   */
-  XtVaGetValues(child, XmNcolormap, &c_cmap, XmNdepth, &c_depth, NULL);
-  XtVaGetValues(tab, XmNcolormap, &p_cmap, XmNdepth, &p_depth, NULL);
-  if (c_cmap != p_cmap || c_depth != p_depth) {
-    XtVaSetValues(widget, XmNtransferStatus, XmTRANSFER_FAILURE, NULL);
-    return;
-  }
-  /*
-   * The final safty check is to see if we are trying to move a parent
-   * into a child.
-   */
-  for (tmp = tab; tmp != NULL && tmp != child; tmp = XtParent(tmp))
-    ;
-  if (tmp == child) {
-    XtVaSetValues(widget, XmNtransferStatus, XmTRANSFER_FAILURE, NULL);
-    return;
-  }
-  /*
-   * If we got here that means that we really want to move this
-   * panel so lets do it.
-   */
-  XiMoveTabPanel(child, tab);
-  XtVaSetValues(widget, XmNtransferStatus, XmTRANSFER_SUCCESS, NULL);
-}
-
-static void HandleTabDrop(Widget widget, XtPointer client, XtPointer cbdata)
-{
-  XmDropProcCallback drop = (XmDropProcCallback)cbdata;
-  XmDropTransferEntryRec transferEntries[2];
-  XmDropTransferEntry transferList;
-  Arg args[10];
-  int n = 0;
-  if (drop->dropAction != XmDROP || drop->operation != XmDROP_MOVE) {
-    XtSetArg(args[n], XmNtransferStatus, XmTRANSFER_FAILURE);
-    ++n;
-  }
-  else {
-    transferEntries[0].target = TabAtom(widget);
-    transferEntries[0].client_data = (XtPointer)widget;
-    transferList = transferEntries;
-    XtSetArg(args[n], XmNdropTransfers, transferList);
-    ++n;
-    XtSetArg(args[n], XmNnumDropTransfers, 1);
-    ++n;
-    XtSetArg(args[n], XmNtransferProc, TabTransferProc);
-    ++n;
-    XtSetArg(args[n], XmNtransferStatus, XmTRANSFER_SUCCESS);
-    ++n;
-  }
-  XmDropTransferStart(drop->dragContext, args, n);
-}
-
-static Boolean TabConvertProc(Widget widget,
-                              Atom *selection,
-                              Atom *target,
-                              Atom *typeRtn,
-                              XtPointer *valueRtn,
-                              unsigned long *lengthRtn,
-                              int *formatRtn,
-                              unsigned long *max_lengthRtn,
-                              XtPointer client_data,
-                              XtRequestId request_id)
-{
-  Widget child, *passed_child;
-  XtPointer child_data;
-  XtVaGetValues(widget, XmNclientData, &child_data, NULL);
-  child = (Widget)child_data;
-  if (*target != TabAtom(widget))
-    return (False);
-  passed_child = XtNew(Widget);
-  *passed_child = child;
-  *typeRtn = WidgetAtom(widget);
-  *valueRtn = (XtPointer)passed_child;
-  *lengthRtn = sizeof(Widget);
-  *formatRtn = 8;
-  return (True);
-}
-
-static Atom TabAtom(Widget widget)
-{
-  char pid_buf[64];
-  snprintf(pid_buf, sizeof(pid_buf), "ICS_TAB_PID_%d\n", (int)getpid());
-  return (XmInternAtom(XtDisplay(widget), pid_buf, False));
-}
-
-Widget XmTabStackXYToWidget(Widget widget, int x, int y)
-{
-  Widget tab_stack, tab_box;
-  _XmWidgetToAppContext(widget);
-  _XmAppLock(app);
-  if (XmIsTabStack(widget)) {
-    tab_stack = widget;
-    tab_box = XmTabStack_tab_box((XmTabStackWidget)widget);
-  }
-  else if (XmIsTabBox(widget)) {
-    tab_stack = XtParent(widget);
-    tab_box = widget;
-  }
-  else if (XtParent(widget) != NULL && XmIsTabBox(XtParent(widget))) {
-    tab_box = XtParent(widget);
-    tab_stack = XtParent(tab_box);
-  }
-  else {
-    _XmAppUnlock(app);
-    return (NULL);
-  }
-  _XmAppUnlock(app);
-  return (XmTabStackIndexToWidget(tab_stack, XmTabBoxXYToIndex(tab_box, x, y)));
-}
-
-#  define XiDeleteChild(c) \
-    { \
-      _XmProcessLock(); \
-      (*((CompositeWidgetClass)((c)->core.parent->core.widget_class)) \
-            ->composite_class.delete_child)(c); \
-      _XmProcessUnlock(); \
-    }
-#  define XiInsertChild(p, c) \
-    { \
-      (c)->core.parent = (p); \
-      _XmProcessLock(); \
-      (*((CompositeWidgetClass)(p)->core.widget_class)->composite_class.insert_child)(c); \
-      _XmProcessUnlock(); \
-    }
-
-static void XiMoveTabPanel(Widget panel, Widget to)
-{
-  Widget from = XtParent(panel);
-  int width, height;
-  /*
-   * The object here is to move the panel from "from" to "to", so lets
-   * start by removing the panel from "from".  This is done by first
-   * unmanaging the panel and then calling "from"s delete method.
-   */
-  XmDropSiteStartUpdate(from);
-  XmDropSiteStartUpdate(to);
-  width = XmTabStackC_width(panel);
-  height = XmTabStackC_height(panel);
-  XtUnmanageChild(panel);
-  XtVaSetValues(panel, XmNwidth, width, XmNheight, height, NULL);
-  XiDeleteChild(panel);
-  XtUnrealizeWidget(panel);
-  /*
-   * And now lets add that child to "to" by calling its insert method
-   * and then managing the puppy.
-   */
-  XiInsertChild(to, panel);
-  XtManageChild(panel);
-  XmDropSiteEndUpdate(from);
-  XmDropSiteEndUpdate(to);
-}
-
-static void DragCallback(Widget widget, XtPointer client, XtPointer cbdata)
-{
-  XmAnyCallbackStruct *info = (XmAnyCallbackStruct *)cbdata;
-  XmTabStackWidget tab = (XmTabStackWidget)client;
-  switch (info->reason) {
-    case XmCR_DRAG_DROP_FINISH:
-      break;
-    case XmCR_DRAG_MOTION:
-      break;
-    case XmCR_DROP_FINISH:
-      break;
-    case XmCR_DROP_SITE_ENTER: {
-      XmDropSiteEnterCallback enter = (XmDropSiteEnterCallback)cbdata;
-      switch (enter->dropSiteStatus) {
-        case XmINVALID_DROP_SITE:
-        default:
-          XtVaSetValues(widget, XmNstateCursorIcon, XmTabStack__invalid_icon(tab), NULL);
-          break;
-        case XmVALID_DROP_SITE:
-          XtVaSetValues(widget, XmNstateCursorIcon, NULL, NULL);
-          break;
-      }
-    } break;
-    case XmCR_DROP_SITE_LEAVE:
-      XtVaSetValues(widget, XmNstateCursorIcon, XmTabStack__invalid_icon(tab), NULL);
-      break;
-    case XmCR_DROP_START: {
-      XmDropSiteEnterCallback enter = (XmDropSiteEnterCallback)cbdata;
-      switch (enter->dropSiteStatus) {
-        case XmINVALID_DROP_SITE:
-        default:
-          XtVaSetValues(widget, XmNstateCursorIcon, XmTabStack__invalid_icon(tab), NULL);
-          break;
-        case XmVALID_DROP_SITE:
-          XtVaSetValues(widget, XmNstateCursorIcon, NULL, NULL);
-          break;
-      }
-    } break;
-    case XmCR_OPERATION_CHANGED: {
-      XmOperationChangedCallback change = (XmOperationChangedCallback)cbdata;
-      switch (change->operation) {
-        case XmDROP_MOVE:
-          XtVaSetValues(widget, XmNstateCursorIcon, NULL, NULL);
-          break;
-        default:
-          XtVaSetValues(widget, XmNstateCursorIcon, XmTabStack__invalid_icon(tab), NULL);
-          break;
-      }
-    } break;
-    case XmCR_TOP_LEVEL_ENTER:
-      break;
-    case XmCR_TOP_LEVEL_LEAVE:
-      break;
-    default:
-      break;
-  }
-}
-
-static void XmTabStackMenu(Widget widget, XEvent *event, String *params, Cardinal *num_params)
-{
-  Widget parent = XtParent(widget), child;
-  XmTabStackWidget tab = (XmTabStackWidget)XtParent(parent);
-  /*
-   * Lets start by finding out if we are popping this menu up from
-   * a tab.
-   */
-  child = XmTabStackXYToWidget((Widget)tab, event->xbutton.x, event->xbutton.y);
-  /*
-   * If we are not popping this menu up, and we are not in a tab
-   * then we want to desensitise the tear off option.
-   */
-  XtSetSensitive(XmTabStack__tear_off_button(tab), (child != NULL));
-  XtVaSetValues(XmTabStack__tear_off_button(tab), XmNuserData, child, NULL);
-  XmMenuPosition(XmTabStack__menu(tab), (XButtonPressedEvent *)event);
-  XtManageChild(XmTabStack__menu(tab));
-}
-
-static void XmTabBoxDragTab(Widget widget, XEvent *event, String *params, Cardinal *num_params)
-{
-  Widget parent = XtParent(widget), drag, child, source_icon, invalid_icon;
-  XmTabStackWidget tab = (XmTabStackWidget)XtParent(parent);
-  Arg args[10];
-  Cardinal n = 0;
-  Atom target;
-  int idx;
-  Pixmap source_pixmap, source_mask, invalid_pixmap, invalid_mask;
-#  ifdef TEAR_OFF_TABS
-  if (!XmTabStack_allow_tear_offs(tab) || event == NULL || event->xany.type != ButtonPress ||
-      (child = IndexToTab(tab, XmTabBoxGetIndex(parent, event->xbutton.x, event->xbutton.y))) ==
-          NULL ||
-      !XmTabStackC_tear_off_enabled(child))
-  {
-    return;
-  }
-#  endif /* TEAR_OFF_TABS */
-  if (XmTabStack__source_icon(tab) == NULL) {
-    source_pixmap = XCreateBitmapFromData(
-        XtDisplay(widget), XtWindow(widget), (char *)tab_pix_bits, tab_pix_width, tab_pix_height);
-    source_mask = XCreateBitmapFromData(
-        XtDisplay(widget), XtWindow(widget), (char *)tab_mask_bits, tab_pix_width, tab_pix_height);
-    invalid_pixmap = XCreateBitmapFromData(
-        XtDisplay(widget), XtWindow(widget), (char *)invalid_bits, tab_pix_width, tab_pix_height);
-    invalid_mask = XCreateBitmapFromData(XtDisplay(widget),
-                                         XtWindow(widget),
-                                         (char *)invalid_mask_bits,
-                                         tab_pix_width,
-                                         tab_pix_height);
-    XtSetArg(args[n], XmNdepth, 1);
-    n++;
-    XtSetArg(args[n], XmNwidth, tab_pix_width);
-    n++;
-    XtSetArg(args[n], XmNheight, tab_pix_height);
-    n++;
-    XtSetArg(args[n], XmNpixmap, source_pixmap);
-    n++;
-    XtSetArg(args[n], XmNmask, source_mask);
-    n++;
-    source_icon = XmCreateDragIcon(parent, "tabSourceIcon", args, n);
-    n = 0;
-    XtSetArg(args[n], XmNdepth, 1);
-    n++;
-    XtSetArg(args[n], XmNwidth, tab_pix_width);
-    n++;
-    XtSetArg(args[n], XmNheight, tab_pix_height);
-    n++;
-    XtSetArg(args[n], XmNpixmap, invalid_pixmap);
-    n++;
-    XtSetArg(args[n], XmNmask, invalid_mask);
-    n++;
-    invalid_icon = XmCreateDragIcon(parent, "tabInvalidIcon", args, n);
-    n = 0;
-    XmTabStack__source_pixmap(tab) = source_pixmap;
-    XmTabStack__source_mask(tab) = source_mask;
-    XmTabStack__invalid_pixmap(tab) = invalid_pixmap;
-    XmTabStack__invalid_mask(tab) = invalid_mask;
-    XmTabStack__source_icon(tab) = source_icon;
-    XmTabStack__invalid_icon(tab) = invalid_icon;
-  }
-  else {
-    source_icon = XmTabStack__source_icon(tab);
-    invalid_icon = XmTabStack__invalid_icon(tab);
-  }
-  target = TabAtom(widget);
-  XtSetArg(args[n], XmNblendModel, XmBLEND_ALL);
-  ++n;
-  XtSetArg(args[n], XmNsourceCursorIcon, source_icon);
-  ++n;
-  XtSetArg(args[n], XmNsourcePixmapIcon, source_icon);
-  ++n;
-  XtSetArg(args[n], XmNdragOperations, XmDROP_MOVE);
-  ++n;
-  XtSetArg(args[n], XmNexportTargets, &target);
-  ++n;
-  XtSetArg(args[n], XmNnumExportTargets, 1);
-  ++n;
-  XtSetArg(args[n], XmNconvertProc, TabConvertProc);
-  ++n;
-  XtSetArg(args[n], XmNclientData, child);
-  ++n;
-  drag = XmDragStart(parent, event, args, n);
-  n = 0;
-  XtAddCallback(drag, XmNdragDropFinishCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNdragMotionCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNdropFinishCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNdropSiteEnterCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNdropSiteLeaveCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNdropStartCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNoperationChangedCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNtopLevelEnterCallback, DragCallback, (XtPointer)tab);
-  XtAddCallback(drag, XmNtopLevelLeaveCallback, DragCallback, (XtPointer)tab);
-}
-#endif

@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmFeedback.c /main/6 1996/10/23 17:20:55 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -64,9 +55,6 @@ static char rcsid[] = "$XConsortium: WmFeedback.c /main/6 1996/10/23 17:20:55 rs
 #include "WmFeedback.h"
 #include "WmFunction.h"
 #include "WmGraphics.h"
-#ifdef PANELIST
-#include "WmPanelP.h"  /* for typedef in WmManage.h */
-#endif /* PANELIST */
 #include "WmManage.h"
 #include "WmColormap.h"
 #include "stdio.h"
@@ -155,18 +143,7 @@ initMesg(void)
     }
     else
     {
-#ifdef MINIMAL_DT
-	if (wmGD.dtLite)
-	{
-	    tmpString = ((char *)GETMESSAGE(22, 9, "Log out?"));
-	}
-	else
-	{
-	    tmpString = ((char *)GETMESSAGE(22, 11, "QUIT Workspace Manager?"));
-	}
-#else /* MINIMAL_DT */
 	tmpString = ((char *)GETMESSAGE(22, 11, "QUIT Workspace Manager?"));
-#endif /* MINIMAL_DT */
     }
 
     if ((confirm_mesg[3] =
@@ -178,18 +155,7 @@ initMesg(void)
 	    confirm_mesg[3] = "QUIT Mwm?";
 	}
 	else
-#ifdef MINIMAL_DT
-	if (wmGD.dtLite)
-	{
-	    confirm_mesg[3] = "Log out?";
-	}
-	else
-	{
-	    confirm_mesg[3] = "QUIT Workspace Manager?";
-	}
-#else /* MINIMAL_DT */
 	tmpString = ((char *)GETMESSAGE(22, 11, "QUIT Workspace Manager?"));
-#endif /* MINIMAL_DT */
     }
     else
     {
@@ -509,9 +475,7 @@ void HideFeedbackWindow (WmScreenData *pSD)
     if (pSD->feedbackWin)
     {
 	XUnmapWindow (DISPLAY, pSD->feedbackWin);
-#ifndef OLD_COLORMAP
 	ForceColormapFocus (ACTIVE_PSD, ACTIVE_PSD->colormapFocus);
-#endif
     }
     pSD->fbStyle = FB_OFF;
 }
@@ -556,13 +520,6 @@ void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y, unsigned int width, un
      * configuration outline.
      */
 
-#ifdef NOTDONE
-    /* only update if something changed */
-    if (((pSD->fbStyle & FB_POSITION) &&
-	 ((pSD->fbLastX != x) || (pSD->fbLastY != y))) ||
-	((pSD->fbStyle & FB_SIZE) &&
-	 ((pSD->fbLastWidth != width) || (pSD->fbLastHeight != height))))
-#endif /* NOTDONE */
     {
 	pSD->fbLastX = x;
 	pSD->fbLastY = y;
@@ -961,15 +918,10 @@ void ShowWaitState (Boolean flag)
         maskPixmap = XCreateBitmapFromData (DISPLAY,
 		         DefaultRootWindow(DISPLAY), maskBits,
 			 width, height);
-#ifdef INTEGRATION_TESTING_
-        xcolors[1].pixel = BlackPixelOfScreen(DefaultScreenOfDisplay(DISPLAY));
-        xcolors[0].pixel = WhitePixelOfScreen(DefaultScreenOfDisplay(DISPLAY));
-#else /* INTEGRATION_TESTING */
 
         xcolors[0].pixel = BlackPixelOfScreen(DefaultScreenOfDisplay(DISPLAY));
         xcolors[1].pixel = WhitePixelOfScreen(DefaultScreenOfDisplay(DISPLAY));
 
-#endif /* INTEGRATION_TESTING */
         XQueryColors (DISPLAY,
 		      DefaultColormapOfScreen(DefaultScreenOfDisplay
 					      (DISPLAY)),

@@ -21,9 +21,6 @@
  * Floor, Boston, MA 02110-1301 USA
  *
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "I18ListI.h"
 #include "RepTypeI.h"
 #include "TransferI.h" /* for _XmConvertComplete() */
@@ -643,18 +640,6 @@ static Boolean SetValues(
    * if and only if the entry Data has been specified
    */
   if (XmI18List_row_data(i_set) != NULL || XmI18List_row_data(i_old) != NULL) {
-#ifdef UNUSED_CODE
-    short column;
-    if (XmI18List_first_col(i_set) > XmI18List_num_columns(i_set)) {
-      column = XmI18List_num_columns(i_set) - 1;
-    }
-    else if (XmI18List_first_col(i_set) <= 0) {
-      column = 0;
-    }
-    else {
-      column = XmI18List_first_col(i_set) - 1;
-    }
-#endif
     if ((XmI18List_num_rows(i_old) != XmI18List_num_rows(i_set)) ||
         (XmI18List_num_columns(i_old) != XmI18List_num_columns(i_set)) ||
         (XmI18List_row_data(i_set) != XmI18List_row_data(i_old)))
@@ -715,9 +700,6 @@ static void Redisplay(Widget w, XEvent *event, Region region)
 {
   XmI18ListWidget ilist = (XmI18ListWidget)w;
   short num_rows;
-#ifdef notdef
-  XExposeEvent *exp_event = (XExposeEvent *)&(event->xexpose);
-#endif
   num_rows = XmI18List_num_rows(ilist) - XmI18List_first_row(ilist);
   /*
    * Just refresh the entire window each time.

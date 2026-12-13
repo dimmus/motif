@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.3
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmImage.c /main/7 1996/11/14 13:50:30 rswiston $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -48,10 +39,6 @@ extern String _XmOSInitPath(
                         String file_name,
                         String env_pathname,
                         Boolean *user_path) ;
-#ifdef WSM
-#include <Xm/IconFile.h>
-#include <Dt/GetDispRes.h>
-#endif
 
 #define MATCH_XBM 'B'		/* .xbm character: see XmGetPixmap */
 #define MATCH_PATH "XBMLANGPATH"
@@ -301,16 +288,10 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     Pixmap       iconPixmap;
     GC           imageGC, topGC, botGC;
     XGCValues    gcv;
-#ifdef WSM
-    unsigned long gc_mask;
-    XmPixelSet   *pPS = NULL;
-#endif /* WSM */
     unsigned int imageWidth;
     unsigned int imageHeight;
     int          dest_x, dest_y;
-#ifndef NO_CLIP_CENTER
     int          src_x, src_y;
-#endif /* NO_CLIP_CENTER */
     Pixel        fg;
     Pixel        bg;
     static RList *top_rects = NULL;
@@ -352,7 +333,6 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 	/* bitmap is too small */
 	return ((Pixmap)NULL);
     }
-#ifndef NO_CLIP_CENTER
 
     /* copy the center of the icon if too big */
     if ((int)width > pSD->iconImageMaximum.width)
@@ -371,7 +351,6 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     {
 	src_y = 0;
     }
-#endif /* NO_CLIP_CENTER */
 
     /*
      * SLAB frameStyle adds a single pixel of background color around
@@ -407,40 +386,12 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     }
 
     /* create a GC to use */
-#ifdef WSM
-    gc_mask = GCForeground | GCBackground | GCGraphicsExposures;
-    if (mask)
-    {
-	if (pSD->pPrimaryPixelSet != NULL)
-	{
-	    pPS = pSD->pPrimaryPixelSet;
-	    gcv.background = pPS->bg;
-	    /* set fg to bg color to clear it first */
-	    gcv.foreground = pPS->bg;
-	}
-	else
-	{
-	    gcv.background = ICON_APPEARANCE(pCD).background;
-	    /* set fg to bg color to clear it first */
-	    gcv.foreground = ICON_APPEARANCE(pCD).background;
-	}
-    }
-    else
-    {
-	gcv.foreground = bg;	/* clear it first! */
-	gcv.background = bg;
-    }
-    gcv.graphics_exposures = False;
-
-    imageGC = XCreateGC (DISPLAY, iconPixmap, gc_mask, &gcv);
-#else /* WSM */
     gcv.foreground = bg;	/* clear it first! */
     gcv.background = bg;
     gcv.graphics_exposures = False;
 
     imageGC = XCreateGC (DISPLAY, iconPixmap, (GCForeground|GCBackground),
 		  &gcv);
-#endif /* WSM */
 
     /*
      * Format the image.
@@ -466,64 +417,19 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     dest_x = (imageWidth - width) / 2;
     dest_y = (imageHeight - height) / 2;
 
-#ifdef WSM
-    if (mask)
-    {
-	if (pPS != NULL)
-	{
-	    gcv.foreground = pPS->fg;
-	}
-	else
-	{
-	    gcv.foreground = ICON_APPEARANCE(pCD).foreground;
-	}
-    }
-    else
-    {
-	gcv.foreground = fg;
-    }
-    gc_mask = GCForeground;
-    if (mask)
-    {
-	gcv.clip_mask = mask;
-#ifndef NO_CLIP_CENTER
-	gcv.clip_x_origin = dest_x - src_x;
-	gcv.clip_y_origin = dest_y - src_y;
-#else /* NO_CLIP_CENTER */
-	gcv.clip_x_origin = dest_x;
-	gcv.clip_y_origin = dest_y;
-#endif /* NO_CLIP_CENTER */
-	gc_mask |= GCClipXOrigin | GCClipYOrigin | GCClipMask;
-    }
-
-    XChangeGC (DISPLAY, imageGC, gc_mask, &gcv);
-#else /* WSM */
     /* set the foreground */
     XSetForeground (DISPLAY, imageGC, fg);
-#endif /* WSM */
 
     /* copy the bitmap to the pixmap */
-#ifndef DISALLOW_DEEP_ICONS
     if ((depth > 1) &&
         ((int)depth == DefaultDepth(DISPLAY, pSD->screen)))
     {
-#ifndef NO_CLIP_CENTER
         XCopyArea (DISPLAY, bitmap, iconPixmap, imageGC, src_x, src_y,
                 width, height, dest_x, dest_y);
-#else /* NO_CLIP_CENTER */
-        XCopyArea (DISPLAY, bitmap, iconPixmap, imageGC, 0, 0,
-                width, height, dest_x, dest_y);
-#endif /* NO_CLIP_CENTER */
     }
     else
-#endif /* DISALLOW_DEEP_ICONS */
-#ifndef NO_CLIP_CENTER
     XCopyPlane (DISPLAY, bitmap, iconPixmap, imageGC, src_x, src_y, width,
 		height, dest_x, dest_y, 1L);
-#else /* NO_CLIP_CENTER */
-    XCopyPlane (DISPLAY, bitmap, iconPixmap, imageGC, 0, 0, width, height,
-		dest_x, dest_y, 1L);
-#endif /* NO_CLIP_CENTER */
 
     /* free resources */
     XFreeGC (DISPLAY, imageGC);
@@ -534,18 +440,6 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 	 * Shadowing
 	 */
 
-#ifdef WSM
-        if (mask && (pPS != NULL))
-	{
-	topGC = GetHighlightGC (pSD, pPS->ts, pPS->bg,
-				  pCD->iconImageTopShadowPixmap);
-
-	botGC = GetHighlightGC (pSD, pPS->bs, pPS->bg,
-				  pCD->iconImageBottomShadowPixmap);
-	}
-	else
-	{
-#endif /* WSM */
 	topGC = GetHighlightGC (pSD, pCD->iconImageTopShadowColor,
 				  pCD->iconImageBackground,
 				  pCD->iconImageTopShadowPixmap);
@@ -553,9 +447,6 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 	botGC = GetHighlightGC (pSD, pCD->iconImageBottomShadowColor,
 				  pCD->iconImageBackground,
 				  pCD->iconImageBottomShadowPixmap);
-#ifdef WSM
-	}
-#endif /* WSM */
 
        /*
         *  CR5208 - Better fix than from OSF!
@@ -751,11 +642,7 @@ Pixmap MakeCachedLabelPixmap (WmScreenData *pSD, Widget menuW, int bitmapIndex)
 
 #define BITMAP_CACHE_INC 5
 
-#ifdef WSM
-int GetBitmapIndex (WmScreenData *pSD, char *name, Boolean bReportError)
-#else /* WSM */
 int GetBitmapIndex (WmScreenData *pSD, char *name)
-#endif /* WSM */
 {
     char         *path;
     BitmapCache  *bitmapc;
@@ -832,9 +719,6 @@ int GetBitmapIndex (WmScreenData *pSD, char *name)
 			     &bitmapc->bitmap, &x, &y)
             != BitmapSuccess)
         {
-#ifdef WSM
-	  if (bReportError)
-#endif /* WSM */
             MWarning (((char *)GETMESSAGE(38, 7, "Unable to read bitmap file %s\n")), path);
 	    XtFree ((char *)bitmapc->path);
 	    return (-1);
@@ -842,9 +726,6 @@ int GetBitmapIndex (WmScreenData *pSD, char *name)
 
         if (bitmapc->width == 0 || bitmapc->height == 0)
         {
-#ifdef WSM
-	  if (bReportError)
-#endif /* WSM */
             MWarning (((char *)GETMESSAGE(38, 8, "Invalid bitmap file %s\n")), path);
 	    XtFree ((char *)bitmapc->path);
 	    return (-1);
@@ -999,6 +880,3 @@ char *BitmapPathName(char *string)
 
 } /* END OF FUNCTION BitmapPathName */
 
-#ifdef WSM
-/****************************   eof    ***************************/
-#endif /* WSM */

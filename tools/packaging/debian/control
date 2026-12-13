@@ -36,7 +36,7 @@ Vcs-Browser: https://github.com/dimmus/motif
 Vcs-Git: https://github.com/dimmus/motif.git
 Rules-Requires-Root: no
 
-Package: libxm5
+Package: libxm6
 Architecture: any
 Multi-Arch: same
 Depends:
@@ -49,10 +49,10 @@ Description: Motif - X/Motif shared library
  X11 applications, built on the X Toolkit Intrinsics.
  .
  This package contains libXm, the Motif widget library.  Its SONAME is
- libXm.so.5: it is not binary compatible with the libXm.so.4 of Motif
+ libXm.so.6: it is not binary compatible with the libXm.so.4 of Motif
  2.3, so programs built against that have to be rebuilt.
 
-Package: libmrm5
+Package: libmrm6
 Architecture: any
 Multi-Arch: same
 Depends:
@@ -66,7 +66,7 @@ Description: Motif - MRM (Motif Resource Manager) shared library
  This package contains libMrm, which creates the widget hierarchies
  described by UID files, the compiled form of UIL interface descriptions.
 
-Package: libuil5
+Package: libuil6
 Architecture: any
 Multi-Arch: same
 Depends:
@@ -101,13 +101,13 @@ Multi-Arch: same
 Depends:
  libfontconfig-dev,
  libjpeg-dev,
- libmrm5 (= ${binary:Version}),
+ libmrm6 (= ${binary:Version}),
  libpng-dev,
- libuil5 (= ${binary:Version}),
+ libuil6 (= ${binary:Version}),
  libx11-dev,
  libxext-dev,
  libxft-dev,
- libxm5 (= ${binary:Version}),
+ libxm6 (= ${binary:Version}),
  libxmu-dev,
  libxpm-dev,
  libxt-dev,

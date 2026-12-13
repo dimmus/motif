@@ -22,9 +22,6 @@
  * Floor, Boston, MA 02110-1301 USA
  *
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "TextFI.h"
 #include "TextI.h"
 #include "TextInI.h"
@@ -298,6 +295,29 @@ void XmTextSetInsertionPosition(Widget widget, XmTextPosition position)
         widget, tw->text.cursor_position, False, XtLastTimestampProcessed(XtDisplay(widget)));
     _XmAppUnlock(app);
   }
+}
+
+XmTextPosition XmTextGetCursorPosition(Widget widget)
+{
+  if (XmIsTextField(widget))
+    return (XmTextFieldGetCursorPosition(widget));
+  else {
+    return (XmTextGetInsertionPosition(widget));
+  }
+}
+
+void XmTextSetCursorPosition(Widget widget, XmTextPosition position)
+{
+  if (XmIsTextField(widget))
+    XmTextFieldSetCursorPosition(widget, position);
+  else {
+    XmTextSetInsertionPosition(widget, position);
+  }
+}
+
+int XmTextGetBaseLine(Widget w)
+{
+  return XmTextGetBaseline(w);
 }
 
 Boolean XmTextRemove(Widget widget)

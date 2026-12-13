@@ -20,15 +20,7 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: CutPaste.c /main/27 1999/05/26 17:42:48 samborn $"
-#  endif
-#endif
 #define CUTPASTE
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "CutPasteI.h"
 #include "MessagesI.h"
 #include "XmI.h"     /* for MAX */

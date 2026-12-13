@@ -23,16 +23,7 @@
 /*
  * Motif Release 1.2.4
 */
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
-
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmError.c /main/6 1996/10/07 14:27:34 drk $"
-#endif
-#endif
 
 /*
  * Included Files:
@@ -40,9 +31,6 @@ static char rcsid[] = "$XConsortium: WmError.c /main/6 1996/10/07 14:27:34 drk $
 
 #include "WmGlobal.h"
 #include <stdio.h>
-#ifdef WSM
-#include <Dt/UserMsg.h>
-#endif /* WSM */
 #include "WmXSMP.h"
 
 /*
@@ -325,17 +313,8 @@ WmXtWarningHandler (char *message)
 void
 WmXtWarning (char *message)
 {
-#ifdef WSM
-    char pch[MAXWMPATH+1];
-
-    sprintf (pch, "%s: %s\n",
-	GETMESSAGE(20, 1, "Workspace Manager"), message);
-
-    _DtSimpleError (wmGD.mwmName, DtIgnore, NULL, pch, NULL);
-#else /* WSM */
     fprintf (stderr, "%s: %s\n", wmGD.mwmName, message);
     fflush (stderr);
-#endif /* WSM */
 
 } /* END OF FUNCTION WmXtWarning */
 
@@ -395,37 +374,3 @@ MWarning (char *format, char *message)
     }
 } /* END OF FUNCTION MWarning */
 
-#ifdef WSM
-#ifdef DEBUGGER
-
-/******************************<->*************************************
- *
- *  PrintFormatted (format, message, message, ...)
- *
- *
- *  Description:
- *  -----------
- *  This function lists several messages to stderr using fprinf()
- *  formatting capabilities.
- *
- *  Inputs:
- *  ------
- *  s0-s9 = pointers to message strings
- *
- *  Comments:
- *  ------
- *  Caller must provide his/her own argv[0] to this function.
- ******************************<->***********************************/
-
-/*VARARGS1*/
-void
-PrintFormatted(char *f, char *s0, char *s1, char *s2, char *s3, char *s4, char *s5, char *s6, char *s7, char *s8, char *s9)
-/* limit of ten args */
-{
-    fprintf( stderr, f, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9);
-    fflush (stderr);
-} /* END OF FUNCTION PrintFormatted */
-
-/************************    eof   **************************/
-#endif /* DEBUGGER */
-#endif /* WSM */

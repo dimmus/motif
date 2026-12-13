@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: PushB.c /main/29 1999/01/27 16:08:33 mgreess $"
-#  endif
-#endif
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "ColorI.h"
 #include "ExtP.h"
 #include "LabelI.h"
@@ -573,12 +565,6 @@ static void Initialize(Widget rw,
    */
   if (new_w->pushbutton.compatible)
     new_w->pushbutton.default_button_shadow_thickness = new_w->pushbutton.show_as_default;
-#ifdef DEFAULT_GLYPH_PIXMAP
-  if (_XmGetDefaultGlyphPixmap(XtScreen(nw), NULL, NULL) != XmUNSPECIFIED_PIXMAP) {
-    new_w->pushbutton.compatible = False;
-    new_w->pushbutton.default_button_shadow_thickness = 0;
-  }
-#endif
   new_w->pushbutton.armed = FALSE;
   new_w->pushbutton.timer = 0;
   /* No unarm_pixmap but do have an arm_pixmap, use that. */
@@ -639,55 +625,6 @@ static void Initialize(Widget rw,
     GetBackgroundGC(new_w);
   }
 }
-#ifdef DEFAULT_GLYPH_PIXMAP
-/*
- * DrawDefaultGlyphPixmap (pb)
- */
-static void DrawDefaultGlyphPixmap(XmPushButtonWidget pb)
-{
-  int dx, dy, width, height;
-  Pixmap def_pixmap;
-  unsigned int def_pixmap_width, def_pixmap_height;
-  def_pixmap = _XmGetDefaultGlyphPixmap(
-      XtScreen((Widget)(pb)), &def_pixmap_width, &def_pixmap_height);
-  /* we draw in the margin right area here */
-  dx = pb->core.width - (Lab_MarginRight(pb) + Lab_MarginWidth(pb) +
-                         pb->primitive.highlight_thickness + pb->primitive.shadow_thickness);
-  dy = pb->primitive.highlight_thickness + pb->primitive.shadow_thickness + Lab_MarginTop(pb) +
-       Lab_MarginHeight(pb) +
-       (MAX(Lab_TextRect_height(pb), pb->label.acc_TextRect.height) - def_pixmap_height) / 2;
-  width = MIN(def_pixmap_width, Lab_MarginRight(pb));
-  height = MIN(def_pixmap_height, MAX(Lab_TextRect_height(pb), pb->label.acc_TextRect.height));
-  XCopyPlane(XtDisplay(pb),
-             def_pixmap,
-             XtWindow(pb),
-             pb->label.normal_GC,
-             0,
-             0,
-             width,
-             height,
-             dx,
-             dy,
-             1);
-}
-#endif /* DEFAULT_GLYPH_PIXMAP */
-#ifdef DEFAULT_GLYPH_PIXMAP
-/*
- * EraseDefaultGlyphPixmap (pb)
- */
-static void EraseDefaultGlyphPixmap(XmPushButtonWidget pb)
-{
-  int dx, dy, width, height;
-  /* we clear the margin right area here */
-  dx = pb->core.width - (Lab_MarginRight(pb) + Lab_MarginWidth(pb) +
-                         pb->primitive.highlight_thickness + pb->primitive.shadow_thickness);
-  dy = pb->primitive.highlight_thickness + pb->primitive.shadow_thickness + Lab_MarginTop(pb) +
-       Lab_MarginHeight(pb);
-  width = Lab_MarginRight(pb);
-  height = MAX(Lab_TextRect_height(pb), pb->label.acc_TextRect.height);
-  XClearArea(XtDisplay(pb), XtWindow(pb), dx, dy, width, height, False);
-}
-#endif /* DEFAULT_GLYPH_PIXMAP */
 /*
  * EraseDefaultButtonShadow (pb)
  *  - Called from SetValues() - effort to optimize shadow drawing.
@@ -696,12 +633,6 @@ static void EraseDefaultButtonShadow(XmPushButtonWidget pb)
 {
   int size, x, y, width, height, delta;
   XtEnum default_button_emphasis;
-#ifdef DEFAULT_GLYPH_PIXMAP
-  if (_XmGetDefaultGlyphPixmap(XtScreen((Widget)(pb)), NULL, NULL) != XmUNSPECIFIED_PIXMAP) {
-    EraseDefaultGlyphPixmap(pb);
-    return;
-  }
-#endif
   size = pb->pushbutton.default_button_shadow_thickness;
   if (size > 0) {
     XmDisplay xm_dpy = (XmDisplay)XmGetXmDisplay(XtDisplay(pb));
@@ -1108,9 +1039,6 @@ static void DrawPushButtonShadows(XmPushButtonWidget pb)
     }
   }
   if (pb->pushbutton.default_button_shadow_thickness
-#ifdef DEFAULT_GLYPH_PIXMAP
-      || (_XmGetDefaultGlyphPixmap(XtScreen((Widget)pb), NULL, NULL) != XmUNSPECIFIED_PIXMAP)
-#endif
   )
   {
     if (pb->pushbutton.show_as_default)
@@ -1241,12 +1169,6 @@ static void DrawDefaultButtonShadows(XmPushButtonWidget pb)
   XmDisplay xm_dpy;
   if (pb->pushbutton.compatible && (pb->pushbutton.show_as_default == 0))
     return;
-#ifdef DEFAULT_GLYPH_PIXMAP
-  if (_XmGetDefaultGlyphPixmap(XtScreen((Widget)(pb)), NULL, NULL) != XmUNSPECIFIED_PIXMAP) {
-    DrawDefaultGlyphPixmap(pb);
-    return;
-  }
-#endif
   if (!pb->pushbutton.compatible && (pb->pushbutton.default_button_shadow_thickness == 0))
     return;
   /*
@@ -2318,19 +2240,6 @@ static void ShowAsDefault(Widget w, XtEnum state)
       /* We have pixels, but the button unit type might not be
        * pixel, so save it and restore it after the setvalues */
       unsigned char saved_unit_type = ((XmPrimitiveWidget)w)->primitive.unit_type;
-#ifdef DEFAULT_GLYPH_PIXMAP
-      unsigned int def_pixmap_width;
-      if (_XmGetDefaultGlyphPixmap(XtScreen((Widget)(pb)), &def_pixmap_width, NULL) !=
-          XmUNSPECIFIED_PIXMAP)
-      {
-        /* We will use the margin right area, so increase it */
-        pb->pushbutton.compatible = False;
-        ((XmPrimitiveWidget)w)->primitive.unit_type = XmPIXELS;
-        XtVaSetValues(w, XmNmarginRight, def_pixmap_width, NULL);
-        ((XmPrimitiveWidget)w)->primitive.unit_type = saved_unit_type;
-      }
-      else
-#endif
           if (!pb->pushbutton.default_button_shadow_thickness)
       {
         if (pb->primitive.shadow_thickness > 1)
@@ -2354,11 +2263,6 @@ static void ShowAsDefault(Widget w, XtEnum state)
       break;
     case XmDEFAULT_FORGET:
     default:
-#ifdef DEFAULT_GLYPH_PIXMAP
-      if (_XmGetDefaultGlyphPixmap(XtScreen((Widget)(pb)), NULL, NULL) != XmUNSPECIFIED_PIXMAP)
-        XtVaSetValues(w, XmNmarginRight, 0, NULL);
-      else
-#endif
           if (!pb->pushbutton.default_button_shadow_thickness)
         XtVaSetValues(w, XmNdefaultButtonShadowThickness, 0, NULL);
   }

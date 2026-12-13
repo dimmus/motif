@@ -30,9 +30,6 @@
  *		Implements the XmSimpleSpinBox widget.
  *
  ******************************************************************************/
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
 #include "MessagesI.h"
 #include "XmI.h"
 #include <X11/Intrinsic.h>

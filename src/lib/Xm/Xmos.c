@@ -20,14 +20,6 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-#ifdef HAVE_CONFIG_H
-#  include <config.h>
-#endif
-#ifdef REV_INFO
-#  ifndef lint
-static char rcsid[] = "$TOG: Xmos.c /main/33 1998/01/21 11:07:25 csn $"
-#  endif
-#endif
 #include <stdio.h>
 #include <X11/Xlocale.h>
 #include <time.h>
@@ -901,16 +893,6 @@ static String GetCurrentDir(String buf)
   }
   return getcwd(buf, MAX_DIR_PATH_LEN);
 }
-#ifdef notdef
-/* old way */
-String pwd = NULL;
-if ((pwd = getenv("PWD")) != NULL) {
-  strncpy(buf, pwd, MAX_DIR_PATH_LEN - 1);
-  buf[MAX_DIR_PATH_LEN - 1] = '\0';
-}
-if (!pwd)
-  pwd = getcwd(buf, MAX_DIR_PATH_LEN) return pwd;
-#endif
 /*
  * buf must be of length MAX_DIR_PATH_LEN
  */

@@ -23,14 +23,6 @@
 /*
  * Motif Release 1.2.2
 */
-#ifdef REV_INFO
-#ifndef lint
-static char rcsid[] = "$XConsortium: WmWinConf.c /main/8 1996/10/30 11:15:17 drk $"
-#endif
-#endif
-#ifdef HAVE_CONFIG_H
-#include <config.h>
-#endif
 
 /*
  * Included Files:
@@ -55,19 +47,6 @@ static char rcsid[] = "$XConsortium: WmWinConf.c /main/8 1996/10/30 11:15:17 drk
 #define NotGrabbed	0
 #define ResizeGrab	1
 #define MoveGrab	2
-#ifdef WSM
-
-/* Anchors */
-#define ANCHOR_NONE	0
-#define ANCHOR_NW	1
-#define ANCHOR_NE	2
-#define ANCHOR_SE	3
-#define ANCHOR_SW	4
-
-#ifndef ABS
-#define ABS(x) ((x)>0?(x):(-(x)))
-#endif /* ABS */
-#endif /* WSM */
 
 /*
  * With freezeOnConfig off the server is not grabbed, so the XOR outline
@@ -120,12 +99,6 @@ static unsigned int resizeBigWidthInc, resizeBigHeightInc;
 static int startX, startY;
 static unsigned int startWidth, startHeight;
 static unsigned int minWidth, minHeight, maxHeight, maxWidth;
-#ifdef WSM
-static int marqueeX, marqueeY;	/* root coords of UL corner of are */
-static long marqueeWidth, marqueeHeight;	/* size of area */
-static unsigned int marqueeAnchor;	/* id of anchor corner */
-static long marqueeWidth0, marqueeHeight0;	/* old size of area */
-#endif /* WSM */
 
 static int opaqueMoveX = 0;    /* for cancel request on opaque moves */
 static int opaqueMoveY = 0;
@@ -140,9 +113,7 @@ static int moveLastPointerY= 0;
 
 static Boolean anyMotion = FALSE;
 static Boolean configGrab = FALSE;
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 static Boolean grabServer = TRUE;
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 Dimension clipWidth = 0;
 Dimension clipHeight = 0;
@@ -1096,16 +1067,12 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 	 * unexpectedly.
 	 */
 
-#ifndef CONFIG_RELATIVE_TO_CLIENT
 
 	tmpX = resizeX;
 	tmpY = resizeY;
 
 	/* Use dummy x,y so we don't add frame offset to client location */
 	FrameToClient (pcd, &tmpX, &tmpY, &resizeWidth, &resizeHeight);
-#else
-	FrameToClient (pcd, &resizeX, &resizeY, &resizeWidth, &resizeHeight);
-#endif
 
 	tmpWidth = resizeWidth;
 	tmpHeight = resizeHeight;
@@ -1300,13 +1267,8 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 	else {	/* assume normal window frame */
 	    /* reconfigure the window(s) */
 	    ProcessNewConfiguration (pcd,
-#ifndef CONFIG_RELATIVE_TO_CLIENT
 				     moveX,
 				     moveY,
-#else
-				     moveX + offsetX,
-				     moveY + offsetY,
-#endif
 				     (unsigned int)
 					 (moveWidth - 2*offsetX),
 				     (unsigned int)
@@ -1314,19 +1276,6 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 				     FALSE);
 	}
     }
-#ifdef WSM
-    else if (wmGD.configAction == MARQUEE_SELECT)
-    {
-	WmScreenData *pSD;
-
-	UndoGrabs();
-
-	pSD = pcd ? pcd->pSD : ACTIVE_PSD;
-
-	dtSendMarqueeSelectionNotification(pSD, DT_MARQUEE_SELECT_END,
-			marqueeX, marqueeY, marqueeWidth, marqueeHeight);
-    }
-#endif /* WSM */
 
     /*
      * Clear configuration flags and data.
@@ -1339,10 +1288,6 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
     anyMotion = FALSE;
     wmGD.movingIcon = FALSE;
 
-#ifdef WSM
-    if (pcd)
-    {
-#endif /* WSM */
     /* hide the move/resize config data */
     HideFeedbackWindow(pcd->pSD);
 
@@ -1350,9 +1295,6 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
      * Set the focus back to something reasonable
      */
     RepairFocus ();
-#ifdef WSM
-    }
-#endif /* WSM */
 
 } /* END OF FUNCTION CompleteFrameConfig */
 
@@ -1503,11 +1445,6 @@ void MoveOutline (int x, int y, unsigned int width, unsigned int height)
     }
     else
     {
-#ifdef WSM
-      if (wmGD.useWindowOutline)
-	WindowOutline(x,y,width,height);
-      else
-#endif
 	FlashOutline(x, y, width, height);
     }
 } /* END OF FUNCTION  MoveOutline */
@@ -1633,210 +1570,6 @@ WaitForConfigEvent (Display *display, Window window, unsigned long mask,
     }
 
 } /* END OF FUNCTION WaitForConfigEvent */
-
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  CreateOutlineWindows (pSD)
- *
- *
- *  Description:
- *  -----------
- *  create the outline windows
- *
- *
- *  Inputs:
- *  ------
- *
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *  variables are affected:
- *      woN
- *      woS
- *      woE
- *      woW
- *
- *************************************<->***********************************/
-static void
-CreateOutlineWindows (WmScreenData *pSD)
-{
-    XSetWindowAttributes xswa;
-    unsigned int xswamask;
-    int x, y, width, height;
-
-
-    x = -10;
-    y = -10;
-    width = OUTLINE_WIDTH;
-    height = OUTLINE_WIDTH;
-
-    xswa.override_redirect = True;
-    xswa.backing_store = NotUseful;
-    xswa.save_under = True;
-    xswa.background_pixmap = XmGetPixmap(
-				XtScreen(pSD->screenTopLevelW),
-				"50_foreground",
-				pSD->clientAppearance.foreground,
-				pSD->clientAppearance.background);
-
-    xswamask = (CWOverrideRedirect |
-		CWBackingStore |
-		CWBackPixmap |
-		CWSaveUnder);
-
-    pSD->woN = XCreateWindow(DISPLAY, pSD->rootWindow,
-		       x, y, width, height,
-		       0,
-		       XDefaultDepth(DISPLAY,pSD->screen),
-		       CopyFromParent,
-		       CopyFromParent,
-		       xswamask,
-		       &xswa);
-
-    pSD->woS = XCreateWindow(DISPLAY, pSD->rootWindow,
-		       x, y, width, height,
-		       0,
-		       XDefaultDepth(DISPLAY,pSD->screen),
-		       CopyFromParent,
-		       CopyFromParent,
-		       xswamask,
-		       &xswa);
-
-    pSD->woE = XCreateWindow(DISPLAY, pSD->rootWindow,
-		       x, y, width, height,
-		       0,
-		       XDefaultDepth(DISPLAY,pSD->screen),
-		       CopyFromParent,
-		       CopyFromParent,
-		       xswamask,
-		       &xswa);
-
-    pSD->woW = XCreateWindow(DISPLAY, pSD->rootWindow,
-		       x, y, width, height,
-		       0,
-		       XDefaultDepth(DISPLAY,pSD->screen),
-		       CopyFromParent,
-		       CopyFromParent,
-		       xswamask,
-		       &xswa);
-
-} /* END OF FUNCTION  CreateOutlineWindows */
-
-
-/*************************************<->*************************************
- *
- *  WindowOutline ()
- *
- *
- *  Description:
- *  -----------
- *  show an outline on the root window using windows.
- *
- *
- *  Inputs:
- *  ------
- *  x		- x coordinate (on root)
- *  y		- y coordinate (on root)
- *  width	- pixel width of frame
- *  height	- pixel height of frame
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- *  Always unmap during move/resize of outline windows to let saveunder
- *  stuff work. HP server's toss saveunder stuff for windows that
- *  configure themselves while mapped.
- *
- *************************************<->***********************************/
-void WindowOutline (int x, int y, unsigned int width, unsigned int height)
-{
-    static int  lastOutlineX = 0;
-    static int  lastOutlineY = 0;
-    static int  lastOutlineWidth = 0;
-    static int  lastOutlineHeight = 0;
-    WmScreenData *pSD = ACTIVE_PSD;
-    int iX, iY;
-    int iW, iH;
-
-    if (pSD->woN == (Window)0L)
-    {
-	CreateOutlineWindows(pSD);
-    }
-
-    if (x == lastOutlineX && y == lastOutlineY &&
-	(int)width == lastOutlineWidth && (int)height == lastOutlineHeight)
-    {
-	return;		/* no change */
-    }
-
-    XUnmapWindow(DISPLAY, pSD->woN);
-    XUnmapWindow(DISPLAY, pSD->woS);
-    XUnmapWindow(DISPLAY, pSD->woE);
-    XUnmapWindow(DISPLAY, pSD->woW);
-
-    if ((width == 0) && (height == 0))
-    {
-	lastOutlineWidth = lastOutlineHeight = 0;
-	lastOutlineX = lastOutlineY = 0;
-    }
-    else
-    {
-	/* North */
-	iX = x;
-	iY = y;
-	iW = (int) width;
-	iH = OUTLINE_WIDTH;
-	if (iW < 0) iW = 1;
-	XMoveResizeWindow (DISPLAY, pSD->woN, iX, iY, iW, iH);
-
-	/* West */
-	iX = x;
-	iY = y + OUTLINE_WIDTH;
-	iW = OUTLINE_WIDTH;
-	iH = (int) height - OUTLINE_WIDTH;
-	if (iH < 0) iH = 1;
-	XMoveResizeWindow (DISPLAY, pSD->woW, iX, iY, iW, iH);
-
-	/* East */
-	iX = x + (int)width - OUTLINE_WIDTH;
-	iY = y + OUTLINE_WIDTH;
-	iW = OUTLINE_WIDTH;
-	iH = (int)height - OUTLINE_WIDTH;
-	if (iH < 0) iH = 1;
-	XMoveResizeWindow (DISPLAY, pSD->woE, iX, iY, iW, iH);
-
-	/* South */
-	iX = x + OUTLINE_WIDTH;
-	iY = y + (int)height - OUTLINE_WIDTH;
-	iW = (int)width - 2*OUTLINE_WIDTH;
-	iH = OUTLINE_WIDTH;
-	if (iW < 0) iW = 1;
-	XMoveResizeWindow (DISPLAY, pSD->woS, iX, iY, iW, iH);
-
-	lastOutlineX = x;
-	lastOutlineY = y;
-	lastOutlineWidth = width;
-	lastOutlineHeight = height;
-
-	XMapRaised (DISPLAY, pSD->woN);
-	XMapRaised (DISPLAY, pSD->woS);
-	XMapRaised (DISPLAY, pSD->woE);
-	XMapRaised (DISPLAY, pSD->woW);
-
-	/* cleanup exposed frame parts */
-	PullExposureEvents ();
-    }
-
-} /* END OF FUNCTION  WindowOutline */
-
-#endif /* WSM */
 
 
 /*************************************<->*************************************
@@ -2104,7 +1837,6 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 	}
     }
 
-#ifndef CONFIG_RELATIVE_TO_CLIENT
     /*
      * If positionIsFrame or user initiated configuration request,
      * then adjust client position to by frame_width and frame_height.
@@ -2114,7 +1846,6 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 	xoff = pCD->clientOffset.x;
 	yoff = pCD->clientOffset.y;
     }
-#endif
 
     /*
      * Changes in position update maximum geometry on maximized windows
@@ -2230,13 +1961,6 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
             }
 	}
 	SetFrameInfo (pCD);
-#ifdef PANELIST
-	if (pCD->dtwmBehaviors & DtWM_BEHAVIOR_SUBPANEL)
-	{
-	    /* turn off subpanel behavior if moved */
-	    pCD->dtwmBehaviors &= ~DtWM_BEHAVIOR_SUBPANEL;
-	}
-#endif /* PANELIST */
     }
 
     /*
@@ -2651,7 +2375,6 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 } /* END OF FUNCTION StartClientMove */
 
 
-#if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 /*************************************<->*************************************
  *
  *  SetGrabServer ()
@@ -2680,7 +2403,6 @@ void SetGrabServer (void)
 {
     grabServer = FALSE;
 }
-#endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
 
 
 /*************************************<->*************************************
@@ -2712,18 +2434,7 @@ void SetGrabServer (void)
 Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTime, ClientData *pCD, Boolean alwaysGrab)
 {
 
-#ifdef WSM
-    Window root;
-
-    if (pCD)
-	root = ROOT_FOR_CLIENT(pCD);
-    else
-	root = RootWindow (DISPLAY, ACTIVE_PSD->screen);
-
-    if (pCD && pCD->pSD->useIconBox && wmGD.movingIcon && P_ICON_BOX(pCD))
-#else
     if (pCD->pSD->useIconBox && wmGD.movingIcon && P_ICON_BOX(pCD))
-#endif
     {
 	/*
 	 * Confine the pointer to the icon box clip window
@@ -2753,11 +2464,7 @@ Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTi
 			 pmask,
 			 GrabModeAsync,		/* pointer_mode */
 			 GrabModeAsync,		/* keyboard_mode */
-#ifdef WSM
-			 root,
-#else
 			 ROOT_FOR_CLIENT(pCD),		/* confine_to window */
-#endif
 			 cursor,
 			 grabTime) != GrabSuccess)
 	{
@@ -2788,24 +2495,17 @@ Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTi
 	 * If running automation version of mwm, do not grab the server, since
 	 * this will confuse the automation input synthesis code.
 	 */
-# if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL))
 if (grabServer == TRUE)
-# endif /* !defined(WSM) || defined(MWM_QATS_PROTOCOL) */
-
+{
     if (wmGD.freezeOnConfig)
-
     {
-#ifdef WSM
-	if (!pCD || ((pCD->pSD->moveOpaque && alwaysGrab) ||
-	           (!(pCD->pSD->moveOpaque))))
-#else /* WSM */
 	if ((pCD->pSD->moveOpaque && alwaysGrab) ||
 	    (!(pCD->pSD->moveOpaque)))
-#endif /* WSM */
 	{
 	    XGrabServer(DISPLAY);
-        }
+	}
     }
+}
 
     return(TRUE);
 } /* END OF FUNCTION DoGrabs   */
@@ -2887,10 +2587,6 @@ void CancelFrameConfig (ClientData *pcd)
     UndoGrabs();
 
     /* turn off feedback window */
-#ifdef WSM
-    if (pcd)
-    {
-#endif /* WSM */
     HideFeedbackWindow(pcd->pSD);
 
     /* make sure title bar is popped out */
@@ -2924,19 +2620,8 @@ void CancelFrameConfig (ClientData *pcd)
 			 opaqueMoveX, opaqueMoveY);
 	}
     }
-#ifdef WSM
-    }
-    if (wmGD.configAction == MARQUEE_SELECT)
-    {
-       dtSendMarqueeSelectionNotification(ACTIVE_PSD, DT_MARQUEE_SELECT_CANCEL,
-			    marqueeX, marqueeY, 0, 0);
-    }
-#endif /* WSM */
 
     /* replace pointer if no motion events received */
-#ifdef WSM
-    if (pcd)
-#endif /* WSM */
     if (!anyMotion && wmGD.enableWarp) {
 	XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd),
 			 0, 0, 0, 0, wmGD.preMoveX, wmGD.preMoveY);
@@ -2984,20 +2669,7 @@ void
 CheckEatButtonRelease (ClientData *pcd, XEvent *pev)
 {
     Window grab_win;
-#ifdef WSM
-    Window root;
 
-    if (pcd != (ClientData *)NULL)
-	root = ROOT_FOR_CLIENT(pcd);
-    else
-	root = RootWindow (DISPLAY, ACTIVE_PSD->screen);
-#endif /* WSM */
-
-#ifdef WSM
-    if (pcd == (ClientData *) NULL)
-	grab_win = root;
-    else
-#endif /* WSM */
     grab_win = GrabWin(pcd, pev);
 
     if ((pev->type == KeyPress || pev->type == KeyRelease) &&
@@ -3013,11 +2685,7 @@ CheckEatButtonRelease (ClientData *pcd, XEvent *pev)
 			 ButtonReleaseMask,
 			 GrabModeAsync,		/* pointer_mode */
 			 GrabModeAsync,		/* keyboard_mode */
-#ifdef WSM
-			 root,			/* confine_to window */
-#else /* WSM */
 			 ROOT_FOR_CLIENT(pcd),	/* confine_to window */
-#endif /* WSM */
 			 wmGD.configCursor,
 			 pev->xbutton.time) == GrabSuccess)
 	{
@@ -3058,9 +2726,6 @@ EatButtonRelease (unsigned int releaseButtons)
 
     while (releaseButtons)
     {
-#ifdef WSM
-	PullExposureEvents ();
-#endif /* WSM */
 	XMaskEvent (DISPLAY, ButtonReleaseMask, &event);
 
 	if (event.type == ButtonRelease)
@@ -3775,9 +3440,6 @@ void GetConfigEvent (Display *display, Window window, unsigned long mask, int cu
 	     */
 
 	    if (!wmGD.freezeOnConfig && !wmGD.pActiveSD->moveOpaque
-#ifdef WSM
-		&& !wmGD.useWindowOutline	/* outline is a real window */
-#endif /* WSM */
 		)
 		WaitForConfigEvent (display, window, mask,
 				    oX, oY, oWidth, oHeight, pev);
@@ -4032,421 +3694,6 @@ Window GrabWin (ClientData *pcd, XEvent *pev)
     return (grab_win);
 
 } /* END OF FUNCTION GrabWin */
-#ifdef WSM
-
-/*************************************<->*************************************
- *
- *  HandleMarqueeSelect (pSD, event)
- *
- *
- *  Description:
- *  -----------
- *  Does a marquee selection on the root window
- *
- *
- *  Inputs:
- *  ------
- *
- *  Outputs:
- *  -------
- *
- *  Comments:
- *  --------
- *  Selection info is dumped into a root window property:
- *    _DT_MARQUEE_SELECTION
- *
- *************************************<->***********************************/
-void
-HandleMarqueeSelect (WmScreenData *pSD, XEvent *pev)
-{
-    Window grab_win;
-    Boolean bDone;
-    XEvent event;
-
-    grab_win = RootWindow (DISPLAY, pSD->screen);
-    bDone = False;
-
-    while (!bDone && (wmGD.configAction == MARQUEE_SELECT))
-    {
-	if (!pev) 	/* first time through will already have event */
-	{
-	    pev = &event;
-
-	    GetConfigEvent(DISPLAY, grab_win, CONFIG_MASK,
-		pointerX, pointerY, resizeX, resizeY,
-		(int)resizeWidth, (int)resizeHeight, &event);
-	}
-
-	if (pev->type == MotionNotify)
-	{
-	    pointerX = pev->xmotion.x_root;
-	    pointerY = pev->xmotion.y_root;
-	    UpdateMarqueeSelectData (pSD);
-	}
-	else if (pev->type == KeyPress) {
-
-	    /*
-	     * Handle key event.
-	     */
-	    bDone = HandleMarqueeKeyPress (pSD, pev);
-	}
-	else if (pev->type == ButtonRelease) {
-
-	    /*
-	     *  Update (x,y) to the location of the button release
-	     */
-	    pointerX = pev->xbutton.x_root;
-	    pointerY = pev->xbutton.y_root;
-	    UpdateMarqueeSelectData (pSD);
-	    CompleteFrameConfig ((ClientData *)NULL, pev);
-	    bDone = True;
-	}
-	else  {
-	    pev = NULL;
-	    continue;			/* ignore this event */
-	}
-
-	if (!bDone)
-	{
-	    MoveOutline (marqueeX, marqueeY, marqueeWidth, marqueeHeight);
-	}
-
-	pev = NULL;	/* reset event pointer */
-
-    }  /* end while */
-
-} /* END OF FUNCTION HandleMarqueeSelect */
-
-
-/*************************************<->*************************************
- *
- *  StartMarqueeSelect ()
- *
- *
- *  Description:
- *  -----------
- *  Start marquee selection on root window
- *
- *
- *  Inputs:
- *  ------
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-void
-StartMarqueeSelect(WmScreenData *pSD, XEvent *pev)
-{
-    Window grab_win, junk_win;
-    Boolean grabbed;
-    int big_inc;
-    int junk, junkX, junkY;
-
-    if (!pSD->bMarqueeSelectionInitialized)
-    {
-	/*
-	 * If we haven't initialized the marquee selection messaging
-	 * then do so here before we do any grabs. Sending a dummy
-	 * message will do.
-	 *
-	 * (If we move off of ICCCM messaging, then this can go away.)
-	 */
-	dtSendMarqueeSelectionNotification(pSD, DT_MARQUEE_SELECT_END,
-				0, 0, 0, 0);
-	pSD->bMarqueeSelectionInitialized = True;
-    }
-
-    /*
-     *	Do our grabs
-     */
-    if (!configGrab)
-    {
-	grab_win = RootWindow (DISPLAY, pSD->screen);
-
-	if (pev)
-	{
-	    grabbed = DoGrabs (grab_win, wmGD.configCursor,
-			PGRAB_MASK, pev->xbutton.time, NULL, True);
-	}
-	else
-	{
-	    grabbed = DoGrabs (grab_win, wmGD.configCursor,
-			PGRAB_MASK, CurrentTime, NULL, True);
-	}
-	if (!grabbed)
-	{
-	    return;
-	}
-	configGrab = TRUE;
-    }
-    else
-    {
-	/* continue with the configuration in progress (!!!) */
-	return;
-    }
-
-    /*
-     * Set up static variables for succeeding events
-     */
-    if ((pev->type == ButtonPress) || (pev->type == ButtonRelease))
-    {
-	pointerX = pev->xbutton.x_root;
-	pointerY = pev->xbutton.y_root;
-    }
-    else if (!XQueryPointer (DISPLAY, pSD->rootWindow,
-			&junk_win, &junk_win,
-		   	&pointerX, &pointerY,
-			&junk, &junk, (unsigned int *)&junk))
-    {
-	CancelFrameConfig ((ClientData *)NULL);	/* release grabs */
-	return;
-    }
-
-    /* save start values to see where we came from */
-    marqueeX = startX = pointerX;
-    marqueeY = startY = pointerY;
-    marqueeWidth0 = marqueeWidth = 0;
-    marqueeHeight0 = marqueeHeight = 0;
-    marqueeAnchor = ANCHOR_NW;
-
-    /* compute increment value for dynamic update */
-    big_inc = DisplayWidth (DISPLAY, pSD->screen) / 20;
-
-    /* set configuring data */
-    wmGD.configAction = MARQUEE_SELECT;
-    wmGD.configButton = pev ? pev->xbutton.button: 0;
-
-    dtSendMarqueeSelectionNotification(pSD, DT_MARQUEE_SELECT_BEGIN,
-	    marqueeX, marqueeY, marqueeWidth, marqueeHeight);
-
-} /* END OF FUNCTION StartMarqueeSelect  */
-
-
-/*************************************<->*************************************
- *
- *  UpdateMarqueeSelectData ()
- *
- *
- *  Description:
- *  -----------
- *
- *  Inputs:
- *  ------
- *  pSD		- pointer to screen data
- *
- *  Outputs:
- *  -------
- *
- *
- *  Comments:
- *  --------
- *************************************<->***********************************/
-void UpdateMarqueeSelectData (WmScreenData *pSD)
-{
-    /* validate and update anchor point and marquee data */
-
-    switch (marqueeAnchor)
-    {
-      case ANCHOR_NW:
-	marqueeWidth = pointerX - marqueeX;
-	marqueeHeight = pointerY - marqueeY;
-
-	if (marqueeWidth < 0)
-	{
-	    marqueeWidth = -marqueeWidth;
-	    marqueeX = pointerX;
-
-	    if (marqueeHeight < 0)
-	    {
-		marqueeHeight = -marqueeHeight;
-		marqueeY = pointerY;
-		marqueeAnchor = ANCHOR_SE;
-	    }
-	    else
-	    {
-		marqueeAnchor = ANCHOR_NE;
-	    }
-	}
-	else if (marqueeHeight < 0)
-	{
-	    marqueeHeight = -marqueeHeight;
-	    marqueeY = pointerY;
-	    marqueeAnchor = ANCHOR_SW;
-	}
-	break;
-
-      case ANCHOR_NE:
-	marqueeWidth += marqueeX - pointerX;
-	marqueeHeight = pointerY - marqueeY;
-	marqueeX = pointerX;
-
-	if (marqueeWidth < 0)
-	{
-	    marqueeWidth = -marqueeWidth;
-	    marqueeX = pointerX - marqueeWidth;
-
-	    if (marqueeHeight < 0)
-	    {
-		marqueeHeight = -marqueeHeight;
-		marqueeY = pointerY;
-		marqueeAnchor = ANCHOR_SW;
-	    }
-	    else
-	    {
-		marqueeAnchor = ANCHOR_NW;
-	    }
-	}
-	else if (marqueeHeight < 0)
-	{
-	    marqueeHeight = -marqueeHeight;
-	    marqueeY = pointerY;
-	    marqueeAnchor = ANCHOR_SE;
-	}
-	break;
-
-      case ANCHOR_SE:
-	marqueeWidth += marqueeX - pointerX;
-	marqueeHeight += marqueeY - pointerY;
-	marqueeX = pointerX;
-	marqueeY = pointerY;
-
-	if (marqueeWidth < 0)
-	{
-	    marqueeWidth = -marqueeWidth;
-	    marqueeX = pointerX - marqueeWidth;
-
-	    if (marqueeHeight < 0)
-	    {
-		marqueeHeight = -marqueeHeight;
-		marqueeY = pointerY - marqueeHeight;
-		marqueeAnchor = ANCHOR_NW;
-	    }
-	    else
-	    {
-		marqueeAnchor = ANCHOR_SW;
-	    }
-	}
-	else if (marqueeHeight < 0)
-	{
-	    marqueeHeight = -marqueeHeight;
-	    marqueeY = pointerY - marqueeHeight;
-	    marqueeAnchor = ANCHOR_NE;
-	}
-	break;
-
-      case ANCHOR_SW:
-	marqueeWidth = pointerX - marqueeX;
-	marqueeHeight += marqueeY - pointerY;
-	marqueeY = pointerY;
-
-	if (marqueeWidth < 0)
-	{
-	    marqueeWidth = -marqueeWidth;
-	    marqueeX = pointerX;
-
-	    if (marqueeHeight < 0)
-	    {
-		marqueeHeight = -marqueeHeight;
-		marqueeY = pointerY - marqueeHeight;
-		marqueeAnchor = ANCHOR_NE;
-	    }
-	    else
-	    {
-		marqueeAnchor = ANCHOR_SE;
-	    }
-	}
-	else if (marqueeHeight < 0)
-	{
-	    marqueeHeight = -marqueeHeight;
-	    marqueeY = pointerY - marqueeHeight;
-	    marqueeAnchor = ANCHOR_NW;
-	}
-	break;
-    }
-
-    if ((wmGD.marqueeSelectGranularity > 0) &&
-        ((ABS(marqueeWidth-marqueeWidth0) > wmGD.marqueeSelectGranularity) ||
-	 (ABS(marqueeHeight-marqueeHeight0)>wmGD.marqueeSelectGranularity)))
-    {
-	dtSendMarqueeSelectionNotification(pSD, DT_MARQUEE_SELECT_CONTINUE,
-		marqueeX, marqueeY, marqueeWidth, marqueeHeight);
-
-	marqueeWidth0 = marqueeWidth;
-	marqueeHeight0 = marqueeHeight;
-    }
-}
-
-
-/*************************************<->*************************************
- *
- *  HandleMarqueeKeyPress (pSD, pev)
- *
- *
- *  Description:
- *  -----------
- *  Handles keypress events during resize of window
- *
- *
- *  Inputs:
- *  ------
- *  pSD 	- pointer to screen data
- *  pev		- pointer to event
- *
- *
- *  Outputs:
- *  -------
- *  Return	- True if this event completes (or cancels) resizing
- *
- *
- *  Comments:
- *  --------
- *
- *************************************<->***********************************/
-Boolean HandleMarqueeKeyPress (WmScreenData *pSD, XEvent *pev)
-{
-    KeySym keysym;
-    Boolean control;
-    int keyMult;
-    XEvent KeyEvent;
-
-    /*
-     * Compress repeated keys
-     */
-    keyMult = 1;
-    while (keyMult <= 10 &&
-	      XCheckIfEvent (DISPLAY, &KeyEvent, IsRepeatedKeyEvent,
-	      (char *) pev))
-    {
-	  keyMult++;
-    }
-
-    keysym = XKeycodeToKeysym (DISPLAY, pev->xkey.keycode, 0);
-    control = (pev->xkey.state & ControlMask) != 0;
-
-    switch (keysym) {
-
-	case XK_Return:
-	    CompleteFrameConfig ((ClientData *)NULL, pev);
-	    return (True);
-
-	case XK_Escape:
-	    CancelFrameConfig ((ClientData *)NULL);
-	    CheckEatButtonRelease ((ClientData *)NULL, pev);
-	    return (True);
-
-	default:
-	    return (False);		/* ignore this key */
-
-    } /* end switch(keysym) */
-
-} /* END OF FUNCTION HandleResizeKeyPress */
-
-#endif /* WSM */
 
 /*************************************<->*************************************
  *
