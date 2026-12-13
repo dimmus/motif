@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,21 +20,17 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
+*/ 
 
 /*
  * Included Files:
  */
-
 #include "WmGlobal.h"
 /*
  * include extern functions
  */
 #include "WmEvent.h"
+#include "WmBackdrop.h"
 #include "WmCDInfo.h"
 #include "WmCDecor.h"
 #include "WmCEvent.h"
@@ -42,11 +39,32 @@
 #include "WmKeyFocus.h"
 #include "WmManage.h"
 #include "WmMenu.h"
+#include "WmICCC.h"
+#include "WmProperty.h"
 #include "WmWinInfo.h"
 #include "WmWinState.h"
+#include "WmWrkspace.h"
+#include "WmXmP.h"
+#include "WmEwmh.h"
+#include "WmRequest.h"
+#include "WmError.h"
 
 #include <Xm/RowColumnP.h> /* for MS_LastManagedMenuTime */
-extern XmMenuState _XmGetMenuState(Widget widget);
+
+
+/*
+ * FUNCTION PARSER TABLE
+ */
+
+typedef struct {
+   char         * funcName;
+   Context        greyedContext;
+   unsigned int   resource;
+   long           mgtMask;
+   WmFunction     wmFunction;
+   Boolean       (*parseProc)();
+} FunctionTableEntry;
+
 
 
 /*
@@ -54,11 +72,15 @@ extern XmMenuState _XmGetMenuState(Widget widget);
  */
 
 extern unsigned int buttonModifierMasks[];
+extern FunctionTableEntry functionTable[];
+extern int F_NOP_INDEX;
 
+#ifndef MOTIF_ONE_DOT_ONE
 #include <Xm/MenuShellP.h>
+#endif
 
 
-
+
 /*************************************<->*************************************
  *
  *  InitEventHandling ()
@@ -94,40 +116,40 @@ void InitEventHandling (void)
     /* handle entry of root window */
     base_mask |= EnterWindowMask | LeaveWindowMask;
 
-    for (scr=0; (int)scr<wmGD.numScreens; scr++)
+    for (scr=0; scr<wmGD.numScreens; scr++)
     {
 	pSD = &(wmGD.Screens[scr]);
 
-        if (pSD->managed)
+        if (pSD->managed) 
         {
 	    setAttributes.event_mask = base_mask;
 
 	    if (pSD->buttonBindings)
 	    {
 		/*
-		 * The desktop menu and button bindings for window
-		 * manager functions use button press and button
+		 * The desktop menu and button bindings for window 
+		 * manager functions use button press and button 
 		 * release events.
 		 */
-		setAttributes.event_mask |=
+		setAttributes.event_mask |= 
 		    (ButtonPressMask | ButtonReleaseMask);
 	    }
 
-            XChangeWindowAttributes (DISPLAY, pSD->rootWindow,
+            XChangeWindowAttributes (DISPLAY, pSD->rootWindow, 
                 CWEventMask, &setAttributes);
 
 
 	    /*
-	     * Setup event handling for "accelerated" window management
+	     * Setup event handling for "accelerated" window management 
 	     * functions done with key bindings.
 	     */
 
             if (pSD->keySpecs)
             {
-        	SetupKeyBindings (pSD->keySpecs, pSD->rootWindow,
+        	SetupKeyBindings (pSD->keySpecs, pSD->rootWindow, 
 		    GrabModeSync, F_CONTEXT_ALL);
             }
-
+        
 	    if (pSD->acceleratorMenuCount)
 	    {
 		for (n = 0; n < pSD->acceleratorMenuCount; n++)
@@ -141,7 +163,7 @@ void InitEventHandling (void)
     }  /* end for (all screens) */
 } /* END OF FUNCTION InitEventHandling */
 
-
+
 /*************************************<->*************************************
  *
  *  _WmGrabMasks (modifiers, pnum_masks)
@@ -166,7 +188,7 @@ void InitEventHandling (void)
  *  -------
  *  pointer to a NULL-terminated list of modifier masks. This memory is
  *  statically allocated and reused. Do no free or modify. Make a copy
- *  if you need to keep it.
+ *  if you need to keep it. 
  *
  *************************************<->***********************************/
 
@@ -186,11 +208,11 @@ _WmGrabMasks ( unsigned int modifiers, int *pnum_masks )
     /* insure we have enough space for our returned masks */
     if ((pRetMasks == NULL) || (len_ret_masks < num_masks+2))
     {
-	if (pRetMasks != NULL)
+	if (pRetMasks != NULL) 
 			XtFree ((char *)pRetMasks);
 
 	len_ret_masks = num_masks+2;
-	pRetMasks = (unsigned int *)
+	pRetMasks = (unsigned int *) 
 			XtCalloc (len_ret_masks, sizeof(unsigned int));
     }
 
@@ -229,7 +251,7 @@ _WmGrabMasks ( unsigned int modifiers, int *pnum_masks )
     return (pRetMasks);
 }
 
-
+
 /*************************************<->*************************************
  *
  *  WmGrabKey (display, keycode, modifiers, grab_window, owner_events,
@@ -269,7 +291,7 @@ WmGrabKey (
 	Window		grab_window,
 	Bool		owner_events,
 	int		pointer_mode,
-	int		keyboard_mode
+	int		keyboard_mode 
 	  )
 {
     unsigned int	*pGrabMasks;
@@ -284,7 +306,7 @@ WmGrabKey (
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  WmGrabButton (display, button, modifiers, grab_window, owner_events,
@@ -301,7 +323,7 @@ WmGrabKey (
  *
  *  Inputs:
  *  ------
- *  display		- X server connection
+ *  display		- X server connection 
  *  button		- button to grab
  *  modifiers		- keymask of modifiers
  *  grab_window		- window to do grab on
@@ -346,7 +368,7 @@ WmGrabButton (
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  WmUngrabButton (display, button, modifiers, grab_window)
@@ -354,7 +376,7 @@ WmGrabButton (
  *
  *  Description:
  *  -----------
- *  This function is the complement of WmGrabButton. It does several
+ *  This function is the complement of WmGrabButton. It does several 
  *  ungrabs on a button to undo the set of grabs done to ignore
  *  the state of locking modifiers.
  *
@@ -364,7 +386,7 @@ WmGrabButton (
  *
  *  Inputs:
  *  ------
- *  display		- X server connection
+ *  display		- X server connection 
  *  button		- button to grab
  *  modifiers		- keymask of modifiers
  *  grab_window		- window to do grab on
@@ -381,7 +403,7 @@ WmUngrabButton (
 	Display		*display,
 	unsigned int	button,
 	unsigned int	modifiers,
-	Window		grab_window
+	Window		grab_window 
 	  )
 {
     unsigned int	*pGrabMasks;
@@ -395,7 +417,7 @@ WmUngrabButton (
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  SetupKeyBindings (keySpecs, grabWindow, keyboardMode, context)
@@ -439,6 +461,10 @@ int SetupKeyBindings (KeySpec *keySpecs, Window grabWindow, int keyboardMode, lo
     keySpec = keySpecs;
     while (keySpec)
     {
+#ifdef OLD_CODE
+	if (((keySpec->context == F_CONTEXT_ICON) && iconContext) ||
+	    ((keySpec->context != F_CONTEXT_ICON) && !iconContext))
+#endif
 	if (((F_CONTEXT_ICON == (keySpec->context ^
 				 (F_CONTEXT_ICONBOX     |
 				  F_SUBCONTEXT_IB_IICON |
@@ -465,7 +491,7 @@ int SetupKeyBindings (KeySpec *keySpecs, Window grabWindow, int keyboardMode, lo
 } /* END OF FUNCTION SetupKeyBindings */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmDispatchMenuEvent (event)
@@ -474,9 +500,9 @@ int SetupKeyBindings (KeySpec *keySpecs, Window grabWindow, int keyboardMode, lo
  *  Description:
  *  -----------
  *  This function detects and processes events that affect menu behavior that
- *  are NOT dispatched (processed) by the toolkit.  The events may cause the
- *  menu to be unposted, may trigger hotspot processing, or may represent
- *  menu accelerators.  This processing is generally done when the system
+ *  are NOT dispatched (processed) by the toolkit.  The events may cause the 
+ *  menu to be unposted, may trigger hotspot processing, or may represent 
+ *  menu accelerators.  This processing is generally done when the system 
  *  menu is posted in "sticky" mode.
  *
  *
@@ -512,7 +538,7 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 	   /*
 	    * Check to see if the KeyPress is a menu accelerator
 	    * (don't require context match for system menu accelerators).
-	    * If so, the active menu will be unposted and the KeyPress event
+	    * If so, the active menu will be unposted and the KeyPress event 
 	    * will not be sent on to the toolkit.
 	    */
 
@@ -542,9 +568,9 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 	    /* Begin fixing CR 5227 */
 	    keySpecs = wmGD.menuActive->accelKeySpecs;
 	    keyEvent = (XKeyEvent *)event;
-	    menuBtnPtr = wmGD.menuActive->menuButtons +
+	    menuBtnPtr = wmGD.menuActive->menuButtons + 
 	                 (wmGD.menuActive->menuButtonSize - 1);
-
+  
 	    while (keySpecs)
 	      {
                 if ((keyEvent->keycode == keySpecs->keycode) &&
@@ -552,18 +578,18 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 		    (NOLOCKMOD(keyEvent->state) == keySpecs->state))
                    && ((!checkContext) || (context & keySpecs->context)))
                  {
-                    doXtDispatchEvent =
+                    doXtDispatchEvent =  
                             XtIsSensitive(menuBtnPtr->buttonWidget);
                     break;
-                 }
+                 } 
                  keySpecs = keySpecs->nextKeySpec;
                  menuBtnPtr--;
-                }
-
+                } 
+     
 	    doXtDispatchEvent = doXtDispatchEvent &&
-		HandleKeyPress ((XKeyEvent *)event,
+		HandleKeyPress ((XKeyEvent *)event, 
 				wmGD.menuActive->accelKeySpecs,
-				checkContext, context,
+				checkContext, context, 
 				TRUE, (ClientData *)NULL);
         }
 
@@ -582,28 +608,60 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 	        doXtDispatchEvent = False;
 	    }
         }
+#ifdef ROOT_ICON_MENU
+        if (wmGD.menuActive && wmGD.F_NextKeySpec)
+        {
+            if (((wmGD.F_NextKeySpec->state == event->state) ||
+                 (wmGD.F_NextKeySpec->state == NOLOCKMOD(event->state))) &&
+                (wmGD.F_NextKeySpec->keycode == event->button))
+            {
+                /*
+                 * This is a key spec to traverse to the next window
+                 * via the keyboard.
+                 */
+		
+                UnpostMenu (wmGD.menuActive);
+                doXtDispatchEvent = False;
+            }
+        }
+        if (wmGD.menuActive && wmGD.F_PrevKeySpec)
+        {
+            if (((wmGD.F_PrevKeySpec->state == event->state) ||
+                 (wmGD.F_PrevKeySpec->state == NOLOCKMOD(event->state))) &&
+                (wmGD.F_PrevKeySpec->keycode == event->button))
+            {
+                /*
+                 * This is a key spec to traverse to the previous window
+                 * via the keyboard.
+                 */
+		
+                UnpostMenu (wmGD.menuActive);
+                doXtDispatchEvent = False;
+            }
+        }
+#endif /*  ROOT_ICON_MENU */
     }
 
     else if (wmGD.checkHotspot &&
-	     ((event->type == ButtonPress) ||
+	     ((event->type == ButtonPress) || 
 	      (event->type == ButtonRelease)) &&
 	     (event->x_root >= wmGD.hotspotRectangle.x) &&
 	     (event->y_root >= wmGD.hotspotRectangle.y) &&
-	     (event->x_root < (wmGD.hotspotRectangle.x +
+	     (event->x_root < (wmGD.hotspotRectangle.x + 
 	                       (short) wmGD.hotspotRectangle.width)) &&
-	     (event->y_root < (wmGD.hotspotRectangle.y +
+	     (event->y_root < (wmGD.hotspotRectangle.y + 
 	                       (short) wmGD.hotspotRectangle.height))&&
-	     pCD)
+	     (pCD || (wmGD.rootButtonClick && wmGD.clickData.clickPending)))
     {
 	/*   ^^^
 	 * Added check for NULL pCD in the above condition.
-	 * We should never get here with a NULL pCD, but,
+	 * We should never get here with a NULL pCD, but, 
 	 * sometimes our UnmapCallback for a menu does not
 	 * get called, so..., we get to this point because
-	 * wmGD.menuActive is not cleared, but, wmGD.menuClient
+	 * wmGD.menuActive is not cleared, but, wmGD.menuClient 
 	 * is set to NULL when we unmanage the client window.
 	 */
-
+	
 	/*
 	 * The event triggers hotspot processing for the system menu button
 	 * or an icon.
@@ -611,6 +669,10 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 
 	if (event->type == ButtonRelease)
 	{
+
+      if (pCD)
+	  {
+
 	    /*
 	     * The system menu is posted from a system menu button or an
 	     * icon.  By doing a button release over the system menu button
@@ -628,6 +690,44 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
  	    _XmGetMenuState(XtParent(pCD->systemMenuSpec->menuWidget))
 		->MS_LastManagedMenuTime = ((XButtonEvent *)event)->time;
 	    doXtDispatchEvent = True;
+          }
+	  else if ((!wmGD.clickData.pCD) && 
+	      (((XButtonEvent *)event)->button == wmGD.clickData.button) &&
+	      ((((XButtonEvent *)event)->state == 
+				wmGD.clickData.releaseState) ||
+	       (NOLOCKMOD(((XButtonEvent *)event)->state) == 
+				wmGD.clickData.releaseState)))
+	  {
+	      /*
+	       * This is a button release over the root. Check for
+	       * root menu click and keep the menu up in a sticky
+	       * fashion.
+	       */
+		Time timeDiff;
+
+		/* 
+		 * Check click time 
+		 */
+		 if (((XButtonEvent *)event)->time > wmGD.clickData.time)
+		 {
+		   timeDiff = 
+		     ((XButtonEvent *)event)->time - wmGD.clickData.time;
+		 }
+		 else
+		 {
+		   timeDiff = 
+		     ~wmGD.clickData.time + ((XButtonEvent *)event)->time + 1;
+		 }
+
+		 if (timeDiff < wmGD.doubleClickTime)
+		 {
+		   _XmGetMenuState (XtParent(wmGD.menuActive->menuWidget))
+		       ->MS_LastManagedMenuTime =
+			   ((XButtonEvent *)event)->time;
+		   doXtDispatchEvent = True;
+		 }
+	    wmGD.clickData.clickPending = False;
+	    }
 	}
 	else
 	{
@@ -691,7 +791,7 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
                 /*
                  * Raise the Window and Normalize
                  */
-
+		
                 UnpostMenu (pCD->systemMenuSpec);
 		F_Restore_And_Raise ((String)NULL, pCD, (XEvent *)NULL);
 /*		F_Normalize_And_Raise ((String)NULL, pCD, (XEvent *)NULL);
@@ -711,7 +811,7 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 } /* END OF FUNCTION WmDispatchMenuEvent */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmDispatchWsEvent (event)
@@ -843,17 +943,17 @@ Boolean WmDispatchWsEvent (XEvent *event)
 	     */
 
 	    if ((XFindContext (DISPLAY, event->xmaprequest.window,
-		                        wmGD.windowContextType, (char **)&pCD)) &&
+		    wmGD.windowContextType, (XPointer*)&pCD)) &&
 		(pSD = GetScreenForWindow (event->xmaprequest.window)))
 	    {
-	        /*
-                 * The window is not yet managed and it's parented to a
+	    /*
+         * The window is not yet managed and it's parented to a 
 		 * screen/root window that we manage. Start to manage the
 		 * new window.  Management details are dependent on the
 		 * type of the window.  For a typical top-level application
 		 * window reparent the window to a window frame, add it to
 		 * the wm saveset, ...
-                 */
+         */
 
                 ManageWindow (pSD, event->xmaprequest.window, MANAGEW_NORMAL);
 	    }
@@ -877,6 +977,14 @@ Boolean WmDispatchWsEvent (XEvent *event)
 	{
 	    break;
 	}
+	
+	case ClientMessage:
+	{
+		if(HandleEwmhRootClientMessage(ACTIVE_PSD, &event->xclient))
+			dispatchEvent = False;
+
+		break;
+	}
 
     } /* end of event.type switch */
 
@@ -886,7 +994,7 @@ Boolean WmDispatchWsEvent (XEvent *event)
 } /* END OF FUNCTION WmDispatchWsEvent */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleWsKeyPress (keyEvent)
@@ -919,8 +1027,8 @@ Boolean HandleWsKeyPress (XKeyEvent *keyEvent)
     {
 	/*
 	 *  The active menu accelerators have been checked and keyEvent was
-	 *  not one of them.  We will check for pass keys mode and then
-	 *  have the toolkit dispatch the event, without searching any other
+	 *  not one of them.  We will check for pass keys mode and then 
+	 *  have the toolkit dispatch the event, without searching any other 
 	 *  key or accelerator specification list.
 	 */
 
@@ -957,7 +1065,7 @@ Boolean HandleWsKeyPress (XKeyEvent *keyEvent)
 
 
     /*
-     * Search through the key specification list and the menu
+     * Search through the key specification list and the menu 
      * accelerator lists until these lists are exhausted or
      * the event is handled.
      */
@@ -984,7 +1092,7 @@ Boolean HandleWsKeyPress (XKeyEvent *keyEvent)
 	    context = F_CONTEXT_ROOT;
         }
 
-        if (HandleKeyPress (keyEvent, ACTIVE_PSD->keySpecs,
+        if (HandleKeyPress (keyEvent, ACTIVE_PSD->keySpecs, 
 	                    TRUE, context, FALSE, (ClientData *)NULL) &&
 	    ACTIVE_PSD->acceleratorMenuCount)
 	{
@@ -992,7 +1100,7 @@ Boolean HandleWsKeyPress (XKeyEvent *keyEvent)
 			 (n < ACTIVE_PSD->acceleratorMenuCount)); n++)
 	    {
 	        if (!HandleKeyPress (keyEvent,
-		     ACTIVE_PSD->acceleratorMenuSpecs[n]->accelKeySpecs,
+		     ACTIVE_PSD->acceleratorMenuSpecs[n]->accelKeySpecs, 
 				 TRUE, context, TRUE,(ClientData *)NULL))
 	        {
 		    break;
@@ -1015,7 +1123,7 @@ Boolean HandleWsKeyPress (XKeyEvent *keyEvent)
 } /* END OF FUNCTION HandleWsKeyPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleKeyPress (keyEvent, keySpecs, checkContext, context, onlyFirst, pCD)
@@ -1042,11 +1150,11 @@ Boolean HandleWsKeyPress (XKeyEvent *keyEvent)
  *
  *************************************<->***********************************/
 
-Boolean HandleKeyPress (XKeyEvent *keyEvent,
-			KeySpec *keySpecs,
-			Boolean checkContext,
-			Context context,
-			Boolean onlyFirst,
+Boolean HandleKeyPress (XKeyEvent *keyEvent, 
+			KeySpec *keySpecs, 
+			Boolean checkContext, 
+			Context context, 
+			Boolean onlyFirst, 
 			ClientData *pCD)
 {
   Boolean     processKey = True;
@@ -1070,7 +1178,7 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 	       * A matching key binding has been found.
 	       * Determine the client to which the key binding function is to
 	       *   apply.
-	       * Unpost any active menu and specify that no futher key binding
+	       * Unpost any active menu and specify that no futher key binding 
 	       *   processing should be done.
 	       * Do the function associated with the matching key binding.
 	       * Stop if onlyFirst == TRUE
@@ -1095,10 +1203,9 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 		{
 		  processKey = False;
 		}
-
-	      if ((keySpecs->wmFunction == F_Menu) ||
-		  (keySpecs->wmFunction == F_Post_RMenu) ||
-		  (keySpecs->wmFunction == F_Post_SMenu))
+		
+		if ((keySpecs->wmFunction == F_Menu) ||
+		(keySpecs->wmFunction == F_Post_SMenu))
 		{
 		  wmGD.menuUnpostKeySpec = keySpecs;  /* menu unpost key spec */
 		}
@@ -1106,8 +1213,18 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 		{
 		  wmGD.passKeysKeySpec = keySpecs;
 		}
+#ifdef ROOT_ICON_MENU
+              else if (keySpecs->wmFunction == F_Next_Key)
+		{
+                  wmGD.F_NextKeySpec = keySpecs;
+		}
+              else if (keySpecs->wmFunction == F_Prev_Key)
+		{
+                  wmGD.F_PrevKeySpec = keySpecs;
+		}
+#endif /* ROOT_ICON_MENU */
 	      if (!(keySpecs->wmFunction (keySpecs->wmFuncArgs,
-					  functionClient, (XEvent *)keyEvent)))
+					  functionClient, (XEvent*)keyEvent)))
 		{
 		  /*
 		   * The window manager function return indicates that further
@@ -1127,7 +1244,7 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 	  /* Fix for 3117 -- If the keypress looks as if it had been intended
 	   *                 for the application, send it back.
 	   */
-
+	  
 	  else if ((context & (F_CONTEXT_WINDOW)) &&
 		   (keySpecs->context & F_CONTEXT_ROOT))
 	    {
@@ -1149,7 +1266,7 @@ Boolean HandleKeyPress (XKeyEvent *keyEvent,
 } /* END OF FUNCTION HandleKeyPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleWsButtonPress (buttonEvent)
@@ -1183,12 +1300,12 @@ void HandleWsButtonPress (XButtonEvent *buttonEvent)
 
     if ((buttonEvent->subwindow == None) ||
 	(XFindContext (DISPLAY, buttonEvent->subwindow, wmGD.windowContextType,
-	     (char **)&pCD)))
+	     (XPointer*)&pCD)))
     {
 	/* no managed window under the pointer */
 	pCD = NULL;
     }
-
+    
 
     /*
      * Look through the window manager function button binding list for
@@ -1221,7 +1338,7 @@ void HandleWsButtonPress (XButtonEvent *buttonEvent)
 } /* END OF FUNCTION HandleWsButtonPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleWsButtonRelease (buttonEvent)
@@ -1237,7 +1354,7 @@ void HandleWsButtonPress (XButtonEvent *buttonEvent)
  *  Inputs:
  *  ------
  *  buttonEvent = pointer to a button release event
- *
+ * 
  *************************************<->***********************************/
 
 void HandleWsButtonRelease (XButtonEvent *buttonEvent)
@@ -1256,12 +1373,12 @@ void HandleWsButtonRelease (XButtonEvent *buttonEvent)
 
     if ((buttonEvent->subwindow == None) ||
 	(XFindContext (DISPLAY, buttonEvent->subwindow, wmGD.windowContextType,
-	     (char **)&pCD)))
+	     (XPointer*)&pCD)))
     {
 	/* no managed window under the pointer */
 	pCD = NULL;
     }
-
+    
 
     /*
      * Look for a builtin function that may be done by this event.
@@ -1292,7 +1409,7 @@ void HandleWsButtonRelease (XButtonEvent *buttonEvent)
 } /* END OF FUNCTION HandleWsButtonRelease */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckForButtonAction (buttonEvent, context, subContext, pCD)
@@ -1345,7 +1462,7 @@ Boolean CheckForButtonAction (XButtonEvent *buttonEvent, Context context, Contex
 	     * See if the event context matches the binding context.
 	     */
 
-	    if (((unsigned int)buttonEvent->type == buttonSpec->eventType) &&
+	    if ((buttonEvent->type == buttonSpec->eventType) &&
 	        (context & buttonSpec->context) &&
 		(subContext & buttonSpec->subContext))
 	    {
@@ -1399,7 +1516,7 @@ Boolean CheckForButtonAction (XButtonEvent *buttonEvent, Context context, Contex
 		}
 
 	        if (!(buttonSpec->wmFunction (buttonSpec->wmFuncArgs, pCD,
-					      (XEvent *)buttonEvent)))
+					      (XEvent*)buttonEvent)))
 		{
 		    /*
 		     * The window manager function return indicates that
@@ -1419,7 +1536,7 @@ Boolean CheckForButtonAction (XButtonEvent *buttonEvent, Context context, Contex
 } /* END OF FUNCTION CheckForButtonAction */
 
 
-
+
 /*************************************<->*************************************
  *
  *  IdentifyEventContext (event, pCD, pContext, pPartContext)
@@ -1427,7 +1544,7 @@ Boolean CheckForButtonAction (XButtonEvent *buttonEvent, Context context, Contex
  *
  *  Description:
  *  -----------
- *  This function identifies the context in which an event occured.  The
+ *  This function identifies the context in which an event occured.  The 
  *  pointer position is used to identify the context if the event is a
  *  button event.  If the context and the window state are incompatible
  *  (e.g., the context is window and the window is minimized) then the
@@ -1440,7 +1557,7 @@ Boolean CheckForButtonAction (XButtonEvent *buttonEvent, Context context, Contex
  *
  *  pCD = client data (maybe NULL) that the event is associated with
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pContext = event context
@@ -1458,7 +1575,7 @@ void IdentifyEventContext (XButtonEvent *event, ClientData *pCD, Context *pConte
     int framePart;
 
 
-    eventOnRoot = (event->window == ACTIVE_ROOT) ?
+    eventOnRoot = (event->window == ACTIVE_ROOT) ? 
 				True : False;
 
     if (pCD)
@@ -1540,7 +1657,7 @@ void IdentifyEventContext (XButtonEvent *event, ClientData *pCD, Context *pConte
 } /* END OF FUNCTION IdentifyEventContext */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessClickBPress (buttonEvent, pCD, context, subContext)
@@ -1562,7 +1679,7 @@ void IdentifyEventContext (XButtonEvent *event, ClientData *pCD, Context *pConte
  *
  *  subContext = subcontext for the event (title, system button, etc.)
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  (wmGD.clickData) = click processing information
@@ -1603,7 +1720,7 @@ void ProcessClickBPress (XButtonEvent *buttonEvent, ClientData *pCD, Context con
 	    timeDiff = ~wmGD.clickData.time + buttonEvent->time + 1;
 	}
 
-	if (timeDiff < (Time)wmGD.doubleClickTime)
+	if (timeDiff < wmGD.doubleClickTime)
 	{
 	    /*
 	     * A double-click has been done; save the context.
@@ -1624,7 +1741,7 @@ void ProcessClickBPress (XButtonEvent *buttonEvent, ClientData *pCD, Context con
      * setting up clickData.
      */
 
-    if ((buttonEvent->button == SELECT_BUTTON) &&
+    if ((buttonEvent->button == SELECT_BUTTON) && 
 	((buttonEvent->state == 0) ||
 	 (NOLOCKMOD(buttonEvent->state) == 0)))
     {
@@ -1648,13 +1765,14 @@ void ProcessClickBPress (XButtonEvent *buttonEvent, ClientData *pCD, Context con
         wmGD.clickData.time = buttonEvent->time;
         wmGD.clickData.clickPending = True;
         wmGD.clickData.doubleClickPending = True;
+        wmGD.clickData.bReplayed = wmGD.bReplayedButton;
     }
 
 
 } /* END OF FUNCTION ProcessClickBPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessClickBRelease (buttonEvent, pCD, context, subContext)
@@ -1680,13 +1798,13 @@ void ProcessClickBPress (XButtonEvent *buttonEvent, ClientData *pCD, Context con
  *
  *  (wmGD.clickData) = click processing information
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  (wmGD.clickData) = click processing information
  *
  *  (wmGD.clickData.clickContext) = set if click occured
- *
+ * 
  *************************************<->***********************************/
 
 void ProcessClickBRelease (XButtonEvent *buttonEvent, ClientData *pCD, Context context, Context subContext)
@@ -1700,7 +1818,7 @@ void ProcessClickBRelease (XButtonEvent *buttonEvent, ClientData *pCD, Context c
     {
 	PopGadgetOut(pCD, wmGD.gadgetDepressed);
     }
-
+	
 
     /*
      * Check to see if a click has been done.
@@ -1727,6 +1845,68 @@ void ProcessClickBRelease (XButtonEvent *buttonEvent, ClientData *pCD, Context c
 } /* END OF FUNCTION ProcessClickBRelease */
 
 
+/*************************************<->*************************************
+ *
+ *  HandleWmClientMessage (clientEvent)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function handles client message events that are sent to the 
+ *  wm window.  The window manager action that is taken depends on the
+ *  message_type of the event.
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  clientEvent = pointer to a client message event on the wm window
+ * 
+ *************************************<->***********************************/
+
+void HandleWmClientMessage (XClientMessageEvent *clientEvent)
+{
+    int scr;
+    /*
+     * Process the client message event based on the message_type.
+     */
+    
+    if (clientEvent->message_type == wmGD.xa_WM_PROTOCOLS)
+    {
+	if (clientEvent->data.l[0] == wmGD.xa_WM_SAVE_YOURSELF)
+	{
+	    for (scr = 0; scr < wmGD.numScreens; scr++)
+	    {
+		if (wmGD.Screens[scr].managed)
+		{
+			/* TBD: Save any session data */
+		}
+	    } /*  for loop */
+	    XSetCommand(DISPLAY, wmGD.commandWindow, 0, 0);
+
+	} /* WM_SAVE_YOURSELF */     
+    } /* WM_PROTOCOLS */
+} /* END OF FUNCTION HandleWmClientMessage */
+
+
+/*************************************<->*************************************
+ * Processes the _MWM_WM_REQUEST property change
+ *************************************<->*************************************/
+void HandleMwmRequest (WmScreenData *pSD, XEvent *pev)
+{
+	Boolean more = True;
+	char *pchReq = NULL;
+
+	while (more)
+    {
+		GetWmRequest (pSD, &pchReq, &more);
+
+		if (pchReq)
+		{
+			ProcessWmRequest(pSD, pchReq);
+			XtFree(pchReq);
+		}
+	}
+}
 
 /*************************************<->*************************************
  *
@@ -1755,7 +1935,7 @@ void HandleWsEnterNotify (XEnterWindowEvent *enterEvent)
      */
     if (wmGD.queryScreen &&
 	(!XFindContext (DISPLAY, enterEvent->window, wmGD.screenContextType,
-	    (char **)&pSD)))
+	    (XPointer*)&pSD)))
     {
 	SetActiveScreen (pSD);
     }
@@ -1764,7 +1944,7 @@ void HandleWsEnterNotify (XEnterWindowEvent *enterEvent)
      * The root window was entered; do focus processing
      * if necessary:
      */
-
+    
 
     if (!wmGD.menuActive &&
 	((enterEvent->mode == NotifyNormal) ||
@@ -1773,7 +1953,7 @@ void HandleWsEnterNotify (XEnterWindowEvent *enterEvent)
     {
         if (wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_POINTER)
 	{
-	    Do_Focus_Key ((ClientData *) NULL, enterEvent->time,
+	    Do_Focus_Key ((ClientData *) NULL, enterEvent->time, 
 			ALWAYS_SET_FOCUS);
 	}
 	else if ((wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_EXPLICIT) &&
@@ -1787,7 +1967,7 @@ void HandleWsEnterNotify (XEnterWindowEvent *enterEvent)
 	     * window.
 	     */
 
-	    Do_Focus_Key ((ClientData *) NULL, enterEvent->time,
+	    Do_Focus_Key ((ClientData *) NULL, enterEvent->time, 
 	    		ALWAYS_SET_FOCUS);
 	}
 
@@ -1800,7 +1980,7 @@ void HandleWsEnterNotify (XEnterWindowEvent *enterEvent)
 } /* END OF FUNCTION HandleWsEnterNotify */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleWsLeaveNotify (leaveEvent)
@@ -1853,7 +2033,7 @@ void HandleWsLeaveNotify (XLeaveWindowEvent *leaveEvent)
 	/*  Set new active screen */
 
 	if (!XFindContext (DISPLAY, leaveEvent->root, wmGD.screenContextType,
-	    (char **)&pSD))
+	    (XPointer*)&pSD))
 	{
 	    /* moved to another screen we manage! */
 	    SetActiveScreen (pSD);
@@ -1864,14 +2044,14 @@ void HandleWsLeaveNotify (XLeaveWindowEvent *leaveEvent)
 	    wmGD.queryScreen = True;
 
 	    /* set input focus to pointer root */
-	    XSetInputFocus (DISPLAY, PointerRoot,
+	    XSetInputFocus (DISPLAY, PointerRoot, 
 		RevertToPointerRoot, leaveEvent->time);
 	}
     }
 } /* END OF FUNCTION HandleWsLeaveNotify */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleWsConfigureRequest (focusEvent)
@@ -1905,7 +2085,7 @@ void HandleWsConfigureRequest (XConfigureRequestEvent *configureEvent)
      */
 
     if (XFindContext (DISPLAY, configureEvent->window, wmGD.windowContextType,
-	    (char **)&pCD))
+	    (XPointer*)&pCD))
     {
 	/*
 	 * Get window attribute information; this is used later on
@@ -1982,7 +2162,7 @@ void HandleWsConfigureRequest (XConfigureRequestEvent *configureEvent)
 } /* END OF FUNCTION HandleWsConfigureRequest */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleWsFocusIn (focusEvent)
@@ -2094,7 +2274,7 @@ void HandleWsFocusIn (XFocusInEvent *focusEvent)
                         /* has been replaced by pCD which seems to fix the icon */
                         /* focus problem.                                       */
                         /* Another related patch is made in WmCEvent.c.         */
-		        Do_Focus_Key ((ClientData *) pCD, GetTimestamp(),
+		        Do_Focus_Key ((ClientData *) pCD, GetTimestamp(), 
 					ALWAYS_SET_FOCUS);
 		    }
 		}
@@ -2112,49 +2292,7 @@ void HandleWsFocusIn (XFocusInEvent *focusEvent)
 } /* END OF FUNCTION HandleWsFocusIn */
 
 
-
-/*************************************<->*************************************
- *
- *  InitServerTimeCounter ()
- *
- *
- *  Description:
- *  -----------
- *  Find the SERVERTIME system counter of the SYNC extension, which
- *  GetTimestamp reads.
- *
- *
- *  Outputs:
- *  -------
- *  wmGD.serverTimeCounter = the counter, or None
- *
- *************************************<->***********************************/
-
-void InitServerTimeCounter (void)
-{
-    XSyncSystemCounter *counters;
-    int eventBase, errorBase, major, minor, count, i;
-
-    wmGD.serverTimeCounter = None;
-    if (!XSyncQueryExtension (DISPLAY, &eventBase, &errorBase) ||
-	!XSyncInitialize (DISPLAY, &major, &minor) ||
-	!(counters = XSyncListSystemCounters (DISPLAY, &count)))
-    {
-	return;
-    }
-    for (i = 0; i < count; i++)
-    {
-	if (counters[i].name && !strcmp (counters[i].name, "SERVERTIME"))
-	{
-	    wmGD.serverTimeCounter = counters[i].counter;
-	    break;
-	}
-    }
-    XSyncFreeSystemCounterList (counters);
-
-} /* END OF FUNCTION InitServerTimeCounter */
-
-
+
 /*************************************<->*************************************
  *
  *  GetTimestamp ()
@@ -2171,14 +2309,9 @@ void InitServerTimeCounter (void)
  *  -------
  *  Return = a timestamp value
  *
- *  Comment:
+ *  Comment: 
  *  --------
- *  This costs a server round-trip.  The time is read from the SYNC
- *  extension's SERVERTIME counter, whose low 32 bits are the server time
- *  in milliseconds that it stamps events with.  Without it, append
- *  nothing to a property and pick the PropertyNotify event out of the
- *  queue, which means a scan of the whole queue: that is long when many
- *  clients map at once.
+ *  This costs a server round-trip
  *
  *************************************<->***********************************/
 
@@ -2188,26 +2321,19 @@ Time GetTimestamp (void)
     WmScreenData *pSD = ACTIVE_PSD;
     XEvent event;
     long property = 0;
-    XSyncValue now;
-
-    if ((wmGD.serverTimeCounter != None) &&
-	XSyncQueryCounter (DISPLAY, wmGD.serverTimeCounter, &now))
-    {
-	return ((Time) XSyncValueLow32 (now));
-    }
 
     /*
      * Do zero-length append to our own WM_STATE
      */
-    XChangeProperty (DISPLAY, pSD->wmWorkspaceWin, wmGD.xa_WM_STATE,
-	wmGD.xa_WM_STATE, 32, PropModeAppend,
+    XChangeProperty (DISPLAY, pSD->wmWorkspaceWin, wmGD.xa_WM_STATE, 
+	wmGD.xa_WM_STATE, 32, PropModeAppend, 
 	(unsigned char *)&property, 0);
 
     /*
      * Pick up the property notify event
      */
     XSync (DISPLAY, False);
-    if (XCheckWindowEvent (DISPLAY, pSD->wmWorkspaceWin,
+    if (XCheckWindowEvent (DISPLAY, pSD->wmWorkspaceWin, 
 			    PropertyChangeMask, &event))
     {
 	if (event.type == PropertyNotify)
@@ -2217,12 +2343,12 @@ Time GetTimestamp (void)
 	else
 	{
 	    /* not sure what happened here ... use CurrentTime */
-	    timestamp = CurrentTime;
+	    timestamp = CurrentTime; 
 	}
 	if ((event.type != PropertyNotify) ||
 	    (event.xproperty.atom != wmGD.xa_WM_STATE))
 	{
-	    /*
+	    /* 
 	     * This wasn't the event we caused, put it back for
 	     * later processing. We'll keep the timestamp, though.
 	     */
@@ -2232,46 +2358,15 @@ Time GetTimestamp (void)
     else
     {
 	/* Hmm... didn't get the prop notify, fall back to current time */
-	timestamp = CurrentTime;
+	timestamp = CurrentTime; 
     }
 
     return (timestamp);
 
 } /* END OF FUNCTION GetTimestamp */
 
-/*************************************<->*************************************
- *
- *  LastTime ()
- *
- *
- *  Description:
- *  -----------
- *  This function is used to provide a timestamp for use with X calls that
- *  require a timestamp. It returns the last timestamp processed if one
- *  exists or it generates a new one.
- *
- *
- *  Inputs:
- *  ------
- *  none
- *
- *  Outputs:
- *  -------
- *  Return = a timestamp value - NOT CurrentTime
- *
- *************************************<->***********************************/
 
-Time LastTime (void)
-{
-  Time evTime;
-
-  if (! (evTime = XtLastTimestampProcessed(DISPLAY)) )
-    evTime = GetTimestamp();
-
-  return (evTime);
-}
-
-
+
 /*************************************<->*************************************
  *
  *  PullExposureEvents ()
@@ -2279,39 +2374,48 @@ Time LastTime (void)
  *
  *  Description:
  *  -----------
- *  Pull in and process all outstanding exposure events
+ *  Pull in and process all outstanding exposure events 
  *
  *
  *  Inputs:
  *  ------
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
  *  Useful for cleaning up display after menu popdown
- *
+ * 
  *************************************<->***********************************/
 void PullExposureEvents (void)
 {
     XEvent	event;
     Boolean	dispatchEvent;
 
-    /*
+    /* 
      * Force the exposure events into the queue
      */
     XSync (DISPLAY, False);
+    XSync (DISPLAY1, False);
     /*
      * Selectively extract the exposure events
      */
-    while (XCheckMaskEvent (DISPLAY, ExposureMask, &event))
+    while (XCheckMaskEvent (DISPLAY, 
+	       ExposureMask|VisibilityChangeMask, &event) ||
+	   XCheckMaskEvent (DISPLAY1, 
+	       ExposureMask|VisibilityChangeMask, &event))
     {
         /*
 	 * Check for, and process non-widget events.  The events may be
 	 * reported to the root window, to some client frame window,
 	 * to an icon window, or to a "special" window management window.
 	 */
+
+
+   switch (event.type)
+   {
+    case Expose:
 
 	if (event.xany.window == ACTIVE_ROOT)
 	{
@@ -2321,6 +2425,11 @@ void PullExposureEvents (void)
 	{
 	    dispatchEvent = WmDispatchClientEvent (&event);
 	}
+
+    default:
+	dispatchEvent = True;
+   } 
+
 
 	if (dispatchEvent)
 	{
@@ -2333,4 +2442,55 @@ void PullExposureEvents (void)
     }
 
 } /* END OF FUNCTION PullExposureEvents */
+
+/*************************************<->*************************************
+ *
+ *  ReplayedButtonEvent ()
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Compare to button events to see if it's one event that's been
+ *  replayed.
+ *
+ *
+ *  Inputs:
+ *  ------
+ * 
+ *  Outputs:
+ *  -------
+ *  return	= True if event is replayed.
+ *
+ *  Comments:
+ *  --------
+ * 
+ *************************************<->***********************************/
+Boolean
+ReplayedButtonEvent (
+    XButtonEvent *pevB1,
+    XButtonEvent *pevB2)
+{
+    Boolean rval = False;
+
+    if ( (pevB1->type  		== pevB2->type) &&
+	 (pevB1->send_event 	== pevB2->send_event) &&
+	 (pevB1->display 	== pevB2->display) &&
+	 (pevB1->window 	== pevB2->window) &&
+	 (pevB1->root 		== pevB2->root) &&
+	 (pevB1->subwindow 	== pevB2->subwindow) &&
+	 (pevB1->time 		== pevB2->time) &&
+	 (pevB1->x 		== pevB2->x) &&
+	 (pevB1->y 		== pevB2->y) &&
+	 (pevB1->x_root 	== pevB2->x_root) &&
+	 (pevB1->y_root 	== pevB2->y_root) &&
+	 (pevB1->state 		== pevB2->state) &&
+	 (pevB1->button		== pevB2->button) &&
+	 (pevB1->same_screen	== pevB2->same_screen) 
+       )
+    {
+	rval = True;
+    }
+
+    return (rval);
+}
 

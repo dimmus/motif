@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,14 +20,12 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.1
-*/
+*/ 
 
-extern void SetClientState (ClientData *pCD, int newState, Time setTime);
-extern void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, unsigned int event_mask);
-extern void ConfigureNewState (ClientData *pcd);
-extern void SetClientWMState (ClientData *pCD, int wmState, int mwmState);
-extern void MapClientWindows (ClientData *pCD);
-extern void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD);
+void SetClientState (ClientData *pCD, int newState, Time setTime);
+void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, unsigned int event_mask);
+void ConfigureNewState (ClientData *pcd);
+void SetClientWMState (ClientData *pCD, int wmState, int mwmState);
+void MapClientWindows (ClientData *pCD);
+void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD);
+void ShowAllIconsForMinimizedClient (ClientData *pCD);

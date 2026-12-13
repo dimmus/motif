@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,10 +20,16 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
+ */
 
+/********    Public Function Declarations    ********/
 
-/* An external definition, so that the what(1) string stays in the
- * binary; MWM_VERSION is the project version, set by CMakeLists.txt. */
-extern const char _motif_version[];
-const char _motif_version[] = "@(#)Motif mwm " MWM_VERSION " Release";
+void ChangeBackdrop(WmWorkspaceData *pWS);
+
+void ProcessBackdropResources(WmWorkspaceData *pWS, unsigned long callFlags);
+
+String FullBitmapFilePath(String pch);
+
+void SetNewBackdrop(WmWorkspaceData *pWS, String bitmapFile);
+
+Boolean IsBackdropWindow(WmScreenData *pSD, Window win);

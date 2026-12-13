@@ -1,10 +1,8 @@
-#ifndef _WM_WSM_H
-#define _WM_WSM_H
-
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -22,8 +20,18 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
- */
+*/ 
 
-extern ClientData *GetPCD (int scr, Window win);
+/********    Public Function Declarations    ********/
 
-#endif /* _WM_WSM_H */
+Boolean MakePresenceBox(WmScreenData *pSD);
+void ShowPresenceBox(ClientData *pClient, Context wsContext);
+void HidePresenceBox(WmScreenData *pSD, Boolean  userDismissed);
+MenuItem * GetPresenceBoxMenuItems(WmScreenData *pSD);
+void UpdatePresenceWorkspaces( WmScreenData *pSD );
+
+#ifdef DEBUG
+void PrintWorkspaceList (WmScreenData *pSD);
+#endif
+
+/********    End Public Function Declarations    ********/

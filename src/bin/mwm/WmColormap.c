@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -44,7 +41,6 @@ static Bool ProcessEvents(Display *dpy, XEvent *Event, char *c_pCD);
 /* Global variables */
 	static unsigned long firstRequest, lastRequest;
 
-
 /*************************************<->*************************************
  *
  *  InitWorkspaceColormap ()
@@ -59,11 +55,11 @@ static Bool ProcessEvents(Display *dpy, XEvent *Event, char *c_pCD);
  *  Inputs:
  *  -------
  *  pSD = ptr to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *  wmGD = (workspaceColormap)
- *
+ * 
  *************************************<->***********************************/
 
 void InitWorkspaceColormap (WmScreenData *pSD)
@@ -77,7 +73,6 @@ void InitWorkspaceColormap (WmScreenData *pSD)
     pSD->workspaceColormap = DefaultColormap (DISPLAY, pSD->screen);
 
 } /* END OF FUNCTION InitWorkspaceColormap */
-
 
 
 /*************************************<->*************************************
@@ -99,7 +94,7 @@ void InitWorkspaceColormap (WmScreenData *pSD)
  *  Outputs:
  *  -------
  *  *pSD = (colormapFocus)
- *
+ * 
  *************************************<->***********************************/
 
 void InitColormapFocus (WmScreenData *pSD)
@@ -137,7 +132,6 @@ void InitColormapFocus (WmScreenData *pSD)
     }
 
 } /* END OF FUNCTION InitColormapFocus */
-
 
 
 /*************************************<->*************************************
@@ -192,8 +186,6 @@ void ForceColormapFocus (WmScreenData *pSD, ClientData *pCD)
 
 } /* END OF FUNCTION ForceColormapFocus */
 
-
-
 /*************************************<->*************************************
  *
  *  SetColormapFocus (pSD, pCD)
@@ -222,10 +214,9 @@ void SetColormapFocus (WmScreenData *pSD, ClientData *pCD)
 
 	return;
     }
+
     ForceColormapFocus (pSD, pCD);
-
 } /* END OF FUNCTION SetColormapFocus */
-
 
 
 /*************************************<->*************************************
@@ -261,7 +252,6 @@ void WmInstallColormap (WmScreenData *pSD, Colormap colormap)
     }
 
 } /* END OF FUNCTION WmInstallColormap */
-
 
 
 /*************************************<->*************************************
@@ -313,7 +303,7 @@ void ResetColormapData (ClientData *pCD, Window *pWindows, int count)
 	{
 	    if (pCD->cmapWindows[i] != pCD->client)
 	    {
-		RemoveColormapWindowReference(pCD, pCD->cmapWindows[i]);
+			RemoveColormapWindowReference(pCD, pCD->cmapWindows[i]);
 	    }
 	}
 
@@ -339,12 +329,13 @@ void ResetColormapData (ClientData *pCD, Window *pWindows, int count)
 	{
 	    if (pWindows[i] != pCD->client)
 	    {
-		AddColormapWindowReference(pCD, pWindows[i]);
+			AddColormapWindowReference(pCD, pWindows[i]);
 	    }
 	}
     }
 
 } /* END OF FUNCTION ResetColormapData */
+
 
 /*************************************<->*************************************
  *
@@ -394,7 +385,7 @@ void AddColormapWindowReference (ClientData *pCD, Window window)
     new_cmap_window_data[i] = pCD;
     new_cmap_window_data[i + 1] = NULL;
     XSaveContext (DISPLAY, window, wmGD.cmapWindowContextType,
-                        (XtPointer)new_cmap_window_data);
+                        (XPointer)new_cmap_window_data);
 }
 
 /*************************************<->*************************************
@@ -415,7 +406,7 @@ void RemoveColormapWindowReference (ClientData *pCD, Window window)
     Boolean     context_exists;
     int         i;
     int         reference_idx = -1;
-    ClientData  **new_cmap_window_data = NULL;
+    ClientData  **new_cmap_window_data;
 
     context_exists = (!XFindContext (DISPLAY, window,
                         wmGD.cmapWindowContextType,
@@ -453,7 +444,7 @@ void RemoveColormapWindowReference (ClientData *pCD, Window window)
         {
             XSaveContext (DISPLAY, window,
                         wmGD.cmapWindowContextType,
-                        (XtPointer)new_cmap_window_data);
+                        (XPointer)new_cmap_window_data);
         }
     }
 }
@@ -498,7 +489,7 @@ void
 ProcessColormapList (WmScreenData *pSD, ClientData *pCD)
 
 {
-	int i;
+	register int i;
 	XEvent event;
 
 
@@ -517,7 +508,7 @@ ProcessColormapList (WmScreenData *pSD, ClientData *pCD)
     /*
      * If window is iconified, return.
      */
-	if (   (pCD->clientState != NORMAL_STATE)
+	if (   (pCD->clientState != NORMAL_STATE) 
 	    && (pCD->clientState != MAXIMIZED_STATE)
 	   ) return;
 
@@ -550,7 +541,7 @@ ProcessColormapList (WmScreenData *pSD, ClientData *pCD)
 				WmInstallColormap (pSD, pCD->clientCmapList[i]);
 			   }
 		};
-
+	
 	    /* Do the part from the end of the list to the index */
 		for (i=pCD->clientCmapCount; --i>= pCD->clientCmapIndex; ) {
 			if (pCD->clientCmapFlags[i] == ColormapInstalled) {

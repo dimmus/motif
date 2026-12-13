@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,51 +20,54 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
+*/ 
 
-
-extern void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD,
+void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, 
 			     Boolean onTop);
-extern void AddEntryToList (WmWorkspaceData *pWS, ClientListEntry *pEntry,
+void AddEntryToList (WmWorkspaceData *pWS, ClientListEntry *pEntry, 
 			    Boolean onTop, ClientListEntry *pStackEntry);
-extern void AddTransient (WmWorkspaceData *pWS, ClientData *pCD);
-extern Boolean CheckIfClientObscuredByAny (ClientData *pcd);
-extern Boolean CheckIfClientObscuring (ClientData *pcdTop, ClientData *pcd);
-extern Boolean CheckIfClientObscuringAny (ClientData *pcd);
-extern Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB);
-extern int CountTransientChildren (ClientData *pcd);
-extern void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD);
-extern void DeleteEntryFromList (WmWorkspaceData *pWS,
+void AddTransient (WmWorkspaceData *pWS, ClientData *pCD);
+Boolean BumpPrimaryToBottom (ClientData *pcdLeader);
+Boolean BumpPrimaryToTop (ClientData *pcdLeader);
+Boolean CheckIfClientObscuredByAny (ClientData *pcd);
+Boolean CheckIfClientObscuring (ClientData *pcdTop, ClientData *pcd);
+Boolean CheckIfClientObscuringAny (ClientData *pcd);
+Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB);
+int CountTransientChildren (ClientData *pcd);
+void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD);
+void DeleteEntryFromList (WmWorkspaceData *pWS, 
 				 ClientListEntry *pListEntry);
-extern void DeleteFullAppModalChildren (ClientData *pcdLeader,
+void DeleteFullAppModalChildren (ClientData *pcdLeader, 
 					ClientData *pCD);
-extern void DeleteTransient (ClientData *pCD);
-extern ClientListEntry *FindClientNameMatch (ClientListEntry *pEntry,
-					     Boolean toNext,
+void DeleteTransient (ClientData *pCD);
+ClientListEntry *FindClientNameMatch (ClientListEntry *pEntry, 
+					     Boolean toNext, 
 					     String clientName,
 					     unsigned long types);
-extern ClientData *FindTransientFocus (ClientData *pcd);
-extern ClientData *FindTransientOnTop (ClientData *pcd);
-extern ClientData *FindTransientTreeLeader (ClientData *pcd);
-extern void FixupFullAppModalCounts (ClientData *pcdLeader,
+ClientData *FindSubLeaderToTop (ClientData *pcd);
+ClientData *FindTransientFocus (ClientData *pcd);
+ClientData *FindTransientOnTop (ClientData *pcd);
+ClientData *FindTransientTreeLeader (ClientData *pcd);
+void FixupFullAppModalCounts (ClientData *pcdLeader, 
 				     ClientData *pcdDelete);
-extern Window *MakeTransientWindowList (Window *windows, ClientData *pcd);
-extern void MarkModalSubtree (ClientData *pcdTree, ClientData *pcdAvoid);
-extern void MarkModalTransient (ClientData *pcdLeader, ClientData *pCD);
-extern void MoveEntryInList (WmWorkspaceData *pWS, ClientListEntry *pEntry,
+Boolean LeaderOnTop (ClientData *pcdLeader);
+Window LowestWindowInTransientFamily (ClientData *pcdLeader);
+void MakeTransientFamilyStackingList (Window *windows, 
+					    ClientData *pcdLeader);
+Window *MakeTransientWindowList (Window *windows, ClientData *pcd);
+void MarkModalSubtree (ClientData *pcdTree, ClientData *pcdAvoid);
+void MarkModalTransient (ClientData *pcdLeader, ClientData *pCD);
+void MoveEntryInList (WmWorkspaceData *pWS, ClientListEntry *pEntry, 
 			     Boolean onTop, ClientListEntry *pStackEntry);
-extern Boolean PutTransientBelowSiblings (ClientData *pcd);
-extern Boolean PutTransientOnTop (ClientData *pcd);
-extern void RestackTransients (ClientData *pcd);
-extern void RestackTransientsAtWindow (ClientData *pcd);
-extern void SetupSystemModalState (ClientData *pCD);
-extern void StackTransientWindow (ClientData *pcd);
-extern void StackWindow (WmWorkspaceData *pWS, ClientListEntry *pEntry,
+Boolean NormalizeTransientTreeStacking (ClientData *pcdLeader);
+Boolean PutTransientBelowSiblings (ClientData *pcd);
+Boolean PutTransientOnTop (ClientData *pcd);
+void RestackTransients (ClientData *pcd);
+void RestackTransientsAtWindow (ClientData *pcd);
+void SetupSystemModalState (ClientData *pCD);
+void StackTransientWindow (ClientData *pcd);
+void StackWindow (WmWorkspaceData *pWS, ClientListEntry *pEntry, 
 			 Boolean onTop, ClientListEntry *pStackEntry);
-extern void UnMarkModalTransient (ClientData *pcdModee, int modalCount,
+void UnMarkModalTransient (ClientData *pcdModee, int modalCount, 
 				  ClientData *pcdModal);
-extern void UndoSystemModalState (void);
-extern void UpdateScreenClientList (WmScreenData *pSD);
+void UndoSystemModalState (void);

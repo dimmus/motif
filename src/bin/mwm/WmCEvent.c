@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -33,7 +30,7 @@
 #include "WmICCC.h"
 
 #include <X11/Xatom.h>
-
+#include <X11/extensions/Xrandr.h>
 /*
  * include extern functions
  */
@@ -53,7 +50,14 @@
 #include "WmWinInfo.h"
 #include "WmWinList.h"
 #include "WmWinState.h"
+#include "WmWrkspace.h"
+#include "WmEwmh.h"
+#include "WmXinerama.h"
+#include "WmIPlace.h"
+#include "WmError.h"
 
+
+static void HandleRRScreenChangeNotify(XEvent*);
 
 /*
  * Global Variables:
@@ -61,7 +65,7 @@
 
 extern unsigned int buttonModifierMasks[];
 
-
+
 /*************************************<->*************************************
  *
  *  SetupCButtonBindings (window, buttonSpecs)
@@ -132,7 +136,7 @@ void SetupCButtonBindings (Window window, ButtonSpec *buttonSpecs)
 } /* END OF FUNCTION SetupCButtonBindings */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmDispatchClientEvent (event)
@@ -169,12 +173,12 @@ Boolean WmDispatchClientEvent (XEvent *event)
      */
 
     if ((XFindContext (DISPLAY, event->xany.window, wmGD.windowContextType,
-            (char **)&pCD)) &&
+            (XPointer*)&pCD)) &&
         (XFindContext (DISPLAY, event->xany.window, wmGD.cmapWindowContextType,
-            (char **)&cmap_window_data)))
+            (XPointer*)&cmap_window_data)))
     {
 	/*
-	 *  Set active screen if we're not sure.
+	 *  Set active screen if we're not sure. 
 	 */
 	if (wmGD.queryScreen)
 	    DetermineActiveScreen (event);
@@ -228,6 +232,8 @@ Boolean WmDispatchClientEvent (XEvent *event)
     {
 	SetActiveScreen (PSD_FOR_CLIENT(pCD));
     }
+    /* Get workspace specific client data */
+    SetClientWsIndex (pCD);
 
     /*
      * Handle events on top-level client windows.
@@ -279,11 +285,11 @@ Boolean WmDispatchClientEvent (XEvent *event)
 
 	case Expose:
 	{
-	    /*
+	    /* 
 	     * If multiple expose events, wait for last one.
 	     */
 
-	    if (event->xexpose.count == 0)
+	    if (event->xexpose.count == 0) 
 	    {
 		if (event->xexpose.window == ICON_FRAME_WIN(pCD))
 		{
@@ -293,7 +299,7 @@ Boolean WmDispatchClientEvent (XEvent *event)
 			dispatchEvent = True;
 		    }
 		}
-		else if (event->xexpose.window ==
+		else if (event->xexpose.window == 
 			     pCD->pSD->activeIconTextWin)
 		{
 		    PaintActiveIconText (pCD, FALSE);
@@ -351,7 +357,7 @@ Boolean WmDispatchClientEvent (XEvent *event)
 	case UnmapNotify:
 	{
 	    /*
-	     * This event is generated when a managed  client window is
+	     * This event is generated when a managed  client window is 
 	     * unmapped by the client or when the window manager unmaps the
 	     * client window; check the wmMapCount to determine if this is
 	     * the result of a window manager unmap. If this is a client
@@ -379,7 +385,23 @@ Boolean WmDispatchClientEvent (XEvent *event)
 	     * This is a request to change the state of the client window from
 	     * iconic (minimized) to normal.
 	     */
-	    SetClientState (pCD, NORMAL_STATE, GetTimestamp ());
+        if (!ClientInWorkspace (ACTIVE_WS, pCD))
+	    {
+		if (pCD->absentMapBehavior == AMAP_BEHAVIOR_IGNORE)
+		{
+		    SetClientState (pCD, NORMAL_STATE|UNSEEN_STATE, 
+				    GetTimestamp ());
+		}
+		else
+		{
+		    HonorAbsentMapBehavior(pCD);
+		    SetClientState (pCD, NORMAL_STATE, GetTimestamp ());
+		}
+	    }
+	    else
+	    {
+		SetClientState (pCD, NORMAL_STATE, GetTimestamp ());
+	    }
 	    break;
 	}
 
@@ -435,7 +457,7 @@ Boolean WmDispatchClientEvent (XEvent *event)
 } /* END OF FUNCTION WmDispatchClientEvent */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleEventsOnSpecialWindows (pEvent)
@@ -451,7 +473,7 @@ Boolean WmDispatchClientEvent (XEvent *event)
  *  ------
  *  pEvent = pointer to an XEvent structure
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  RETURN = If True the event should be dispatched by the toolkit,
@@ -462,7 +484,13 @@ Boolean WmDispatchClientEvent (XEvent *event)
 Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
 {
     Boolean dispatchEvent = True;
+    WmScreenData *pSD;
 
+	/* Check for Xrandr screen change event; update configuration */
+	if(wmGD.xrandr_present && pEvent->type == 
+		(wmGD.xrandr_base_evt + RRScreenChangeNotify) ) {
+		HandleRRScreenChangeNotify(pEvent);
+	}
 
     /*
      * The window is not a root window or a client frame window.  Check for
@@ -500,6 +528,20 @@ Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
 	    HandleWsEnterNotify ((XEnterWindowEvent *)pEvent);
 	}
 	dispatchEvent = False; /* don't have the toolkit dispatch the event */
+    }
+    else if (!XFindContext (DISPLAY, pEvent->xany.window,
+		    wmGD.mwmWindowContextType, (XPointer*)&pSD))
+    {
+	if ((pEvent->type == PropertyNotify) &&
+	    (pEvent->xproperty.atom == wmGD.xa_MWM_WM_REQUEST) &&
+	    (pEvent->xproperty.state == PropertyNewValue))
+	{
+	    HandleMwmRequest (pSD, pEvent);
+	}
+	if (pEvent->type == ClientMessage)
+	{
+	    HandleWmClientMessage ((XClientMessageEvent *)pEvent);
+	}
     }
     else
     {
@@ -544,6 +586,12 @@ Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
 		}
 		break;
 	    }
+		
+		/* EWMH messages for windows that haven't been managed yet */
+		case ClientMessage:
+		if(HandleEwmhRootClientMessage(ACTIVE_PSD, &pEvent->xclient))
+			dispatchEvent = False;
+		break;
 	}
     }
 
@@ -552,7 +600,7 @@ Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
 } /* END OF FUNCTION HandleEventsOnSpecialWindows */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleEventsOnClientWindow (pCD, pEvent)
@@ -569,7 +617,7 @@ Boolean HandleEventsOnSpecialWindows (XEvent *pEvent)
  *
  *  pEvent = pointer to an XEvent structure
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  RETURN = If True the event should be dispatched by the toolkit,
@@ -581,11 +629,13 @@ Boolean HandleEventsOnClientWindow (ClientData *pCD, XEvent *pEvent)
 {
     Boolean doXtDispatchEvent = True;
 
+#ifndef NO_SHAPE
     if (pEvent->type == (wmGD.shapeEventBase+ShapeNotify))
     {
         HandleCShapeNotify (pCD, (XShapeEvent *)pEvent);
     }
     else
+#endif /* NO_SHAPE */
     switch (pEvent->type)
     {
 	case ColormapNotify:
@@ -604,8 +654,9 @@ Boolean HandleEventsOnClientWindow (ClientData *pCD, XEvent *pEvent)
 	    /*
 	     * Process property changes on managed client windows:
 	     */
-
+		
 	    HandleCPropertyNotify (pCD, (XPropertyEvent *)pEvent);
+		HandleEwmhCPropertyNotify(pCD, (XPropertyEvent *)pEvent);
 	    doXtDispatchEvent = False;
 	    break;
 	}
@@ -617,6 +668,7 @@ Boolean HandleEventsOnClientWindow (ClientData *pCD, XEvent *pEvent)
 	     */
 
 	    HandleClientMessage (pCD, (XClientMessageEvent *)pEvent);
+		HandleEwmhClientMessage(pCD, (XClientMessageEvent *)pEvent);
 	    break;
 	}
 
@@ -628,98 +680,7 @@ Boolean HandleEventsOnClientWindow (ClientData *pCD, XEvent *pEvent)
 } /* END OF FUNCTION HandleEventsOnClientWindow */
 
 
-
-/*************************************<->*************************************
- *
- *  DiscardStalePropertyNotify (window, property, serial)
- *
- *
- *  Description:
- *  -----------
- *  Remove from the event queue the PropertyNotify events for a property
- *  of a window that the server generated before it processed request
- *  serial.  The property was read after that request, so these events
- *  tell nothing new; a client that sets its title in a loop would
- *  otherwise cost a property read and a redraw for each change.
- *
- *  Only the events already in the queue are looked at: XCheckIfEvent,
- *  when it finds nothing, flushes and reads the connection, which would
- *  cost two system calls for every title change of a client that does
- *  not change it in a loop.  So the stale events are counted first, with
- *  XPeekIfEvent stopped at the last queued event, and XCheckIfEvent is
- *  called only as many times as it will find one.
- *
- *
- *  Inputs:
- *  ------
- *  window = the window
- *
- *  property = the property
- *
- *  serial = a request made before the property was read
- *
- *************************************<->***********************************/
-
-typedef struct
-{
-    Window window;
-    Atom property;
-    unsigned long serial;
-    int unseen;		/* queued events not looked at yet */
-    int stale;		/* stale events among those looked at */
-} StalePropertyScan;
-
-static Bool IsStalePropertyNotify (Display *display, XEvent *event,
-				   XPointer arg)
-{
-    StalePropertyScan *scan = (StalePropertyScan *) arg;
-
-    (void) display;
-    return ((event->type == PropertyNotify) &&
-	    (event->xproperty.window == scan->window) &&
-	    (event->xproperty.atom == scan->property) &&
-	    ((long) (event->xproperty.serial - scan->serial) < 0));
-}
-
-static Bool CountStalePropertyNotify (Display *display, XEvent *event,
-				      XPointer arg)
-{
-    StalePropertyScan *scan = (StalePropertyScan *) arg;
-
-    if (IsStalePropertyNotify (display, event, arg))
-    {
-	scan->stale++;
-    }
-    return (--scan->unseen == 0);	/* stop at the last queued event */
-}
-
-static void DiscardStalePropertyNotify (Window window, Atom property,
-					unsigned long serial)
-{
-    StalePropertyScan scan;
-    XEvent event;
-
-    scan.window = window;
-    scan.property = property;
-    scan.serial = serial;
-    scan.unseen = QLength (DISPLAY);
-    scan.stale = 0;
-    if (scan.unseen == 0)
-    {
-	return;
-    }
-    XPeekIfEvent (DISPLAY, &event, CountStalePropertyNotify, (XPointer) &scan);
-    while ((scan.stale-- > 0) &&
-	   XCheckIfEvent (DISPLAY, &event, IsStalePropertyNotify,
-			  (XPointer) &scan))
-    {
-	/* discard it */
-    }
-
-} /* END OF FUNCTION DiscardStalePropertyNotify */
-
-
-
+
 /*************************************<->*************************************
  *
  *  HandleCPropertyNotify (pCD, propertyEvent)
@@ -741,7 +702,6 @@ static void DiscardStalePropertyNotify (Window window, Atom property,
 
 void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 {
-    unsigned long serial;
 
     switch (propertyEvent->atom)
     {
@@ -750,38 +710,31 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 	    ProcessWmHints (pCD, FALSE /*not first time*/);
 	    break;
 	}
-
+	
         case XA_WM_NORMAL_HINTS:
 	{
 	    ProcessWmNormalHints (pCD, FALSE /*not first time*/, 0);
 	    break;
 	}
-
+	
         case XA_WM_NAME:
 	{
-	    serial = NextRequest (DISPLAY);
 	    ProcessWmWindowTitle (pCD, FALSE /*not first time*/);
-	    if (NextRequest (DISPLAY) != serial)	/* it read WM_NAME */
-		DiscardStalePropertyNotify (pCD->client, XA_WM_NAME, serial);
 	    break;
 	}
-
+	
         case XA_WM_ICON_NAME:
 	{
-	    serial = NextRequest (DISPLAY);
 	    ProcessWmIconTitle (pCD, FALSE /*not first time*/);
-	    if (NextRequest (DISPLAY) != serial)	/* it read WM_ICON_NAME */
-		DiscardStalePropertyNotify (pCD->client, XA_WM_ICON_NAME,
-					    serial);
 	    break;
 	}
-
+	
         case XA_WM_CLASS:
 	{
 
 	    break;
 	}
-
+	
         case XA_WM_COMMAND:
 	{
 	    if (pCD->clientFlags & CLIENT_TERMINATING)
@@ -792,8 +745,8 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 	    break;
 	}
 
-        case XA_WM_TRANSIENT_FOR:
-        {
+    case XA_WM_TRANSIENT_FOR:
+    {
 	    /*
 	     * here we handle the special case of dialogs that are
 	     * mapped before the windows they are transient for are
@@ -804,7 +757,7 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 	     * so the dialog is treated as a transient window.
 	     *
 	     * Note that we also handle the case of the WM_TRANSIENT_FOR
-	     * property being removed.
+	     * property being removed. 
 	     */
 	    DeleteClientFromList (pCD->pSD->pActiveWS, pCD);
 	    ProcessWmTransientFor(pCD);
@@ -813,7 +766,7 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 		StackTransientWindow(pCD);
 	    break;
 	}
-
+	
 	default:
 	{
 	    if (propertyEvent->atom == wmGD.xa_WM_PROTOCOLS)
@@ -854,8 +807,6 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 		    /*
 		     * The client window has the colormap focus, install the
 		     * colormap.
-		     */
-		    /*
 		     * We just changed the colormaps list,
 		     * so we need to re-run the whole thing.
 		     */
@@ -863,12 +814,61 @@ void HandleCPropertyNotify (ClientData *pCD, XPropertyEvent *propertyEvent)
 		    ProcessColormapList (ACTIVE_PSD, pCD);
 		}
 	    }
+        else if(propertyEvent->atom == wmGD.xa_MWM_HINTS) {
+            unsigned long prev_decor = pCD->decor;
+            unsigned long prev_func = pCD->clientFunctions;
+            unsigned long decor_diff;
+            
+            ProcessMwmHints(pCD, False);
+            decor_diff = prev_decor ^ pCD->decor;
+                        
+            if(decor_diff || (prev_func != pCD->clientFunctions)) {
+                Boolean full_screen = pCD->fullScreen;
+                
+                if(full_screen) ConfigureEwmhFullScreen(pCD, False);
+                
+                /* Context for decoupled title window event handling is
+                 * initially set up in ManageWindow(), update it if title-bar
+                 * needs to be added or removed */
+                if((decor_diff & WM_DECOR_TITLE) &&
+                    (DECOUPLE_TITLE_APPEARANCE(pCD) && pCD->clientTitleWin)) {
+               		XDeleteContext(DISPLAY,
+                        pCD->clientTitleWin, wmGD.windowContextType);
+                }
+
+                if(!UpdateClientDecorations(pCD)) {
+                    UnManageWindow(pCD);
+                    break;
+                }
+
+	            if((decor_diff & WM_DECOR_TITLE) &&
+		            (DECOUPLE_TITLE_APPEARANCE(pCD) && pCD->clientTitleWin)) {
+		            XSaveContext(DISPLAY, pCD->clientTitleWin,
+			            wmGD.windowContextType, (XPointer)pCD);
+                }
+                
+                /* Adjust maximized config if border dimensions had changed */
+                if(decor_diff & (WM_DECOR_TITLE|WM_DECOR_RESIZE)) {
+                    Boolean maximized = (Boolean)
+                        (pCD->clientState == MAXIMIZED_STATE);
+                    
+                    if(maximized)
+                        SetClientState(pCD, NORMAL_STATE, GetTimestamp());
+
+                    RecomputeMaxConfig(pCD);
+
+                    if(maximized)
+                        SetClientState(pCD, MAXIMIZED_STATE, GetTimestamp());
+                }
+                if(full_screen) ConfigureEwmhFullScreen(pCD, True);
+            }
+            
+        }
 	    break;
 	}
     }
 
 } /* END OF FUNCTION HandleCPropertyNotify */
-
 
 
 /*************************************<->*************************************
@@ -929,7 +929,7 @@ Boolean HandleCButtonPress (ClientData *pCD, XButtonEvent *buttonEvent)
             baseWinTime = buttonEvent->time;
             baseWinButton = buttonEvent->button;
 	}
-
+ 
         /*
          * If this event was caught by the base window grab and
          * replayed, then don't reprocess if caught by the frame
@@ -940,12 +940,6 @@ Boolean HandleCButtonPress (ClientData *pCD, XButtonEvent *buttonEvent)
               (buttonEvent->time == baseWinTime)))
 	{
 
-	    /*
-	     * Motif 1.2, ignore replayed events UNPOST_AND_REPLAY events
-	     * generated from the menu system (time stamps are exactly
-	     * the same for the replayed event)
-	     */
-
 	    if (wmGD.clickData.time == buttonEvent->time)
 	    {
 		dispatchEvent = False;
@@ -955,7 +949,7 @@ Boolean HandleCButtonPress (ClientData *pCD, XButtonEvent *buttonEvent)
 		ProcessClickBPress (buttonEvent, pCD, context, subContext);
 	    }
 
-	    if (CheckForButtonAction (buttonEvent, context, subContext, pCD)
+	    if (CheckForButtonAction (buttonEvent, context, subContext, pCD) 
 		&& pCD)
 	    {
 		/*
@@ -998,7 +992,7 @@ Boolean HandleCButtonPress (ClientData *pCD, XButtonEvent *buttonEvent)
 } /* END OF FUNCTION HandleCButtonPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessButtonGrabOnClient (pCD, buttonEvent, replayEvent)
@@ -1027,7 +1021,7 @@ void ProcessButtonGrabOnClient (ClientData *pCD, XButtonEvent *buttonEvent, Bool
 
 
 
-    if ((buttonEvent->button == SELECT_BUTTON) &&
+    if ((buttonEvent->button == SELECT_BUTTON) && 
 	((buttonEvent->state == 0) ||
 	 (NOLOCKMOD(buttonEvent->state) == 0)))
     {
@@ -1120,8 +1114,8 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
      * modifiers. (Ignore locking modifiers)
      */
 
-    if (((buttonEvent->button != SELECT_BUTTON)  &&
-	 (buttonEvent->button != DMANIP_BUTTON)) ||
+    if (((buttonEvent->button != SELECT_BUTTON)  && 
+	 (buttonEvent->button != DMANIP_BUTTON)) || 
 	   NOLOCKMOD(buttonEvent->state))
     {
 	return;
@@ -1168,7 +1162,7 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
 	 * frame component that was selected.
 	 */
 
-	if ((buttonEvent->button == SELECT_BUTTON) &&
+	if ((buttonEvent->button == SELECT_BUTTON) && 
 	    (subContext == F_SUBCONTEXT_W_SYSTEM))
 	{
 	    int flags = 0;
@@ -1220,7 +1214,7 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
 
             pCD->grabContext = context;
 
-	    PostMenu (pCD->systemMenuSpec, pCD, 0, 0, SELECT_BUTTON,
+	    PostMenu (pCD->systemMenuSpec, pCD, 0, 0, SELECT_BUTTON, 
 		      context, flags, (XEvent *)buttonEvent);
 
 	}
@@ -1228,7 +1222,7 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
 	{
             /*
 	     * Title component:
-             * SELECT_BUTTON  or DMANIP_BUTTON Press -
+             * SELECT_BUTTON  or DMANIP_BUTTON Press - 
 	     *               start looking for a move.
              */
 
@@ -1258,7 +1252,7 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
 	{
             /*
 	     * Resize border handle components:
-             * SELECT_BUTTON or DMANIP_BUTTON Press -
+             * SELECT_BUTTON or DMANIP_BUTTON Press - 
 	     *              start looking for a resize.
              */
 
@@ -1280,7 +1274,7 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
 
 	    PushGadgetIn (pCD, partContext);
 	}
-
+	   
 	/*
 	 * Other components: no action
 	 */
@@ -1289,7 +1283,7 @@ void CheckButtonPressBuiltin (XButtonEvent *buttonEvent, Context context, Contex
 } /* END OF FUNCTION CheckButtonPressBuiltin */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleIconButtonPress (pCD, buttonEvent)
@@ -1340,7 +1334,7 @@ void HandleIconButtonPress (ClientData *pCD, XButtonEvent *buttonEvent)
     else
     {
         /*
-         * This is a regular button press (it may be the start of a
+         * This is a regular button press (it may be the start of a 
          * double-click).  Set the focus and top the icon if appropriate.
          */
 
@@ -1366,7 +1360,7 @@ void HandleIconButtonPress (ClientData *pCD, XButtonEvent *buttonEvent)
 } /* END OF FUNCTION HandleIconButtonPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleIconBoxButtonPress (pCD, buttonEvent, subContext)
@@ -1429,7 +1423,7 @@ void HandleIconBoxButtonPress (ClientData *pCD, XButtonEvent *buttonEvent, Conte
     if ((P_ICON_BOX(pCD)->pCD_iconBox == wmGD.keyboardFocus) ||
 	(P_ICON_BOX(pCD)->pCD_iconBox == wmGD.nextKeyboardFocus))
     {
-	XmProcessTraversal (XtWindowToWidget(DISPLAY, ICON_FRAME_WIN(pCD)),
+	XmProcessTraversal (XtWindowToWidget(DISPLAY, ICON_FRAME_WIN(pCD)), 
 			    XmTRAVERSE_CURRENT);
     }
 
@@ -1437,7 +1431,7 @@ void HandleIconBoxButtonPress (ClientData *pCD, XButtonEvent *buttonEvent, Conte
 } /* END OF FUNCTION HandleIconBoxButtonPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCButtonRelease (pCD, buttonEvent)
@@ -1503,7 +1497,7 @@ void HandleCButtonRelease (ClientData *pCD, XButtonEvent *buttonEvent)
 } /* END OF FUNCTION HandleCButtonRelease */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCKeyPress (pCD, keyEvent)
@@ -1539,7 +1533,7 @@ Boolean HandleCKeyPress (ClientData *pCD, XKeyEvent *keyEvent)
 	/*
 	 * The active menu accelerators have been checked and keyEvent was
 	 * not one of them.  We will check for an iconbox icon widget key and
-	 * for pass keys mode and then have the toolkit dispatch the event,
+	 * for pass keys mode and then have the toolkit dispatch the event, 
 	 * without rechecking the client accelerator list.
 	 */
 
@@ -1568,7 +1562,7 @@ Boolean HandleCKeyPress (ClientData *pCD, XKeyEvent *keyEvent)
 	{
 	    /*
 	     * The event is really for the icon, not the active
-	     * label, so ... correct the window id
+	     * label, so ... correct the window id 
 	     */
 
 	    keyEvent->window = ICON_FRAME_WIN(pCD);
@@ -1608,7 +1602,7 @@ Boolean HandleCKeyPress (ClientData *pCD, XKeyEvent *keyEvent)
 
     if (checkKeyEvent && (keyEvent->window == ICON_FRAME_WIN(pCD)))
     {
-	if ((checkKeyEvent = HandleKeyPress (keyEvent,
+	if ((checkKeyEvent = HandleKeyPress (keyEvent, 
 					     ACTIVE_PSD->keySpecs, True,
 					     F_CONTEXT_ICON, False,
 					     (ClientData *)NULL))
@@ -1617,7 +1611,7 @@ Boolean HandleCKeyPress (ClientData *pCD, XKeyEvent *keyEvent)
 	    int n;
 
 	    for (n = 0; ((keyEvent->keycode != 0) &&
-			 ((unsigned int)n < ACTIVE_PSD->acceleratorMenuCount)); n++)
+			 (n < ACTIVE_PSD->acceleratorMenuCount)); n++)
 	    {
 		if (!HandleKeyPress (keyEvent,
 		           ACTIVE_PSD->acceleratorMenuSpecs[n]->accelKeySpecs,
@@ -1647,7 +1641,7 @@ Boolean HandleCKeyPress (ClientData *pCD, XKeyEvent *keyEvent)
 } /* END OF FUNCTION HandleCKeyPress */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckButtonReleaseBuiltin (buttonEvent, context, subContext, pCD)
@@ -1714,7 +1708,7 @@ void CheckButtonReleaseBuiltin (XButtonEvent *buttonEvent, Context context, Cont
 	     * used to manipulate the menu).
 	     */
 	    pCD->grabContext = F_CONTEXT_ICON;
-	    PostMenu (pCD->systemMenuSpec, pCD, 0, 0, NoButton,
+	    PostMenu (pCD->systemMenuSpec, pCD, 0, 0, NoButton, 
 		      F_CONTEXT_ICON, POST_STICKY, (XEvent *)buttonEvent);
 	}
     }
@@ -1728,7 +1722,7 @@ void CheckButtonReleaseBuiltin (XButtonEvent *buttonEvent, Context context, Cont
 	     (wmGD.clickData.clickContext == F_SUBCONTEXT_IB_WICON))  )
         {
             wmGD.checkHotspot = True;
-
+	    
             /*
              * Post the system menu with traversal on (Button 1 should be
              * used to manipulate the menu.
@@ -1801,7 +1795,7 @@ void CheckButtonReleaseBuiltin (XButtonEvent *buttonEvent, Context context, Cont
 } /* END OF FUNCTION CheckButtonReleaseBuiltin */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCMotionNotify (pCD, motionEvent)
@@ -1839,7 +1833,7 @@ void HandleCMotionNotify (ClientData *pCD, XMotionEvent *motionEvent)
 	if (diffY < 0) diffY = -diffY;
 
 
-	if ((diffX >= wmGD.moveThreshold) || (diffY >= wmGD.moveThreshold))
+	if ((diffX >= wmGD.moveThreshold) || (diffY >= wmGD.moveThreshold)) 
 	{
 	    /*
 	     * The move threshold has been exceded; start the config action.
@@ -1863,7 +1857,7 @@ void HandleCMotionNotify (ClientData *pCD, XMotionEvent *motionEvent)
 } /* END OF FUNCTION HandleCMotionNotify */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCEnterNotify (pCD, enterEvent)
@@ -1929,7 +1923,7 @@ void HandleCEnterNotify (ClientData *pCD, XEnterWindowEvent *enterEvent)
 	((wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_POINTER) ||
 	 (wmGD.colormapFocusPolicy == CMAP_FOCUS_POINTER)))
     {
-	/*
+	/* 
 	 * Make sure that EnterNotify is applicable; don't do anything if
 	 * the window is minimized (not currently visible) or the event is
 	 * associated with an icon in the icon box.
@@ -1937,7 +1931,7 @@ void HandleCEnterNotify (ClientData *pCD, XEnterWindowEvent *enterEvent)
 
 	if (!(((enterEvent->window == pCD->clientFrameWin) &&
 	      (pCD->clientState == MINIMIZED_STATE)) ||
-	     (((enterEvent->window == ICON_FRAME_WIN(pCD)) &&
+	     (((enterEvent->window == ICON_FRAME_WIN(pCD)) && 
 	       P_ICON_BOX(pCD)) ||
 	      (enterEvent->window == pCD->pSD->activeIconTextWin))))
 
@@ -1959,7 +1953,7 @@ void HandleCEnterNotify (ClientData *pCD, XEnterWindowEvent *enterEvent)
                     /* Does the event need to be replayed for modalized windows ? */
                     if ( wmGD.replayEnterEvent )
                         /* Yes, save the event. */
-                        memcpy( &wmGD.savedEnterEvent, enterEvent,
+                        memcpy( &wmGD.savedEnterEvent, enterEvent, 
                                 sizeof( XEnterWindowEvent ) );
 
 
@@ -1975,6 +1969,9 @@ void HandleCEnterNotify (ClientData *pCD, XEnterWindowEvent *enterEvent)
  *	* the menu comes unposted, the new window has input focus, but no
  *	  client active decorations are changed.
  */
+#ifdef SGI_FOCUS_PATCH
+		    SetKeyboardFocus (pCD, REFRESH_LAST_FOCUS);
+#endif
 		}
 	    }
 	    if (wmGD.colormapFocusPolicy == CMAP_FOCUS_POINTER)
@@ -1988,7 +1985,7 @@ void HandleCEnterNotify (ClientData *pCD, XEnterWindowEvent *enterEvent)
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCLeaveNotify (pCD, leaveEvent)
@@ -2038,7 +2035,7 @@ void HandleCLeaveNotify (ClientData *pCD, XLeaveWindowEvent *leaveEvent)
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCFocusIn (pCD, focusChangeEvent)
@@ -2074,7 +2071,7 @@ Boolean HandleCFocusIn (ClientData *pCD, XFocusChangeEvent *focusChangeEvent)
      * processed for a window that has been minimized.
      */
 
-    if ((focusChangeEvent->window == ICON_FRAME_WIN(pCD)) &&
+    if ((focusChangeEvent->window == ICON_FRAME_WIN(pCD)) && 
 	P_ICON_BOX(pCD))
     {
 	doXtDispatchEvent = True;
@@ -2127,7 +2124,7 @@ Boolean HandleCFocusIn (ClientData *pCD, XFocusChangeEvent *focusChangeEvent)
 	    }
 	    else
 	    {
-		Do_Focus_Key ((ClientData *) NULL, GetTimestamp (),
+		Do_Focus_Key ((ClientData *) NULL, GetTimestamp (), 
 			ALWAYS_SET_FOCUS);
 	    }
 	}
@@ -2140,7 +2137,7 @@ Boolean HandleCFocusIn (ClientData *pCD, XFocusChangeEvent *focusChangeEvent)
 } /* END OF FUNCTION HandleCFocusIn */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCFocusOut (pCD, focusChangeEvent)
@@ -2179,7 +2176,7 @@ Boolean HandleCFocusOut (ClientData *pCD, XFocusChangeEvent *focusChangeEvent)
      * out events for clients that aren't on the current screen.
      */
 
-    if (((focusChangeEvent->window == ICON_FRAME_WIN(pCD)) &&
+    if (((focusChangeEvent->window == ICON_FRAME_WIN(pCD)) && 
 	 P_ICON_BOX(pCD)) ||
 	(SCREEN_FOR_CLIENT(pCD) != ACTIVE_SCREEN))
     {
@@ -2221,7 +2218,7 @@ Boolean HandleCFocusOut (ClientData *pCD, XFocusChangeEvent *focusChangeEvent)
 } /* END OF FUNCTION HandleCFocusOut */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleCConfigureRequest (pCD, configureRequest)
@@ -2239,7 +2236,6 @@ Boolean HandleCFocusOut (ClientData *pCD, XFocusChangeEvent *focusChangeEvent)
  *  configureRequest = a pointer to a ConfigureRequest event
  *
  *************************************<->***********************************/
-
 void HandleCConfigureRequest (ClientData *pCD, XConfigureRequestEvent *configureRequest)
 {
     unsigned int mask = configureRequest->value_mask;
@@ -2249,51 +2245,54 @@ void HandleCConfigureRequest (ClientData *pCD, XConfigureRequestEvent *configure
     ClientData *pcdSibling;
     ClientListEntry *pStackEntry;
 
-
     /*
      * Call ProcessNewConfiguration to handle window moving and resizing.
      * Send ConfigureNotify event (based on ICCCM conventions).
      * Then process the request for stacking.
      */
-
     if ((configureRequest->window == pCD->client) &&
 	(mask & (CWX | CWY | CWWidth | CWHeight | CWBorderWidth)))
     {
-	if (pCD->maxConfig) {
-	    ProcessNewConfiguration (pCD,
-		(mask & CWX) ? configureRequest->x : pCD->maxX,
-		(mask & CWY) ? configureRequest->y : pCD->maxY,
-		(unsigned int) ((mask & CWWidth) ?
-		    configureRequest->width : pCD->maxWidth),
-		(unsigned int) ((mask & CWHeight) ?
-		    configureRequest->height : pCD->maxHeight),
-		True /*client request*/);
-	}
-	else {
-	    int xOff, yOff;
+		/* If the client is full screen, just reply with current config */
+		if(pCD->fullScreen) {
+			XConfigureEvent evt;
 
-	    /* CDExc21094 - ProcessNewConfiguration() offsets the */
-	    /* x and y positions passed in; in order to keep them */
-	    /* the same, we offset them in the opposite direction. */
-	    if (wmGD.positionIsFrame)
-	    {
-		xOff = pCD->clientOffset.x;
-		yOff = pCD->clientOffset.y;
-	    }
-	    else
-	    {
-		xOff = yOff = 0;
-	    }
+			evt.type = ConfigureNotify;
+			evt.display = DISPLAY;
+			evt.border_width = configureRequest->border_width;
+			evt.event = pCD->client;
+			evt.window = pCD->client;
+			evt.x = pCD->fullScreenX + evt.border_width;
+			evt.y = pCD->fullScreenY + evt.border_width;
+			evt.width = pCD->fullScreenWidth - evt.border_width * 2;
+			evt.height = pCD->fullScreenHeight - evt.border_width * 2;
 
-	    ProcessNewConfiguration (pCD,
-		(mask & CWX) ? configureRequest->x : pCD->clientX - xOff,
-		(mask & CWY) ? configureRequest->y : pCD->clientY - yOff,
-		(unsigned int) ((mask & CWWidth) ?
-		    configureRequest->width : pCD->clientWidth),
-		(unsigned int) ((mask & CWHeight) ?
-		    configureRequest->height : pCD->clientHeight),
-		True /*client request*/);
-	}
+			XSendEvent(DISPLAY, pCD->client, False,
+				StructureNotifyMask, (XEvent*)&evt);
+
+		} else {
+			int cx = (mask & CWX) ? configureRequest->x :
+				(pCD->maxConfig ? pCD->maxX : pCD->clientX);
+
+			int cy = (mask & CWY) ? configureRequest->y :
+				(pCD->maxConfig ? pCD->maxY : pCD->clientY);
+
+			unsigned int width = (mask & CWWidth) ? 
+				configureRequest->width : pCD->clientWidth;
+
+			unsigned int height = (mask & CWHeight) ?
+				configureRequest->height : pCD->clientHeight;
+
+			if(pCD->windowGravity != StaticGravity){
+				if(!(mask & CWX)) cx -= pCD->clientOffset.x;
+				if(!(mask & CWY)) cy -= pCD->clientOffset.y;
+			}
+
+			AdjustCoordinatesToGravity(pCD, pCD->windowGravity,
+				&cx, &cy, &width, &height);
+
+			ProcessNewConfiguration (pCD, cx, cy, width, height, True);
+		}
     }
 
     if (mask & CWStackMode)
@@ -2302,7 +2301,7 @@ void HandleCConfigureRequest (ClientData *pCD, XConfigureRequestEvent *configure
 	if (changeMask & CWSibling)
 	{
 	    if (XFindContext (DISPLAY, configureRequest->above,
-		                        wmGD.windowContextType, (char **)&pcdSibling))
+		    wmGD.windowContextType, (XPointer*)&pcdSibling))
 	    {
 		changeMask &= ~CWSibling;
 	    }
@@ -2367,7 +2366,74 @@ void HandleCConfigureRequest (ClientData *pCD, XConfigureRequestEvent *configure
 
 } /* END OF FUNCTION HandleCConfigureRequest */
 
+/*
+ * Takes ConfigureRequest coordinates and dimensions and outputs client
+ * window coordinates computed according to the gravity constant specified.
+ * Ensures that the returned window position is not offscreen.
+ */
+void AdjustCoordinatesToGravity(ClientData *pCD, int gravity, int *px, int *py,
+	unsigned int *pwidth, unsigned int *pheight)
+{
+	int dpy_width, dpy_height;
+	unsigned int cw = pCD->maxConfig ? pCD->maxWidth : pCD->clientWidth;
+	unsigned int ch = pCD->maxConfig ? pCD->maxHeight : pCD->clientHeight;
 
+	switch(gravity){
+		case StaticGravity:
+		/* keep x */ 
+		break;
+		case NorthWestGravity:
+		case SouthWestGravity:
+		case WestGravity:
+		*px += pCD->clientOffset.x;
+		break;
+		case NorthGravity:
+		case SouthGravity:
+		case CenterGravity:
+		*px -= ((*pwidth) - cw) / 2 - pCD->clientOffset.x;
+		break;
+		case NorthEastGravity:
+		case EastGravity:
+		case SouthEastGravity:
+		*px -= ((*pwidth) - cw) - pCD->clientOffset.x;
+		break;
+	}
+
+	switch(gravity){
+		case StaticGravity:
+		/* keep y */
+		break;
+		case NorthWestGravity:
+		case NorthGravity:
+		case NorthEastGravity:
+		*py += pCD->clientOffset.y;
+		break;
+		case EastGravity:
+		case WestGravity:
+		case CenterGravity:
+		*py -= ((*pheight) - ch) / 2 - pCD->clientOffset.y;
+		break;
+		case SouthEastGravity:
+		case SouthGravity:
+		case SouthWestGravity:
+		*py -= ((*pheight) - ch) - pCD->clientOffset.y;
+		break;
+	}
+
+	/* Make sure at least the menu box is visible */
+	dpy_width = XDisplayWidth(DISPLAY,SCREEN_FOR_CLIENT(pCD));
+	dpy_height = XDisplayHeight(DISPLAY,SCREEN_FOR_CLIENT(pCD));
+
+	if((*px - pCD->clientOffset.x) < 0)
+		*px = pCD->clientOffset.x;
+	else if(*px > dpy_width)
+		*px = dpy_width - pCD->frameInfo.titleBarHeight;
+
+	if((*py - pCD->clientOffset.y) < 0)
+		*py = pCD->clientOffset.y;
+	else if(*py  > dpy_height)
+		*py = dpy_height;
+}
 
 /*************************************<->*************************************
  *
@@ -2428,14 +2494,13 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
 	 * with the window.
 	 */
 
-        if ((pCD->clientCmapCount == 0) && (colorEvent->window == pCD->client))
-	if (pCD->clientCmapCount == 0)
+    if ((pCD->clientCmapCount == 0) && (colorEvent->window == pCD->client))
 	{
 	    /* no subwindow colormaps; change top-level window colormap */
-	        if (colorEvent->colormap == None)
-	        {
-	            /* use the workspace colormap */
-	            pCD->clientColormap =
+        if (colorEvent->colormap == None)
+        {
+	        /* use the workspace colormap */
+            pCD->clientColormap = 
 			ACTIVE_PSD->workspaceColormap;
 		}
 		else
@@ -2445,48 +2510,48 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
 		newClientColormap = True;
 	}
 
-        if (!XFindContext (DISPLAY, colorEvent->window,
-            wmGD.cmapWindowContextType, (char **)&cmap_window_data))
-        {
-            /*
-             * The WM_COLORMAP_WINDOWS property of a toplevel window may
-             * specify colorEvent->window.  If so, we must update the
-             * colormap information it holds in clientCmapList.
-             */
-            ClientData  *any_pCD;
-            int         j;
+    if (!XFindContext (DISPLAY, colorEvent->window,
+        wmGD.cmapWindowContextType, (XPointer*)&cmap_window_data))
+    {
+        /*
+         * The WM_COLORMAP_WINDOWS property of a toplevel window may
+         * specify colorEvent->window.  If so, we must update the
+         * colormap information it holds in clientCmapList.
+         */
+        ClientData  *any_pCD;
+        int         j;
 
-            for (j = 0; cmap_window_data[j] != NULL; j++)
+        for (j = 0; cmap_window_data[j] != NULL; j++)
+        {
+            any_pCD = cmap_window_data[j];
+            for (i = 0; i < any_pCD->clientCmapCount; i++)
             {
-                any_pCD = cmap_window_data[j];
-                for (i = 0; i < any_pCD->clientCmapCount; i++)
+                if (any_pCD->cmapWindows[i] == colorEvent->window)
                 {
-                    if (any_pCD->cmapWindows[i] == colorEvent->window)
+                    if (colorEvent->colormap == None)
                     {
-                        if (colorEvent->colormap == None)
-                        {
-                            /* use the workspace colormap */
-                            any_pCD->clientCmapList[i] =
-                                ACTIVE_PSD->workspaceColormap;
-                        }
-                        else
-                        {
-                            any_pCD->clientCmapList[i] = colorEvent->colormap;
-                        }
-                        if (i == any_pCD->clientCmapIndex)
-                        {
-                            any_pCD->clientColormap =
-                                any_pCD->clientCmapList[i];
-                            if (any_pCD == pCD)
-                            {
-                                newClientColormap = True;
-                            }
-                        }
-                        break;
+                        /* use the workspace colormap */
+                        any_pCD->clientCmapList[i] =
+                            ACTIVE_PSD->workspaceColormap;
                     }
+                    else
+                    {
+                        any_pCD->clientCmapList[i] = colorEvent->colormap;
+                    }
+                    if (i == any_pCD->clientCmapIndex)
+                    {
+                        any_pCD->clientColormap =
+                            any_pCD->clientCmapList[i];
+                        if (any_pCD == pCD)
+                        {
+                            newClientColormap = True;
+                        }
+                    }
+                    break;
                 }
             }
         }
+    }
 
 	if ((ACTIVE_PSD->colormapFocus == pCD) && newClientColormap &&
 	    ((pCD->clientState == NORMAL_STATE) ||
@@ -2503,7 +2568,6 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
 
 
 } /* END OF FUNCTION HandleCColormapNotify */
-
 
 
 /*************************************<->*************************************
@@ -2523,7 +2587,7 @@ void HandleCColormapNotify (ClientData *pCD, XColormapEvent *colorEvent)
  *  pCD = pointer to client data
  *
  *  clientEvent = pointer to a client message event on the root window
- *
+ * 
  *************************************<->***********************************/
 
 void HandleClientMessage (ClientData *pCD, XClientMessageEvent *clientEvent)
@@ -2545,6 +2609,10 @@ void HandleClientMessage (ClientData *pCD, XClientMessageEvent *clientEvent)
 	{
 	    newState = NORMAL_STATE;
 	}
+	if (!ClientInWorkspace (ACTIVE_WS, pCD))
+	{
+	    newState |= UNSEEN_STATE;
+	}
 
 	SetClientState (pCD, newState, GetTimestamp ());
 
@@ -2553,6 +2621,7 @@ void HandleClientMessage (ClientData *pCD, XClientMessageEvent *clientEvent)
 } /* END OF FUNCTION HandleClientMessage */
 
 
+#ifndef NO_SHAPE
 
 /*************************************<->*************************************
  *
@@ -2579,11 +2648,12 @@ HandleCShapeNotify (ClientData *pCD,  XShapeEvent *shapeEvent)
 	{
 	    return;
 	}
-
+	
 	pCD->wShaped = shapeEvent->shaped;
 	SetFrameShape (pCD);
     }
 } /* END OF FUNCTION HandleCShapeNotify */
+#endif /* NO_SHAPE */
 
 
 /*************************************<->*************************************
@@ -2599,11 +2669,11 @@ HandleCShapeNotify (ClientData *pCD,  XShapeEvent *shapeEvent)
  *  Inputs:
  *  ------
  *  window = find the parent of this window
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = return the window id of the parent of the specified window
- *
+ * 
  *************************************<->***********************************/
 
 Window GetParentWindow (Window window)
@@ -2645,14 +2715,14 @@ Window GetParentWindow (Window window)
  *  Inputs:
  *  ------
  *  pEvent = pointer to an event structure
- *
+ * 
  *  Outputs:
  *  -------
  *  ACTIVE_PSD =  set to point to the screen data for the currently
  *                active scree;
  *  wmGD.queryScreen =  set to False if we're sure about the ACTIVE_PSD
  *                      setting
- *
+ * 
  *************************************<->***********************************/
 
 void DetermineActiveScreen (XEvent *pEvent)
@@ -2671,7 +2741,7 @@ void DetermineActiveScreen (XEvent *pEvent)
 		 */
 		pSD = GetScreenForWindow (pEvent->xany.window);
 
-		if (pSD)
+		if (pSD) 
 		{
 		    /*
 		     * Set the ACTIVE_PSD to the event's screen to
@@ -2683,6 +2753,7 @@ void DetermineActiveScreen (XEvent *pEvent)
     }
 
 } /* END OF FUNCTION DetermineActiveScreen */
+
 
 /*************************************<->*************************************
  *
@@ -2697,28 +2768,26 @@ void DetermineActiveScreen (XEvent *pEvent)
  *  Inputs:
  *  ------
  *  win = window id
- *
+ * 
  *  Outputs:
  *  -------
  *  value of function = pointer to screen data (pSD) or NULL on failure
- *
+ * 
  *************************************<->***********************************/
 
 WmScreenData * GetScreenForWindow(Window win)
-
 {
+    XWindowAttributes attribs;
     WmScreenData *pSD = NULL;
 
 
     /*
-     * Get the screen that the event occurred on.  The attributes stay
-     * cached for this pass through the event loop: a window that is
-     * mapped is managed next, which reads them again.
+     * Get the screen that the event occurred on.
      */
-    if (WmGetWindowAttributes (win))
+    if (XGetWindowAttributes (DISPLAY, win, &attribs))
     {
-	if (!XFindContext (DISPLAY, wmGD.windowAttributes.root,
-			   wmGD.screenContextType, (char **)&pSD))
+	if (!XFindContext (DISPLAY, attribs.root, wmGD.screenContextType, 
+			    (XPointer*)&pSD))
 	{
 	    if (pSD && !pSD->screenTopLevelW)
 	    {
@@ -2730,3 +2799,69 @@ WmScreenData * GetScreenForWindow(Window win)
     return (pSD);
 
 } /* END OF FUNCTION GetScreenForWindow */
+
+/*
+ * Updates client and icon placement data.
+ * Called on XRandr screen change notification event.
+ */
+static void HandleRRScreenChangeNotify(XEvent *evt)
+{
+	ClientListEntry *e;
+	WmScreenData *pSD = GetScreenForWindow(evt->xany.window);
+	int iws;
+
+	if(!pSD) return;
+		
+	XRRUpdateConfiguration(evt);
+	UpdateXineramaInfo();
+	
+	for(iws = 0; iws < pSD->numWorkspaces; iws++)
+		InitIconPlacement(pSD->pWS);
+
+	e = pSD->clientList;
+	
+	while(e) {
+		ClientData *cd = e->pCD;
+		XineramaScreenInfo xsi;
+		int swidth;
+		int sheight;
+		
+		/* Skip icon entries */
+		if(e->type == MINIMIZED_STATE) {
+			e = e->nextSibling;
+			continue;
+		}
+
+		/* Reconfigure client position and size if necessary */
+		if(GetXineramaScreenFromLocation(cd->clientX, cd->clientY, &xsi)){
+			swidth = xsi.width;
+			sheight = xsi.height;
+		} else {
+			swidth = XDisplayWidth(DISPLAY, cd->pSD->screen);
+			sheight = XDisplayHeight(DISPLAY, cd->pSD->screen);
+		}
+
+		if(cd->fullScreen) ConfigureEwmhFullScreen(cd, False);
+
+		cd->maxWidth = swidth - cd->clientOffset.x * 2;
+		cd->maxHeight = sheight - (cd->clientOffset.x + cd->clientOffset.y);
+
+		if(cd->maxWidth > cd->maxWidthLimit)
+			cd->maxWidth = cd->maxWidthLimit;
+
+		if(cd->maxHeight > cd->maxHeightLimit)
+			cd->maxHeight = cd->maxHeightLimit;
+
+		cd->maxWidth -=	((cd->maxWidth - cd->baseWidth) % cd->widthInc);
+		cd->maxHeight -= ((cd->maxHeight - cd->baseHeight) % cd->heightInc);
+
+		PlaceFrameOnScreen(cd, &cd->maxX, &cd->maxY,
+			cd->maxWidth, cd->maxHeight);
+
+		ProcessNewConfiguration(cd, cd->clientX,cd->clientY,
+			cd->clientWidth, cd->clientHeight, True);
+
+		/* Next client */
+		e = e->nextSibling;
+	}
+}

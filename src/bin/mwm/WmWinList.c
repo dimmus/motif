@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,21 +20,15 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
-#include <stdlib.h>
-
+*/ 
 
 /*
  * Included Files:
  */
-
+#include <stdlib.h>
 #include "WmGlobal.h"
 
-#define MWM_NEED_NOENTER16
-#define MWM_NEED_NOENTER32
+#define MWM_NEED_NOENTER_XBM
 #include "WmBitmap.h"
 
 
@@ -47,17 +42,19 @@
 #include "WmMenu.h"
 #include "WmResource.h"
 #include "WmWinInfo.h"
+#include "WmWrkspace.h"
 #include "WmEvent.h"
 #include "WmICCC.h"
+#include "WmProperty.h"
+#include "WmEwmh.h"
 
-/* WmProperty.c */
-void SetMwmClientList (Window propWindow, Window *wmWindowList, unsigned int wmWindowCount);
+
 
 /*
  * Global Variables:
  */
 
-
+
 /*************************************<->*************************************
  *
  *  AddClientToList (pWS, pCD, onTop)
@@ -83,11 +80,11 @@ void SetMwmClientList (Window propWindow, Window *wmWindowList, unsigned int wmW
  *      stack and is added to the beginning of the window list, otherwise
  *      it is added to the end of the window list.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pWS = (clientList, lastClient)
- *
+ * 
  *************************************<->***********************************/
 
 void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
@@ -95,6 +92,7 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
     Boolean belowSystemModal = False;
     XWindowChanges windowChanges;
     WmScreenData *pSD = pWS->pSD;
+    WsClientData *pWsc = GetWsClientData (pWS, pCD);
 
 
     if (pCD->inputMode == MWM_INPUT_SYSTEM_MODAL)
@@ -109,9 +107,9 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
 	if (!wmGD.systemModalActive || (wmGD.systemModalClient != pCD))
 	{
 	    /*
-	     * If we failed to setup as system modal, then
+	     * If we failed to setup as system modal, then 
 	     * back off to MWM_INPUT_FULL_APPLICATION_MODAL.
-	     * This will do *something* if this is a transient
+	     * This will do *something* if this is a transient 
 	     * window.
 	     */
 	    pCD->inputMode = MWM_INPUT_FULL_APPLICATION_MODAL;
@@ -158,7 +156,7 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
 	}
 
 
-	if (!pCD->pIconBox && pCD->iconFrameWin)
+	if (!pWsc->pIconBox && pWsc->iconFrameWin)
 	{
 	    /*
 	     * Put the icon on the bottom of the stack.
@@ -166,14 +164,18 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
 
 	    if (pSD->lastClient->type == MINIMIZED_STATE)
 	    {
-		windowChanges.sibling = pSD->lastClient->pCD->iconFrameWin;
+		WsClientData *pWsib;
+
+		pWsib = &pSD->lastClient->pCD->pWsList[0];
+		windowChanges.sibling = pWsib->iconFrameWin;
 	    }
 	    else
 	    {
 		windowChanges.sibling = pSD->lastClient->pCD->clientFrameWin;
 	    }
 	    windowChanges.stack_mode = Below;
-	    XConfigureWindow (DISPLAY, pCD->iconFrameWin,
+
+	    XConfigureWindow (DISPLAY, pWsc->iconFrameWin,
 	        CWSibling | CWStackMode, &windowChanges);
 
 	    pCD->iconEntry.type = MINIMIZED_STATE;
@@ -185,16 +187,10 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
 	}
     }
 
-    /*
-     * Update the screen window client list. This will let external
-     * desktop widgets (such as taskbars) know the window exists
-     */
-    UpdateScreenClientList (pSD);
-
 } /* END OF FUNCTION AddClientToList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  AddEntryToList (pWS, pEntry, onTop, pStackEntry)
@@ -212,7 +208,7 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
  *  pWS  = pointer to workspace data
  *  pEntry = pointer to a client list entry to be added to the client list
  *
- *  onTop = if True then the client list entry is added on top of the
+ *  onTop = if True then the client list entry is added on top of the 
  *	specified client list stack entry (if the stack entry is not
  *	specified then the entry is added to the front of the list);
  *	otherwise the entry is added after the specified stacking entry
@@ -220,11 +216,11 @@ void AddClientToList (WmWorkspaceData *pWS, ClientData *pCD, Boolean onTop)
  *
  *  pStackEntry = pointer to a client list entry to be used as a reference
  *	in adding an entry to the client list.
- *
+ * 
  *  Outputs:
  *  -------
  *  pWS = (clientList, lastClient)
- *
+ * 
  *************************************<->***********************************/
 
 void AddEntryToList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTop, ClientListEntry *pStackEntry)
@@ -305,11 +301,11 @@ void AddEntryToList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTo
 	    }
 	}
     }
-
+	UpdateEwmhClientList(pSD);
 } /* END OF FUNCTION AddEntryToList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MoveEntryInList (pWS, pEntry, onTop, pStackEntry)
@@ -326,7 +322,7 @@ void AddEntryToList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTo
  *
  *  pEntry = pointer to a client list entry to be moved in the client list
  *
- *  onTop = if True then the client list entry is moved on top of the
+ *  onTop = if True then the client list entry is moved on top of the 
  *	specified client list stack entry (if the stack entry is not
  *	specified then the entry is moved to the front of the list);
  *	otherwise the entry is moved after the specified stacking entry
@@ -334,11 +330,11 @@ void AddEntryToList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTo
  *
  *  pStackEntry = pointer to a client list entry to be used as a reference
  *	in moving an entry in the client list.
- *
+ * 
  *  Outputs:
  *  -------
  *  pWS = (clientList, lastClient)
- *
+ * 
  *************************************<->***********************************/
 
 void MoveEntryInList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTop, ClientListEntry *pStackEntry)
@@ -349,7 +345,7 @@ void MoveEntryInList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onT
 } /* END OF FUNCTION MoveEntryInList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteEntryFromList (pWS, pListEntry)
@@ -366,16 +362,16 @@ void MoveEntryInList (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onT
  *  ------
  *  pWS = pointer to workspace data
  *  listEntry = pointer to a client list entry
- *
+ * 
  *  Outputs:
  *  -------
  *  pWS = (clientList, lastClient)
- *
+ * 
  *************************************<->***********************************/
 
 void DeleteEntryFromList (WmWorkspaceData *pWS, ClientListEntry *pListEntry)
 {
-
+    
     if (pListEntry->prevSibling)
     {
 	pListEntry->prevSibling->nextSibling = pListEntry->nextSibling;
@@ -397,7 +393,7 @@ void DeleteEntryFromList (WmWorkspaceData *pWS, ClientListEntry *pListEntry)
 } /* END OF FUNCTION DeleteEntryFromList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteClientFromList (pWS, pCD)
@@ -413,15 +409,16 @@ void DeleteEntryFromList (WmWorkspaceData *pWS, ClientListEntry *pListEntry)
  *  Inputs:
  *  ------
  *  pCD	= pointer to client data for the window to be added to the list
- *
+ * 
  *  Outputs:
  *  -------
  *  pWS = (clientList, lastClient)
- *
+ * 
  *************************************<->***********************************/
 
 void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD)
 {
+    WsClientData *pWsc = GetWsClientData (pWS, pCD);
     WmScreenData *pSD = pWS->pSD;
 
     if (pCD->transientLeader)
@@ -444,7 +441,7 @@ void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD)
 	 * Remove the client and icon entries from the window list.
 	 */
 
-	if (!pCD->pIconBox && pCD->iconFrameWin)
+	if (!pWsc->pIconBox && pWsc->iconFrameWin)
 	{
 	    if (pCD->iconEntry.prevSibling)
 	    {
@@ -486,17 +483,12 @@ void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD)
 	    pSD->lastClient = pCD->clientEntry.prevSibling;
 	}
     }
-
-    /*
-     * Update the screen window client list. This will let external
-     * desktop widgets (such as taskbars) know the window exists
-     */
-    UpdateScreenClientList (pSD);
+	UpdateEwmhClientList(pSD);
 
 } /* END OF FUNCTION DeleteClientFromList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  AddTransient (pWS, pCD)
@@ -513,11 +505,11 @@ void DeleteClientFromList (WmWorkspaceData *pWS, ClientData *pCD)
  *  pWS	= pointer to workspace data
  *  pCD	= pointer to client data of a transient window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD->transientLeader = (transientChildren, modalCount)
- *
+ * 
  *************************************<->***********************************/
 
 void AddTransient (WmWorkspaceData *pWS, ClientData *pCD)
@@ -551,8 +543,8 @@ void AddTransient (WmWorkspaceData *pWS, ClientData *pCD)
     if (pCD->inputMode == MWM_INPUT_PRIMARY_APPLICATION_MODAL)
     {
 	/*
-	 * If this is a primary application modal window then increment
-	 * the modal count for transient leaders that are directly up
+	 * If this is a primary application modal window then increment 
+	 * the modal count for transient leaders that are directly up 
 	 * the transient tree.
 	 *
 	 * (This is the old MWM_INPUT_APPLICATION_MODAL behavior.)
@@ -566,7 +558,7 @@ void AddTransient (WmWorkspaceData *pWS, ClientData *pCD)
     else if (pCD->inputMode == MWM_INPUT_FULL_APPLICATION_MODAL)
     {
 	/*
-	 * If this is a full application modal window then increment
+	 * If this is a full application modal window then increment 
 	 * the modal count for the rest of the transient tree.
 	 */
 
@@ -614,7 +606,7 @@ void AddTransient (WmWorkspaceData *pWS, ClientData *pCD)
 } /* END OF FUNCTION AddTransient */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MarkModalSubtree (pcdTree, pcdAvoid)
@@ -630,7 +622,7 @@ void AddTransient (WmWorkspaceData *pWS, ClientData *pCD)
  *  pcdTree	= pointer to client data of the tree to mark
  *  pcdAvoid	= pointer to client data to not mark if in tree
  *
- *
+ * 
  *************************************<->***********************************/
 
 void MarkModalSubtree (ClientData *pcdTree, ClientData *pcdAvoid)
@@ -642,7 +634,7 @@ void MarkModalSubtree (ClientData *pcdTree, ClientData *pcdAvoid)
 
     /* Mark this node */
 
-    if (pcdTree != pcdAvoid)
+    if (pcdTree != pcdAvoid) 
     {
 	MarkModalTransient (pcdTree, pcdAvoid);
     }
@@ -654,7 +646,7 @@ void MarkModalSubtree (ClientData *pcdTree, ClientData *pcdAvoid)
 
 }
 
-
+
 /*************************************<->*************************************
  *
  *  MarkModalTransient (pcdLeader, pCD)
@@ -670,7 +662,7 @@ void MarkModalSubtree (ClientData *pcdTree, ClientData *pcdAvoid)
  *  pcdLeader = pointer to client data to mark
  *  pCD	= pointer to client data of new transient
  *
- *
+ * 
  *************************************<->***********************************/
 
 void MarkModalTransient (ClientData *pcdLeader, ClientData *pCD)
@@ -689,11 +681,11 @@ void MarkModalTransient (ClientData *pcdLeader, ClientData *pCD)
     /* bump application modal count */
     if (pCD->inputMode == MWM_INPUT_FULL_APPLICATION_MODAL)
 	pcdLeader->fullModalCount++;
-    else
+    else 
 	pcdLeader->primaryModalCount++;
 }
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteTransient (pCD)
@@ -708,7 +700,7 @@ void MarkModalTransient (ClientData *pcdLeader, ClientData *pCD)
  *  mixtures of both full- and primary-application modal transients.
  *  It also tries to handle the case where a sequence of application
  *  modal transients appear in different places in the transient tree
- *  (i.e. not as descendents of a previously existing full app modal
+ *  (i.e. not as descendents of a previously existing full app modal 
  *  transient).
  *
  *  Inputs:
@@ -720,7 +712,7 @@ void MarkModalTransient (ClientData *pcdLeader, ClientData *pCD)
 void DeleteTransient (ClientData *pCD)
 {
     ClientData *pcdLeader;
-    ClientData *pcdPrev;
+    ClientData *pcdPrev; 
     int modalCount;
 
 
@@ -762,7 +754,7 @@ void DeleteTransient (ClientData *pCD)
 
     {
 	/*
-	 * If this is a full application modal window then decrement
+	 * If this is a full application modal window then decrement 
 	 * the modal count for the rest of the transient tree.
 	 */
 
@@ -794,7 +786,7 @@ void DeleteTransient (ClientData *pCD)
 
 } /* END OF FUNCTION DeleteTransient */
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteFullAppModalChildren (pcdLeader, pCD)
@@ -808,7 +800,7 @@ void DeleteTransient (ClientData *pCD)
  *
  *  The algorithm is to traverse the transient children depth first and
  *  fix up the tree's fullModalCount for each full application modal
- *  window that's found.
+ *  window that's found. 
  *
  *  Inputs:
  *  ------
@@ -831,10 +823,10 @@ void DeleteFullAppModalChildren (ClientData *pcdLeader, ClientData *pCD)
     if (pCD->transientSiblings)
 	DeleteFullAppModalChildren (pcdLeader, pCD->transientSiblings);
 
-
+    
 } /* END OF FUNCTION DeleteFullAppModalChildren */
 
-
+
 /*************************************<->*************************************
  *
  *  FixupFullAppModalCounts (pcdLeader, pcdDelete)
@@ -842,13 +834,13 @@ void DeleteFullAppModalChildren (ClientData *pcdLeader, ClientData *pCD)
  *
  *  Description:
  *  -----------
- *  This function traverses the entire transient tree (pointed to by
- *  pcdLeader) and fixes up the fullModalCounts to reflect the removal
- *  of pcdDelete.
+ *  This function traverses the entire transient tree (pointed to by 
+ *  pcdLeader) and fixes up the fullModalCounts to reflect the removal 
+ *  of pcdDelete. 
  *
  *  The fix-up consists of decrementing the count
  *  of the remaining full app modal windows in the tree iff the remaining
- *  window's fullModalCount is greater than the fullModalCount of the
+ *  window's fullModalCount is greater than the fullModalCount of the 
  *  transient being deleted.
  *
  *  Inputs:
@@ -864,12 +856,12 @@ FixupFullAppModalCounts (ClientData *pcdLeader, ClientData *pcdDelete)
 {
 
     /* fixup children */
-    if (pcdLeader->transientChildren)
+    if (pcdLeader->transientChildren) 
     {
 	FixupFullAppModalCounts (pcdLeader->transientChildren, pcdDelete);
     }
 
-    /*
+    /* 
      * fixup leader: decrement the count if it is greater than
      * the transient being deleted.
      *
@@ -880,15 +872,15 @@ FixupFullAppModalCounts (ClientData *pcdLeader, ClientData *pcdDelete)
     }
 
     /* fixup siblings */
-    if (pcdLeader->transientSiblings)
+    if (pcdLeader->transientSiblings) 
     {
 	FixupFullAppModalCounts (pcdLeader->transientSiblings, pcdDelete);
     }
-
+    
 } /* END OF FUNCTION FixupFullAppModalCounts */
 
 
-
+
 /*************************************<->*************************************
  *
  *  UnMarkModalTransient (pcdModee, modalCount, pcdModal)
@@ -905,7 +897,7 @@ FixupFullAppModalCounts (ClientData *pcdLeader, ClientData *pcdDelete)
  *  pcdModal   = pointer to client data for modal transient
  *  modalCount = amount to decrement the client's modal count by
  *
- *
+ * 
  *************************************<->***********************************/
 
 void UnMarkModalTransient (ClientData *pcdModee, int modalCount, ClientData *pcdModal)
@@ -921,7 +913,7 @@ void UnMarkModalTransient (ClientData *pcdModee, int modalCount, ClientData *pcd
      */
     if (!IS_APP_MODALIZED(pcdModee))
     {
-	XUngrabButton (DISPLAY, AnyButton, AnyModifier,
+	XUngrabButton (DISPLAY, AnyButton, AnyModifier, 
 	    pcdModee->clientBaseWin);
 
 	SetupCButtonBindings (pcdModee->clientBaseWin, BUTTON_SPECS(pcdModee));
@@ -934,7 +926,7 @@ void UnMarkModalTransient (ClientData *pcdModee, int modalCount, ClientData *pcd
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  PutTransientOnTop (pcd)
@@ -953,7 +945,7 @@ void UnMarkModalTransient (ClientData *pcdModee, int modalCount, ClientData *pcd
  *  ------
  *  pcd	= pointer to client data of a transient window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pcdLeader = (transientSiblings)
@@ -989,6 +981,11 @@ Boolean PutTransientOnTop (ClientData *pcd)
 	{
 	    restack = True;
 	}
+
+	if (BumpPrimaryToBottom (pcdLeader))
+	{
+	    restack = True;
+	}
     }
 
     return (restack);
@@ -996,7 +993,7 @@ Boolean PutTransientOnTop (ClientData *pcd)
 } /* END OF FUNCTION PutTransientOnTop */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PutTransientBelowSiblings (pcd)
@@ -1012,7 +1009,7 @@ Boolean PutTransientOnTop (ClientData *pcd)
  *  ------
  *  pcd	= pointer to client data of a transient window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pcdLeader = (transientSiblings)
@@ -1061,7 +1058,7 @@ Boolean PutTransientBelowSiblings (ClientData *pcd)
 } /* END OF FUNCTION PutTransientBelowSiblings */
 
 
-
+
 /*************************************<->*************************************
  *
  *  RestackTransients (pcd)
@@ -1073,7 +1070,7 @@ Boolean PutTransientBelowSiblings (ClientData *pcd)
  *  (transient) windows are stacked on top of their associated primary
  *  windows and the first secondary window in the transientSiblings list
  *  is stacked on top of the second window in the list, etc.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1087,7 +1084,6 @@ void RestackTransients (ClientData *pcd)
     int count;
     static int size = 0;
     static Window *windows = NULL;
-    Window *nextWindow;
     XWindowChanges windowChanges;
     int i;
     int leaderIndex;
@@ -1119,9 +1115,7 @@ void RestackTransients (ClientData *pcd)
 	size = count + 5;
     }
 
-    nextWindow = MakeTransientWindowList (windows, pcdLeader);
-    *nextWindow = pcdLeader->clientFrameWin;
-
+    MakeTransientFamilyStackingList (windows, pcdLeader);
     /*
      *  Changes for CDExc19397.
      *  XRestackWindows may move pcdLeader; that messes up the
@@ -1155,7 +1149,7 @@ void RestackTransients (ClientData *pcd)
 } /* END OF FUNCTION RestackTransients */
 
 
-
+
 /*************************************<->*************************************
  *
  *  RestackTransientsAtWindow (pcd)
@@ -1166,7 +1160,7 @@ void RestackTransients (ClientData *pcd)
  *  This function restacks windows in a transient window tree.  The
  *  "anchor point" in the stack for the transient window tree is the
  *  specified window.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1193,7 +1187,7 @@ void RestackTransientsAtWindow (ClientData *pcd)
 } /* END OF FUNCTION RestackTransientsAtWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindTransientTreeLeader (pcd)
@@ -1203,7 +1197,7 @@ void RestackTransientsAtWindow (ClientData *pcd)
  *  -----------
  *  This function identifies the leader of the transient tree that
  *  contains the specified client.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1233,7 +1227,7 @@ ClientData * FindTransientTreeLeader (ClientData *pcd)
 } /* END OF FUNCTION FindTransientTreeLeader */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CountTransientChildren (pcd)
@@ -1241,9 +1235,9 @@ ClientData * FindTransientTreeLeader (ClientData *pcd)
  *
  *  Description:
  *  -----------
- *  This function returns a count of the number of children in the
+ *  This function returns a count of the number of children in the 
  *  transient window tree headed by the specified client window.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1282,7 +1276,7 @@ CountTransientChildren (ClientData *pcd)
 } /* END OF FUNCTION CountTransientChildren */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeTransientWindowList (windows, pcd)
@@ -1290,10 +1284,10 @@ CountTransientChildren (ClientData *pcd)
  *
  *  Description:
  *  -----------
- *  This function makes a transient window list of windows in the
+ *  This function makes a transient window list of windows in the 
  *  transient window tree headed by the specified client.  This list is
  *  to be passed to XRestackWindows.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1331,7 +1325,7 @@ Window * MakeTransientWindowList (Window *windows, ClientData *pcd)
 } /* END OF FUNCTION MakeTransientWindowList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindTransientFocus (pcd)
@@ -1342,7 +1336,7 @@ Window * MakeTransientWindowList (Window *windows, ClientData *pcd)
  *  This function identifies a window in the transient tree that is headed
  *  by the specified client that can accept the keyboard input.  The
  *  effect of application modal windows is taken into account.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1375,7 +1369,7 @@ ClientData * FindTransientFocus (ClientData *pcd)
     /*
      * If (search of descendents FAILS) then search siblings.
      */
-
+    
     if (IS_APP_MODALIZED(pcdFocus))
     {
 	ClientData *pcdSibling;
@@ -1405,7 +1399,7 @@ ClientData * FindTransientFocus (ClientData *pcd)
 } /* END OF FUNCTION FindTransientFocus */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindTransientOnTop (pcd)
@@ -1415,7 +1409,7 @@ ClientData * FindTransientFocus (ClientData *pcd)
  *  -----------
  *  This function identifies the top-most transient window in the
  *  transient window tree that contains the specified client.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1437,6 +1431,23 @@ ClientData * FindTransientOnTop (ClientData *pcd)
 
     pcd = FindTransientTreeLeader (pcd);
 
+    if (!(pcd->secondariesOnTop) &&
+	(LeaderOnTop (pcd)))
+    {
+	ClientData *pcdSub;
+
+	if (LeaderOnTop (pcd))
+	{
+	    /* The primary window is on top! */
+	    return (pcd);
+	}
+	else
+	{
+	    pcdSub = FindSubLeaderToTop (pcd);
+	    if (pcdSub)
+		return (pcdSub);
+	}
+    }
 
     /*
      * Find the top-most transient window (the window in the transient tree
@@ -1453,7 +1464,7 @@ ClientData * FindTransientOnTop (ClientData *pcd)
 } /* END OF FUNCTION FindTransientOnTop */
 
 
-
+
 /*************************************<->*************************************
  *
  *  StackWindow (pWS, pEntry, onTop, pStackEntry)
@@ -1463,7 +1474,7 @@ ClientData * FindTransientOnTop (ClientData *pcd)
  *  -----------
  *  This function stacks a window of a particular type (normal or icon)
  *  to the top or botton of the window stack on the screen.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1601,6 +1612,15 @@ void StackWindow (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTop, 
     }
     else
     {
+	/*
+	 * Adjust stack entry window if we're stacking below a
+	 * transient tree.
+	 */
+	if (pStackEntry && pStackEntry->pCD->transientChildren)
+	{
+	    stackWindow = LowestWindowInTransientFamily (pStackEntry->pCD);
+	}
+
 	if (stackWindow == 0)
 	{
 	    if (pSD->lastClient->type == MINIMIZED_STATE)
@@ -1609,6 +1629,12 @@ void StackWindow (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTop, 
 	    }
 	    else
 	    {
+		if (pSD->lastClient->pCD->transientChildren)
+		{
+		    stackWindow = 
+			LowestWindowInTransientFamily (pSD->lastClient->pCD);
+		}
+		else
 		stackWindow = pSD->lastClient->pCD->clientFrameWin;
 	    }
 	}
@@ -1645,7 +1671,7 @@ void StackWindow (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTop, 
 } /* END OF FUNCTION StackWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  StackTransientWindow (pcd)
@@ -1656,7 +1682,7 @@ void StackWindow (WmWorkspaceData *pWS, ClientListEntry *pEntry, Boolean onTop, 
  *  This function stacks a transient window within its transient window
  *  tree on the screen.  The transient window tree should indicate the
  *  intended stacking position.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1700,7 +1726,7 @@ void StackTransientWindow (ClientData *pcd)
 } /* END OF FUNCTION StackTransientWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckIfClientObscuring (pcdTop, pcd)
@@ -1711,7 +1737,7 @@ void StackTransientWindow (ClientData *pcd)
  *  This function determines whether a window or a transient window tree
  *  is obscuring (at least partially) a window or a transient window tree
  *  that is below it in the window stack.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1770,7 +1796,7 @@ Boolean CheckIfClientObscuring (ClientData *pcdTop, ClientData *pcd)
 } /* END OF FUNCTION CheckIfClientObscuring */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckIfObscuring (pcdA, pcdB)
@@ -1781,7 +1807,7 @@ Boolean CheckIfClientObscuring (ClientData *pcdTop, ClientData *pcd)
  *  This function determines whether a window (not a transient tree)
  *  is obscuring (at least partially) a window (not a transient tree)
  *  that is below it in the window stack.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1809,6 +1835,16 @@ Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB)
     int bY1;
     int bY2;
 
+    /*
+     * For workspace stuff: if either is unseen, then neither
+     * is obscured.
+     */
+    if ((pcdA->clientState & UNSEEN_STATE) ||
+	(pcdB->clientState & UNSEEN_STATE))
+    {
+	return (False);
+    }
+
     if (pcdA->clientState == NORMAL_STATE)
     {
 	aX1 = pcdA->clientX - pcdA->clientOffset.x;
@@ -1821,7 +1857,7 @@ Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB)
     {
 	aX1 = ICON_X(pcdA);
 	aY1 = ICON_Y(pcdA);
-	aX2 = aX1 + ICON_WIDTH(pcdA) - 1;
+	aX2 = aX1 + ICON_WIDTH(pcdA) - 1; 
 	aY2 = aY1 + ICON_HEIGHT(pcdA) - 1;
     }
     else /* (pcdA->clientState == MAXIMIZED_STATE) */
@@ -1845,7 +1881,7 @@ Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB)
     {
 	bX1 = ICON_X(pcdB);
 	bY1 = ICON_Y(pcdB);
-	bX2 = bX1 + ICON_WIDTH(pcdB) - 1;
+	bX2 = bX1 + ICON_WIDTH(pcdB) - 1; 
 	bY2 = bY1 + ICON_HEIGHT(pcdB) - 1;
     }
     else /* (pcdB->clientState == MAXIMIZED_STATE) */
@@ -1877,7 +1913,7 @@ Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB)
 } /* END OF FUNCTION CheckIfObscuring */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckIfClientObscuredByAny (pcd)
@@ -1887,7 +1923,7 @@ Boolean CheckIfObscuring (ClientData *pcdA, ClientData *pcdB)
  *  -----------
  *  This function determines whether a window or a transient window tree
  *  is obscured (at least partially) by any other window.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1944,7 +1980,7 @@ Boolean CheckIfClientObscuredByAny (ClientData *pcd)
 } /* END OF FUNCTION CheckIfClientObscuredByAny */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckIfClientObscuringAny (pcd)
@@ -1954,7 +1990,7 @@ Boolean CheckIfClientObscuredByAny (ClientData *pcd)
  *  -----------
  *  This function determines whether a window or a transient window tree
  *  is obscuring another window.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -1995,7 +2031,7 @@ Boolean CheckIfClientObscuringAny (ClientData *pcd)
 } /* END OF FUNCTION CheckIfClientObscuringAny */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetupSystemModalState (pCD)
@@ -2006,7 +2042,7 @@ Boolean CheckIfClientObscuringAny (ClientData *pcd)
  *  This function prepares for mapping a system modal window.  An input
  *  screen window is mapped below the system modal window to prevent input
  *  to the windows not related to the system modal window.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -2043,10 +2079,10 @@ void SetupSystemModalState (ClientData *pCD)
 
     /*
      * Try to grab the pointer and keyboard. If either
-     * fails because event processing is frozen by another grab, then
+     * fails because event processing is frozen by another grab, then 
      * don't do system modal for fear of leaving the system unusable.
      */
-    if (XGrabPointer(DISPLAY,
+    if (XGrabPointer(DISPLAY, 
 		     ROOT_FOR_CLIENT(pCD),
 		     FALSE,			/* owner_events */
 		     (unsigned int) 0,		/* event mask */
@@ -2055,7 +2091,7 @@ void SetupSystemModalState (ClientData *pCD)
 		     None,			/* confine_to window */
 		     None,			/* cursor */
 		     CurrentTime) == GrabFrozen)
-    {
+    {	
 	return;
     }
     else
@@ -2063,21 +2099,19 @@ void SetupSystemModalState (ClientData *pCD)
 	XUngrabPointer (DISPLAY, CurrentTime);
     }
 
-    if (XGrabKeyboard(DISPLAY,
+    if (XGrabKeyboard(DISPLAY, 
 		     ROOT_FOR_CLIENT(pCD),
 		     FALSE,			/* owner_events */
 		     GrabModeAsync,		/* pointer_mode */
 		     GrabModeAsync,		/* keyboard_mode */
 		     CurrentTime) == GrabFrozen)
-    {
+    {	
 	return;
     }
     else
     {
 	XUngrabKeyboard (DISPLAY, CurrentTime);
     }
-
-#ifdef LARGECURSORS
 
     if (wmGD.useLargeCursors)
     {
@@ -2089,8 +2123,6 @@ void SetupSystemModalState (ClientData *pCD)
 	mask_bits = noenter32m_bits;
     }
     else
-
-#endif /* LARGECURSORS */
 
     {
 	width = noenter16_width;
@@ -2104,42 +2136,42 @@ void SetupSystemModalState (ClientData *pCD)
     for (scr=0; scr<wmGD.numScreens; scr++)
     {
 	pSD = &(wmGD.Screens[scr]);
-
+	
 	/*
 	 * Make the system modal input screen window if necessary.
 	 */
-
+	
 	if (pSD->managed && pSD->inputScreenWindow == 0)
 	{
 	    XSetWindowAttributes windowAttributes;
 	    Pixmap               pixmap;
 	    Pixmap               maskPixmap;
 	    XColor               xcolors[2];
-
+	    
 	    windowAttributes.event_mask = ButtonPressMask;
 	    if (wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_POINTER)
 	    {
 		windowAttributes.event_mask |= EnterWindowMask;
 	    }
 	    windowAttributes.override_redirect = True;
-
-	    pixmap = XCreateBitmapFromData (DISPLAY, pSD->rootWindow,
+	    
+	    pixmap = XCreateBitmapFromData (DISPLAY, pSD->rootWindow, 
 					    (char *)bits, width, height);
-
-	    maskPixmap = XCreateBitmapFromData (DISPLAY, pSD->rootWindow,
+	    
+	    maskPixmap = XCreateBitmapFromData (DISPLAY, pSD->rootWindow, 
 						(char *)mask_bits, width, height);
-
+	    
 	    xcolors[0].pixel = BlackPixel (DISPLAY, pSD->screen);
 	    xcolors[1].pixel = WhitePixel (DISPLAY, pSD->screen);
-	    XQueryColors (DISPLAY, DefaultColormap (DISPLAY, pSD->screen),
+	    XQueryColors (DISPLAY, DefaultColormap (DISPLAY, pSD->screen), 
 			  xcolors, 2);
 	    windowAttributes.cursor =
 		XCreatePixmapCursor (DISPLAY, pixmap, maskPixmap,
-				     &(xcolors[0]), &(xcolors[1]),
+				     &(xcolors[0]), &(xcolors[1]), 
 				     x_hot, y_hot);
 	    XFreePixmap (DISPLAY, pixmap);
 	    XFreePixmap (DISPLAY, maskPixmap);
-
+	    
 	    pSD->inputScreenWindow =
 		XCreateWindow (DISPLAY, pSD->rootWindow, 0, 0,
 			       DisplayWidth (DISPLAY, pSD->screen),
@@ -2156,7 +2188,7 @@ void SetupSystemModalState (ClientData *pCD)
 	    XMapRaised (DISPLAY, pSD->inputScreenWindow);
 	}
     }
-
+    
     if (pCD)
     {
 	wmGD.systemModalWindow = pCD->clientFrameWin;
@@ -2165,42 +2197,42 @@ void SetupSystemModalState (ClientData *pCD)
     {
         /*
          * ELSE: the system modal window is a special window manager dialog
-         * box and wmGD.systemModalWindow is set prior to the call to
+         * box and wmGD.systemModalWindow is set prior to the call to 
          * SetupSystemModalState.  Set the focus to the special window manager
 	 * dialog box.
          */
-
+	
 	SetKeyboardFocus (NULL, REFRESH_LAST_FOCUS);
 	XSetInputFocus (DISPLAY, wmGD.systemModalWindow, RevertToPointerRoot,
 			CurrentTime);
     }
-
-
+    
+    
     /*
      * Map the system modal input screen window below the system modal
      * window.
      */
-
+    
     windowChanges.sibling = wmGD.systemModalWindow;
     windowChanges.stack_mode = Below;
-    XConfigureWindow (DISPLAY, ACTIVE_PSD->inputScreenWindow,
+    XConfigureWindow (DISPLAY, ACTIVE_PSD->inputScreenWindow, 
 		      CWSibling | CWStackMode, &windowChanges);
-
+    
     XMapWindow (DISPLAY, ACTIVE_PSD->inputScreenWindow);
-
-
+    
+    
     /*
      * Setup the system modal global data.
      */
-
+    
     wmGD.systemModalActive = True;
     wmGD.systemModalClient = pCD;
-
-
+    
+    
 } /* END OF FUNCTION SetupSystemModalState */
 
 
-
+
 /*************************************<->*************************************
  *
  *  UndoSystemModalState ()
@@ -2209,7 +2241,7 @@ void SetupSystemModalState (ClientData *pCD)
  *  Description:
  *  -----------
  *  This function cleans up after a system modal window goes away.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -2225,7 +2257,7 @@ void SetupSystemModalState (ClientData *pCD)
 void UndoSystemModalState (void)
 {
     int scr;
-
+    
     /*
      * Unmap the system modal input screen window.
      */
@@ -2260,7 +2292,7 @@ void UndoSystemModalState (void)
 } /* END OF FUNCTION UndoSystemModalState */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindClientNameMatch (pStartingEntry, toNext, clientName, types)
@@ -2271,7 +2303,7 @@ void UndoSystemModalState (void)
  *  This function searches for a client that has a particular name or class.
  *  A match will be indicated if the client with the name or class also
  *  is in a particular state.
- *
+ *  
  *
  *  Inputs:
  *  ------
@@ -2339,66 +2371,399 @@ ClientListEntry * FindClientNameMatch (ClientListEntry *pEntry,
 
 } /* END OF FUNCTION FindClientNameMatch */
 
+
 /*************************************<->*************************************
  *
- *  UpdateScreenClientList (pSD)
+ *  BumpPrimaryToTop (pcdLeader)
  *
  *
  *  Description:
  *  -----------
- *  This function updates the global client window list for notification
- *  to desktop widgets.
- *
+ *  This function moves the primary window to the "top" of the transient
+ *  tree. 
  *
  *  Inputs:
  *  ------
- *  pSD	= pointer to screen data
+ *  pcdLeader	= pointer to client data of transient tree root.
  *
+ *  Returns: True if stacking order of leader window changed.
+ *           False if not stacking change.
  *
- *  Outputs:
- *  -------
- *  The _MWM_CLIENT_LIST property of the root window is modified
+ *  Comments:
+ *  ---------
+ *  This affects only the clientData structures. There is no immediate
+ *  effect on the actual stacking order on the display. That is done
+ *  by StackWindow and/or RestackTransients.
  *
  *************************************<->***********************************/
 
-void UpdateScreenClientList (
-    WmScreenData *pSD)
+Boolean BumpPrimaryToTop (ClientData *pcdLeader)
 {
-    /*
-     * The list is rebuilt each time a client is added or removed; keep
-     * the array between calls rather than growing a new one window by
-     * window.
-     */
-    static Window *windows;
-    static int size;
-    int count = 0;
-    ClientListEntry *pEntry;
+    int count;
+    Boolean rval;
 
-    for (pEntry = pSD->clientList; pEntry; pEntry = pEntry->nextSibling)
+    count = CountTransientChildren (pcdLeader);
+
+    if (pcdLeader->primaryStackPosition != (count-1))
     {
-        /*
-         * Filter out entries for icons
-         */
-        if (pEntry->type == MINIMIZED_STATE)
-        {
-            continue;
-        }
-        if (count == size)
-        {
-            int newSize = size ? 2 * size : 64;
-            Window *newWindows;
+	pcdLeader->primaryStackPosition = count - 1;
+	rval = True;
+    }
+    else
+    {
+	rval = False;
+    }
+    return (rval);
+}
 
-            newWindows = realloc (windows, newSize * sizeof (Window));
-            if (!newWindows)
-            {
-                return;
-            }
-            windows = newWindows;
-            size = newSize;
-        }
-        windows[count++] = (XID) pEntry->pCD->client;
+
+/*************************************<->*************************************
+ *
+ *  BumpPrimaryToBottom (pcdLeader)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function moves the primary window to the "bottom" of the transient
+ *  tree. 
+ *
+ *  Inputs:
+ *  ------
+ *  pcdLeader	= pointer to client data of transient tree root.
+ *
+ *  Returns: True if stacking order of leader window changed.
+ *           False if not stacking change.
+ *
+ *  Comments:
+ *  ---------
+ *  This affects only the clientData structures. There is no immediate
+ *  effect on the actual stacking order on the display. That is done
+ *  by StackWindow and/or RestackTransients.
+ *
+ *************************************<->***********************************/
+
+Boolean BumpPrimaryToBottom (ClientData *pcdLeader)
+{
+    Boolean rval;
+
+    if (pcdLeader->primaryStackPosition != 0)
+    {
+	pcdLeader->primaryStackPosition = 0;
+	rval = True;
+    }
+    else
+    {
+	rval = False;
     }
 
-    SetMwmClientList (pSD->rootWindow, windows, count);
+    return (rval);
+}
 
-}  /* END OF FUNCTION UpdateScreenClientList */
+
+/*************************************<->*************************************
+ *
+ *  LowestWindowInTransientFamily (pcdLeader)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function returns the lowest stacked window in a transient
+ *  tree family.
+ *
+ *  Inputs:
+ *  ------
+ *  pcdLeader = pointer to client data of leader of a transient tree
+ *
+ *  Returns:  id of lowest window in the transient tree for this family
+ *
+ *************************************<->***********************************/
+
+Window
+LowestWindowInTransientFamily (ClientData *pcdLeader)
+{
+    int count;
+    static int size = 0;
+    static Window *windows = NULL;
+    Window wReturn = None;
+
+    /*
+     * Build a window list 
+     */
+    count = CountTransientChildren (pcdLeader);
+
+    if (count > size)
+    {
+	/*
+	 * Expand the (static) windows buffer
+	 */
+
+	if (!(windows =
+		(Window *)WmMalloc ((char*)windows, (count + 5) * sizeof (Window))))
+	{
+	    /* cannot get memory space */
+	    size = 0;
+	    return None;
+	}
+	size = count + 5;
+    }
+
+    MakeTransientFamilyStackingList (windows, pcdLeader);
+
+    if (count > 0)
+    {
+	wReturn = windows[count-1];
+    }
+    else
+    {
+	wReturn = None;
+    }
+
+    return (wReturn);
+
+} /* END OF FUNCTION LowestWindowInTransientFamily */
+
+
+/*************************************<->*************************************
+ *
+ *  FindSubLeaderToTop (pcd)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function identifies a candidate window to top within the 
+ *  transient tree that is a local transient leader (the window has 
+ *  transients hanging off of it, too). 
+ *  
+ *
+ *  Inputs:
+ *  ------
+ *  pcd = pointer to client data of a transient leader window
+ *
+ *  Return:  ptr to client data for client that should be topped, or NULL
+ *  
+ *
+ *  Comments:
+ *  --------
+ *
+ *************************************<->***********************************/
+
+ClientData *
+FindSubLeaderToTop (
+	ClientData *pcd)
+
+{
+    ClientData *pcdRet = NULL;
+    ClientData *pcdNext;
+
+    pcdNext = pcd->transientChildren;
+    while (pcdNext && (!pcdRet))
+    {
+	if (pcdNext->transientChildren)
+	{
+	    if (LeaderOnTop (pcdNext))
+	    {
+		pcdRet = pcdNext;
+	    }
+	    else
+	    {
+		pcdRet = FindSubLeaderToTop (pcdNext);
+	    }
+	}
+	pcdNext = pcdNext->transientSiblings;
+    }
+
+    return (pcdRet);
+}
+
+
+/*************************************<->*************************************
+ *
+ *  MakeTransientFamilyStackingList (windows, pcdLeader)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function makes a transient window list of windows in the 
+ *  transient window tree headed by the specified client.  
+ *  
+ *
+ *  Inputs:
+ *  ------
+ *  windows = pointer to the windows list to be filled out
+ *
+ *  pcdLeader = pointer to client data of a window in a transient tree
+ *
+ *  Outputs:
+ *  -------
+ *  The windows array is modified.
+ *
+ *  Comments:
+ *  --------
+ *  This function puts the transient leader window in the list in the 
+ *  right place.
+ *
+ *************************************<->***********************************/
+
+void
+MakeTransientFamilyStackingList (
+	Window *windows, 
+	ClientData *pcdLeader)
+
+{
+    ClientData *pcdSub;
+    Window *nextWindow, wSave, wTemp, wTop;
+    int count = CountTransientChildren (pcdLeader);
+    register int i, j;
+
+    /*
+     * Construct the transient stacking list according to
+     * normal Motif rules.
+     */
+    nextWindow = MakeTransientWindowList (windows, pcdLeader);
+
+    if (!(pcdLeader->secondariesOnTop))
+    {
+	/*
+	 * If the leader window shouldn't be on the bottom , then 
+	 * adjust the stacking of the list.
+	 */
+	if ((pcdLeader->primaryStackPosition > 0) &&
+	    (pcdLeader->primaryStackPosition < count))
+	{
+	    for (i=0; i<pcdLeader->primaryStackPosition; i++)
+	    {
+		j = count - i - 1;
+		windows[j] = windows[j-1];
+	    }
+	    j = count - pcdLeader->primaryStackPosition - 1;
+	    windows[j] = pcdLeader->clientFrameWin;
+	}
+	else
+	{
+	    /*
+	     * Put the leader at the bottom.
+	     */
+	    *nextWindow = pcdLeader->clientFrameWin;
+
+	    /*
+	     * If one of the transients is also a local leader
+	     * and wants to be on top, then adjust the list.
+	     */
+	    pcdSub = FindSubLeaderToTop (pcdLeader);
+	    if (pcdSub && (pcdSub->clientFrameWin != None))
+	    {
+		/* insert this window at top */
+		wTop = wSave = pcdSub->clientFrameWin;
+
+		/* shuffle the rest down */
+		for (i=0; i<count; i++)
+		{
+		    wTemp = windows[i];
+		    windows[i] = wSave;
+		    wSave = wTemp;
+
+		    if (wTop == wSave)
+			break;
+		}
+	    }
+	}
+    }
+    else
+    {
+	/*
+	 * Put the leader at the bottom.
+	 */
+	*nextWindow = pcdLeader->clientFrameWin;
+    }
+
+} /* END OF FUNCTION MakeTransientFamilyStackingList */
+
+
+/*************************************<->*************************************
+ *
+ *  NormalizeTransientTreeStacking (pcdLeader)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function traverses the transient tree and cleans up any 
+ *  local primary windows that are above their respective secondary
+ *  windows.
+ *  
+ *
+ *  Inputs:
+ *  ------
+ *  pcdLeader = pointer to client data of a transient tree leader
+ *
+ *  Return:  True if any changes in stacking order were made
+ *  
+ *
+ *  Comments:
+ *  --------
+ *  This only touches the data structures. 
+ *
+ *************************************<->***********************************/
+
+Boolean
+NormalizeTransientTreeStacking (
+	ClientData *pcdLeader)
+
+{
+    ClientData *pcdNext;
+    Boolean bChanged = False;
+
+    pcdNext = pcdLeader->transientChildren;
+    bChanged = BumpPrimaryToBottom (pcdLeader);
+    while (pcdNext)
+    {
+	if (pcdNext->transientChildren)
+	{
+	    bChanged |= BumpPrimaryToBottom (pcdNext);
+
+	    bChanged |= NormalizeTransientTreeStacking (pcdNext);
+	}
+	pcdNext = pcdNext->transientSiblings;
+    }
+    return (bChanged);
+}
+
+
+/*************************************<->*************************************
+ *
+ *  LeaderOnTop (pcdLeader)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function tests a leader of a transient (sub) tree to see if
+ *  it should be on top of its transient windows. 
+ *  
+ *
+ *  Inputs:
+ *  ------
+ *  pcdLeader = pointer to client data of a transient tree leader
+ *
+ *  Return:  True if this leader is on top of its transients
+ *  
+ *
+ *  Comments:
+ *  --------
+ *
+ *************************************<->***********************************/
+
+Boolean
+LeaderOnTop (
+	ClientData *pcdLeader)
+
+{
+    Boolean bOnTop = False;
+    int count = CountTransientChildren (pcdLeader);
+
+    if ((pcdLeader->primaryStackPosition > 0) &&
+	(pcdLeader->primaryStackPosition < count))
+    {
+	bOnTop = True;
+    }
+
+    return (bOnTop);
+}

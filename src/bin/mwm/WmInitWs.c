@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -42,21 +39,15 @@
 #include <X11/Core.h>
 #include <X11/keysym.h>
 #include <Xm/AtomMgr.h>
-#include <Xm/VirtKeysP.h>
-
-# include <Xm/DrawingA.h>
-
-typedef struct
-  {
-    String default_name ;
-    String new_name ;
-  } str_xref_rec, *str_xref ;
+#include <Xm/DrawingA.h>
 
 #include <X11/Xlibint.h>
+#include <X11/extensions/Xrandr.h>
 
 /*
  * include extern functions
  */
+#include "WmBackdrop.h"
 #include "WmCDInfo.h"
 #include "WmColormap.h"
 #include "WmError.h"
@@ -69,6 +60,7 @@ typedef struct
 #include "WmKeyFocus.h"
 #include "WmManage.h"
 #include "WmMenu.h"
+#include "WmPresence.h"
 #include "WmProperty.h"
 #include "WmResCvt.h"
 #include "WmResource.h"
@@ -78,7 +70,10 @@ typedef struct
 #include "stdio.h"
 #include "WmResParse.h"
 #include "WmXSMP.h"
-#include "Xm/VirtKeysI.h"
+#include "WmXmP.h"
+#include "WmXinerama.h"
+#include "WmEwmh.h"
+#include <stdlib.h>
 
 /*
  * Function Declarations:
@@ -86,35 +81,37 @@ typedef struct
 
 #include "WmInitWs.h"
 
-# include "wsm_proto.h"
-# include "utm_send.h"
-
+static void InsureDefaultBackdropDir(char **ppchBackdropDirs);
 void InitWmDisplayEnv (void);
-#if XM_MSGCAT
+
+#ifndef NO_MESSAGE_CATALOG
 void InitNlsStrings (void);
 #endif
-Boolean VirtKeys4DIN(Display *dpy);
+
+/* limited to 3 chars max */
+#define UNSPECIFIED_SCREEN_NAME		"fbk"
+char        **dpy2Argv;    /* copy  for second display */
+int           dpy2Argc;
 
 /*
  * Global Variables:
  */
 extern int firstTime;
-#if XM_MSGCAT
-extern char * pXtWarningStringFile;
-extern char * pXtWarningStringLine;
+#ifndef NO_MESSAGE_CATALOG
+extern char * pWarningStringFile;
+extern char * pWarningStringLine;
 #endif
 
 /*
  * InitMouseBinding
  *
- * Special case for a two button mouse; move the BMENU binding
+ * Special case for a two button mouse; move the BMENU binding 
  * from Button3 to Button2.  Fails for one-button mice.
  */
-static void
-InitMouseBinding(void)
+static void InitMouseBinding(void)
 {
     wmGD.numMouseButtons = XGetPointerMapping(DISPLAY, (unsigned char *)0, 0);
-
+    
     if (wmGD.numMouseButtons < 3) {
         wmGD.bMenuButton = Button2;
     } else {
@@ -126,7 +123,7 @@ InitMouseBinding(void)
  *
  *  BuildLockMaskSequence ()
  *
- *  Set up the sequence of modifier masks to use to when grabbing
+ *  Set up the sequence of modifier masks to use to when grabbing 
  *  key- and button-bindings. This sequence of masks is NULL
  *  terminated.
  *
@@ -138,8 +135,7 @@ InitMouseBinding(void)
  *
  *
  *************************************<->***********************************/
-static void
-BuildLockMaskSequence(void)
+static void BuildLockMaskSequence(void)
 {
     int j, k;
     unsigned int mask;
@@ -151,7 +147,7 @@ BuildLockMaskSequence(void)
     int run;
 
     /*
-     * Count the bits to determine the number of elements in
+     * Count the bits to determine the number of elements in 
      * the mask sequence.  The actual number of masks is
      * 2^<bitcount> - 1. We're not interested in the case
      * where there none of the mask bits are set.
@@ -172,7 +168,7 @@ BuildLockMaskSequence(void)
     /*
      * Allocate the space for the mask sequence + terminator.
      */
-    wmGD.pLockMaskSequence = (unsigned int *)
+    wmGD.pLockMaskSequence = (unsigned int *) 
 			XtCalloc (num_masks+1, sizeof (unsigned int));
 
     /*
@@ -194,7 +190,7 @@ BuildLockMaskSequence(void)
 
 	bit++;
 
-	/*
+	/* 
 	 * Set it in the appropriate slots in the
 	 * mask sequence. The start of the loop is
 	 * funny because we skip the case of all the
@@ -213,7 +209,7 @@ BuildLockMaskSequence(void)
 		else
 		    bit_on = True;
 
-		k = run;
+		k = run; 
 	    }
 
 	    if (bit_on) wmGD.pLockMaskSequence[j] |= thisbit;
@@ -229,10 +225,10 @@ BuildLockMaskSequence(void)
  *  Set up the mask used to ignore locking modifier keys (e.g. Shift Lock)
  *  when processing key- and button-bindings.
  *
- *  We want to try to ignore the set of locking modifers
+ *  We want to try to ignore the set of locking modifers 
  *  such as Shift Lock, Num Lock, Kana Lock, etc. This involves
  *  some amount of guessing since these things can be mapped
- *  onto any of the Mod1-Mod5 modifiers. The approach taken is to
+ *  onto any of the Mod1-Mod5 modifiers. The approach taken is to 
  *  identify the mapping of the locking modifier keysyms to
  *  Mod1-Mod5 and build the set of masks needed to ignore them.
  *
@@ -252,8 +248,7 @@ static KeySym pksLockingMods[] = {
 
 #define NUM_LOCKING_MODS (sizeof(pksLockingMods)/sizeof(KeySym))
 
-static void
-SetupLockingModifierMask(void)
+static void SetupLockingModifierMask(void)
 {
     int i, j, start_index;
     XModifierKeymap *modifier_map = NULL;
@@ -264,12 +259,12 @@ SetupLockingModifierMask(void)
 
     int kc;
 
-    for (i=0; (long unsigned int)i<NUM_LOCKING_MODS; i++)
+    for (i=0; i<NUM_LOCKING_MODS; i++)
     {
 	pkcLockingMods[i] = XKeysymToKeycode(dpy, pksLockingMods[i]);
     }
 
-    /*
+    /* 
      * Start out with Caps lock and add others we discover.
      */
     wmGD.lockingModMask = LockMask;
@@ -281,11 +276,11 @@ SetupLockingModifierMask(void)
 
     for (i = start_index; i < modifier_map->max_keypermod * 8; i++) {
         int this_mod = ((i - start_index) / modifier_map->max_keypermod) + 1;
-
+ 
         kc = modifier_map->modifiermap[i];
         if (kc)
 	{
-	    for (j=0; j<(int)NUM_LOCKING_MODS; j++)
+	    for (j=0; j<NUM_LOCKING_MODS; j++)
 	    {
 		if (pkcLockingMods[j] == kc)
 		{
@@ -321,15 +316,15 @@ MappingEventHandler(
         if(event->xany.type != MappingNotify ||
                 event->xmapping.request == MappingPointer)
                 return;
-
+ 
         if(event->xmapping.request == MappingModifier)
                 SetupLockingModifierMask();
 }
 
-
+
 /******************************<->*************************************
  *
- *  InitWmGlobal (argc, argv, envp)
+ *  InitWmGlobal (argc, argv, environ)
  *
  *
  *  Description:
@@ -343,16 +338,16 @@ MappingEventHandler(
  *
  *  argv = window manager command line arguments
  *
- *  envp = window manager environment
+ *  environ = window manager environment
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  wmGD = (initialize the global data structure)
- *
+ * 
  *************************************<->***********************************/
 
-void InitWmGlobal (int argc, char *argv [], char *envp [])
+void InitWmGlobal (int argc, char *argv [], char *environ [])
 {
     XSetWindowAttributes sAttributes;
     int scr;
@@ -368,6 +363,9 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 
     wmGD.errorFlag = False;
 
+    SetupWmSignalHandlers (0); /* dummy paramater */
+
+
     /*
      * Do (pre-toolkit) initialization:
      */
@@ -375,14 +373,14 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
     wmGD.windowContextType = XUniqueContext ();
     wmGD.screenContextType = XUniqueContext ();
     wmGD.cmapWindowContextType = XUniqueContext ();
+    wmGD.mwmWindowContextType = XUniqueContext ();
+
 
     /* copy argv (the XtInititalize changes the original) for use in restart */
     savedArgc = argc;
     CopyArgv (argc, argv);
 
-    wmGD.environ = envp;
-
-
+    wmGD.environ = environ;
 
     /* set our name */
     if ((wmGD.mwmName = (char*)strrchr (wmGD.argv[0], '/')) != NULL)
@@ -393,20 +391,21 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
     {
         wmGD.mwmName = wmGD.argv[0];
     }
-    res_class = WM_RESOURCE_CLASS;
+
+	res_class = WM_RESOURCE_CLASS;
+    wmGD.statusColorServer = CSERVE_NOT_AVAILABLE;
 
     wmGD.display = (Display *)NULL;
     wmGD.topLevelW = (Widget)NULL;
 
     /*
      * Do X Tookit initialization:
-     */
+     */   
 
     XtToolkitInitialize();
-
     wmGD.mwmAppContext = XtCreateApplicationContext();
-    SetupWmSignalHandlers (0); /* dummy paramater */
     AddWmResourceConverters ();
+	XtAppSetFallbackResources(wmGD.mwmAppContext, NULL);
     wmGD.display = XtOpenDisplay (wmGD.mwmAppContext,
 				  NULL,
 				  wmGD.mwmName,
@@ -415,14 +414,12 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 				  0,
 				  &argc, /* R5 changed from Cardinal to int*/
 				  argv);
-
+    
     if (!wmGD.display)
     {
-	XtWarning(((char *)GETMESSAGE(40, 1, "Could not open display.")));
+	Warning(((char *)GETMESSAGE(40, 1, "Could not open display.")));
 	ExitWM (WM_ERROR_EXIT_VALUE);
     }
-
-
 
     /*
      * Setup error handling:
@@ -431,13 +428,14 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
     WmInitErrorHandler(wmGD.display);
 
     /*
-     * Initialize cursor size info and
+     * Initialize cursor size info and 
      * display the startup cursor.
      */
-
-    InitCursorInfo ();
-    ShowWaitState (TRUE);
-
+    
+    InitCursorInfo();
+    InitWmDisplayEnv();
+    ShowWaitState(TRUE);
+	
     /*
      * Initialize support for BMenu virtual mouse binding
      */
@@ -446,55 +444,9 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
      * Set up the _MOTIF_BINDINGS property on the root window
      * of screen 0.  Must do this before we create shells.
      */
-
+    
     ProcessMotifBindings ();
-
-    /* VirtKeys4DIN deals with a shortcoming in the OSF/Motif
-     *   mechanism for selecting a virtual key binding table.
-     * When a client connects to a display, code inside of libXm
-     *   gets the vendor identifier from the server and uses this
-     *   identifier to select a default virtual key binding table
-     *   from an internal list of possible tables (provided to
-     *   OSF by vendors).  A virtual key binding table maps OSF
-     *   virtual keysyms to an "appropriate" set of X keysyms for
-     *   a particular server vendor.  The problem with this
-     *   mechanism is that it only allows for a _single_ default
-     *   virtual key binding table per server vendor.  If a
-     *   hardware vendor ships more than one distinct keyboard,
-     *   then the single virtual key binding table selected for
-     *   that server might not be appropriate for all keyboards.
-     * The HP migration from the "ITF" keyboard to the "PC-style"
-     *   keyboard causes this problem to be exposed for Motif
-     *   clients.  The default HP virtual key binding table maps
-     *   osfInsert and osfDelete to hpInsertChar and hpDeleteChar,
-     *   respectively.  But since hpInsertChar and hpDeleteChar
-     *   are absent from the PC-style keyboard, HP servers with
-     *   this keyboard do not generate key events that map to the
-     *   important osfInsert and osfDelete virtual keys.
-     * The Motif 1.2 version of libXm installs (one or two)
-     *   properties on the root window, these properties exporting
-     *   the virtual key binding table to be used by all (subsequently
-     *   connected) Motif clients.  The VirtKeys4DIN routine attempts
-     *   to ensure that the virtual key binding table exported by
-     *   those properties does not include dependencies on keysyms
-     *   that are not available in the server's current modmap.
-     *   The routine accomplishes this by searching the keyboard
-     *   mapping of the display for the absence of known problematic
-     *   keysyms.  For those keysyms that are missing from the
-     *   keyboard map, the corresponding dependencies in the
-     *   virtual key binding table are altered to use pre-determined
-     *   substitutes (which are generic X keysyms that are present
-     *   on the PC-style keyboard mapping).
-     * The side-effects of this routine are that if there are no
-     *   key binding properties on the root window when this routine
-     *   is called, there will be a property installed (this occurs
-     *   with all Motif 1.2 clients anyway).  Since the virtual key
-     *   binding table is only altered if it contains a keysym that
-     *   is missing from the server's keyboard mapping, there is
-     *   little chance of deleterious effects.
-     */
-    VirtKeys4DIN(DISPLAY);
-
+    
     argnum = 0;
     XtSetArg (args[argnum], XtNgeometry, NULL);	argnum++;
     XtSetArg (args[argnum], XtNx, 10000);	argnum++;
@@ -503,17 +455,25 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
     XtSetArg (args[argnum], XtNheight, 10);	argnum++;
     XtSetArg (args[argnum], XtNmappedWhenManaged, False);	argnum++;
     XtSetArg (args[argnum], XtNjoinSession, True);		argnum++;
-    XtSetArg (args[argnum], XtNrestartStyle, SmRestartIfRunning); argnum++;
+    XtSetArg (args[argnum], XtNrestartStyle, SmRestartNever);	argnum++;
     XtSetArg (args[argnum], XtNargc, savedArgc); argnum++;
     XtSetArg (args[argnum], XtNargv, wmGD.argv); argnum++;
 
     /* create topmost shell (application shell) */
-    wmGD.topLevelW = XtAppCreateShell (NULL,
+    wmGD.topLevelW = XtAppCreateShell (NULL, 
 			      res_class,
 			      sessionShellWidgetClass,
 			      DISPLAY,
 			      args,
 			      argnum);
+
+#ifdef __osf__
+    _XmColorObjCreate ( wmGD.topLevelW, NULL, NULL);
+    _XmColorObjCreate ( wmGD.topLevelW, NULL, NULL);
+#endif
+
+	/* Check for Xinerama support and initialize session data */
+	SetupXinerama();
 
     XtAddEventHandler(wmGD.topLevelW, NoEventMask, True,
 			MappingEventHandler, NULL);
@@ -523,43 +483,69 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 
     /* allocate namespace for screens */
     InitScreenNames();
-
-    /*
+    
+    /* 
      * Determine the screen management policy (all or none)
-     * Process command line arguments that we handle
-     * This could change the number of screens we manage
+     * Process command line arguments that we handle 
+     * This could change the number of screens we manage 
      */
     ProcessGlobalScreenResources ();
     ProcessCommandLine (argc, argv);
 
     /*
+     * Make sure backdrops are in our icon search path. 
+     * This call MUST occur before ANY icons are looked up either
+     * explicitly or through resource processing!!!
+     * Uses variables set by ProcessGlobalScreenResources and
+     * ProcessCommandLine.
+     */
+    {
+	int sNum;
+	Boolean         useMaskRtn;
+	Boolean         useMultiColorIcons;
+	Boolean         useIconFileCacheRtn;
+	String		sBdPath;
+
+	sNum = (wmGD.numScreens == 1) ? DefaultScreen(DISPLAY) : 0;
+
+	XmeGetIconControlInfo(ScreenOfDisplay(DISPLAY, sNum), &useMaskRtn,
+		    &useMultiColorIcons, &useIconFileCacheRtn);
+
+        sBdPath = wmGD.backdropDirs;
+	InsureDefaultBackdropDir ((char **) &sBdPath);
+
+        XtFree(sBdPath);
+    }
+
+
+    /*
      * Allocate data and initialize for screens we manage:
      */
 
-    if (!(wmGD.Screens = (WmScreenData *)
+    if (!(wmGD.Screens = (WmScreenData *) 
 	    XtCalloc (wmGD.numScreens, sizeof(WmScreenData))))
     {
 	ShowWaitState (FALSE);
-	XtWarning (((char *)GETMESSAGE(40, 2, "Insufficient memory for Screen data")));
+	Warning (((char *)GETMESSAGE(40, 2, "Insufficient memory for Screen data")));
 	ExitWM (WM_ERROR_EXIT_VALUE);
     }
-    else
+    else 
     {
 
 	sAttributes.event_mask = SubstructureRedirectMask;
 
-	for (scr=0; scr<wmGD.numScreens; scr++)
+	for (scr=0; scr<wmGD.numScreens; scr++) 
 	{
 	    int sNum;
-
-	    /*
+	    
+	    /* 
 	     * Gain control of the root windows of each screen:
 	     */
 
 	    sNum = (wmGD.numScreens == 1) ? DefaultScreen(DISPLAY) : scr;
 	    wmGD.errorFlag = False;
 
-	    XChangeWindowAttributes (DISPLAY, RootWindow (DISPLAY, sNum),
+	    XChangeWindowAttributes (DISPLAY, RootWindow (DISPLAY, sNum), 
 		CWEventMask, &sAttributes);
 	    /*
 	     * Do XSync to force server action and catch errors
@@ -571,24 +557,25 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 		(RootWindow (DISPLAY, sNum) == (Window) wmGD.errorResource) &&
 		(wmGD.errorRequestCode == X_ChangeWindowAttributes))
 	    {
-		sprintf(pch,
+		sprintf(pch, 
 		    ((char *)GETMESSAGE(40, 3, "Another window manager is running on screen %d")), sNum);
-		XtWarning ((char *) &pch[0]);
+		Warning ((char *) &pch[0]);
 		wmGD.Screens[scr].managed = False;
 	    }
-	    else
+	    else 
 	    {
 		if (!processedGlobalResources)
 		{
 #ifndef NO_OL_COMPAT
 		    InitOLCompat();
 #endif /* NO_OL_COMPAT */
+#ifndef NO_SHAPE
 		    wmGD.hasShape = XShapeQueryExtension (DISPLAY,
 							  &wmGD.shapeEventBase,
 							  &wmGD.shapeErrorBase);
-		    InitServerTimeCounter ();
+#endif /*  NO_SHAPE  */
 
-                    wmGD.replayEnterEvent = False;
+            wmGD.replayEnterEvent = False;
 		    wmGD.menuActive = NULL;
 		    wmGD.menuUnpostKeySpec = NULL;
 		    wmGD.F_NextKeySpec = NULL;
@@ -602,9 +589,9 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 		    wmGD.preMove = False;
 		    wmGD.gadgetClient = NULL;
 		    wmGD.wmTimers = NULL;
-		    wmGD.clientDefaultTitle =
+		    wmGD.clientDefaultTitle = 
 			XmStringCreateLocalized(DEFAULT_CLIENT_TITLE);
-		    wmGD.iconDefaultTitle =
+		    wmGD.iconDefaultTitle = 
 			XmStringCreateLocalized(DEFAULT_ICON_TITLE);
 		    wmGD.attributesWindow = (Window)NULL;
 		    wmGD.clickData.pCD = NULL;
@@ -618,38 +605,80 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 
 		    wmGD.pLockMaskSequence = NULL;
 		    SetupLockingModifierMask ();
-
-
+#ifdef UNUSED
+			wmGD.requestContextWin = (Window) 0L;
+#endif
+		    wmGD.cppCommand = NULL;
+		    wmGD.evLastButton.button = 0;
+		    wmGD.bReplayedButton = False;
+		    wmGD.bSuspendSecondaryRestack = False;
 		    /*
-		     * if this is the first screen we can manage,
+		     *  Get a second display connection for 
+		     *  internal WM windows.
+		     */
+		    wmGD.display1 = XtOpenDisplay (wmGD.mwmAppContext,
+						   NULL,
+						   wmGD.mwmName,
+						   res_class,
+						   NULL,
+						   0,
+						   &dpy2Argc,
+						   dpy2Argv);
+		    if (!wmGD.display1)
+		    {
+			ShowWaitState (FALSE);
+			Warning(((char *)GETMESSAGE(40, 4, "Could not open second display connection.")));
+			ExitWM (WM_ERROR_EXIT_VALUE);
+		    }
+
+		    /* create topmost shell (application shell) */
+		    argnum = 0;
+		    XtSetArg (args[argnum], XtNgeometry, NULL);	argnum++;
+		    XtSetArg (args[argnum], XtNx, 10000);	argnum++;
+		    XtSetArg (args[argnum], XtNy, 0);		argnum++;
+		    XtSetArg (args[argnum], XtNwidth, 10);	argnum++;
+		    XtSetArg (args[argnum], XtNheight, 10);	argnum++;
+		    XtSetArg (args[argnum], 
+				XtNmappedWhenManaged, False);	argnum++;
+
+		    wmGD.topLevelW1 = 
+			XtAppCreateShell (NULL, 
+					  res_class,
+					  applicationShellWidgetClass,
+					  DISPLAY1,
+					  args,
+					  argnum);
+
+		    /* 
+		     * if this is the first screen we can manage, 
 		     * process global.
 		     */
-
+		    
 		    processedGlobalResources = True;
 
 		    /*
-		     * Get the _MOTIF_WM_INFO property and determine
+		     * Get the _MOTIF_WM_INFO property and determine 
 		     * the startup / restart state.
 		     */
-
+		    
 		    ProcessMotifWmInfo (RootWindow (DISPLAY, sNum));
-
+		    
 		    /*
 		     * Process global window manager resources:
 		     */
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
     		    InitBuiltinSystemMenu();
 #endif
-
+		    
 		    ProcessWmResources ();
 
 		}
-
+		
 		InitWmScreen (&(wmGD.Screens[scr]), sNum);
 		wmGD.Screens[scr].managed = True;
 		managed++;
 
-		if (!activeSet)
+		if (!activeSet) 
 		{
 		    activeSet = True;
 		    ACTIVE_PSD = &wmGD.Screens[scr];
@@ -657,17 +686,35 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 	    }
 	}
 
-	if (managed == 0)
+	if (managed == 0) 
 	{
 	    /*
 	     * No screens for me to manage, give up.
 	     */
 	    ShowWaitState (FALSE);
-	    XtWarning (((char *)GETMESSAGE(40, 5, "Unable to manage any screens on display.")));
+	    Warning (((char *)GETMESSAGE(40, 5, "Unable to manage any screens on display.")));
 	    ExitWM (WM_ERROR_EXIT_VALUE);
 	}
     }
 
+
+#ifndef NO_MESSAGE_CATALOG
+    /*
+     * Set up NLS error messages.
+     */
+    InitNlsStrings ();
+#endif
+
+    /*
+     *  For multiple connections to the server, turn off
+     *  the geometry manager's insistence on synchronous
+     *  management.
+     */
+
+    argnum = 0;
+    XtSetArg (args[argnum], XmNuseAsyncGeometry, True);	argnum++;
+    XtSetValues (wmGD.topLevelW, args, argnum);
+    XtSetValues (wmGD.topLevelW1, args, argnum);
 
     /*
      * Prepare to have child processes (e.g., exec'ed commands).
@@ -678,15 +725,36 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
     if (fcntl (ConnectionNumber (DISPLAY), F_SETFD, 1) == -1)
     {
 	ShowWaitState (FALSE);
-	XtWarning (((char *)GETMESSAGE(40, 6, "Cannot configure X connection")));
+	Warning (((char *)GETMESSAGE(40, 6, "Cannot configure X connection")));
 	ExitWM (WM_ERROR_EXIT_VALUE);
+    }
+
+    {
+      enum { XA_MWM_WORKSPACE_HINTS, XA_MWM_WORKSPACE_PRESENCE,
+	     XA_MWM_WORKSPACE_INFO, XA_WmNall, XA_MWM_WM_REQUEST,
+	     XA_MWM_WORKSPACE_LIST, XA_MWM_WORKSPACE_CURRENT, NUM_ATOMS };
+      static char *atom_names[] = {
+	     _XA_MWM_WORKSPACE_HINTS, _XA_MWM_WORKSPACE_PRESENCE,
+	     _XA_MWM_WORKSPACE_INFO, WmNall, _XA_MWM_WM_REQUEST,
+	     _XA_MWM_WORKSPACE_LIST, _XA_MWM_WORKSPACE_CURRENT };
+
+      Atom atoms[XtNumber(atom_names)];
+      XInternAtoms(DISPLAY, atom_names, XtNumber(atom_names), False, atoms);
+
+      wmGD.xa_MWM_WORKSPACE_HINTS = atoms[XA_MWM_WORKSPACE_HINTS];
+      wmGD.xa_MWM_WORKSPACE_PRESENCE = atoms[XA_MWM_WORKSPACE_PRESENCE];
+      wmGD.xa_MWM_WORKSPACE_INFO = atoms[XA_MWM_WORKSPACE_INFO];
+      wmGD.xa_ALL_WORKSPACES = atoms[XA_WmNall];
+      wmGD.xa_MWM_WORKSPACE_LIST = atoms[XA_MWM_WORKSPACE_LIST];
+      wmGD.xa_MWM_WORKSPACE_CURRENT = atoms[XA_MWM_WORKSPACE_CURRENT];
+      wmGD.xa_MWM_WM_REQUEST = atoms[XA_MWM_WM_REQUEST];
     }
 
     /* Initialize properties used in session management. */
     wmGD.xa_SM_CLIENT_ID =
-      XmInternAtom (DISPLAY, _XA_DT_SM_CLIENT_ID, False);
+      XmInternAtom (DISPLAY, _XA_MWM_SM_CLIENT_ID, False);
     wmGD.xa_WMSAVE_HINT =
-      XmInternAtom (DISPLAY, _XA_DT_WMSAVE_HINT, False);
+      XmInternAtom (DISPLAY, _XA_MWM_WMSAVE_HINT, False);
 
     /* Load client resource database. */
     wmGD.clientResourceDB = LoadClientResourceDB();
@@ -696,11 +764,11 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
      * Setup the _MOTIF_WM_INFO property on the root window.
      */
 
-    SetupWmWorkspaceWindows ();
+    SetupWmWorkspaceWindows();
 
 
     /* make the cursors that the window manager uses */
-    MakeWorkspaceCursors ();
+    MakeWorkspaceCursors();
 
 
     /* Sync the table used by Mwm's modifier parser to actual modMasks used */
@@ -711,50 +779,65 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
      */
     for (scr = 0; scr < wmGD.numScreens; scr++)
     {
-	pSD = &(wmGD.Screens[scr]);
+		pSD = &(wmGD.Screens[scr]);
 
-	if (pSD->managed)
-	{
-	    /*
-	     * Initialize workspace colormap data.
-	     */
+		if (pSD->managed)
+		{
 
-	    InitWorkspaceColormap (pSD);
+	    	if (XDefaultScreen (wmGD.display) == pSD->screen)
+	    	{
+			wmGD.commandWindow = wmGD.Screens[scr].wmWorkspaceWin;
+	    	}
 
-	    /*
-	     * Process the window manager resource description file (.mwmrc):
-	     */
+	    	/*
+	    	 * Initialize workspace colormap data.
+	    	 */
 
-	    ProcessWmFile (pSD);
+	    	InitWorkspaceColormap (pSD);
 
+	    	/*
+	    	 * Process the window manager resource description file (.mwmrc):
+	    	 */
 
-	    /*
-	     * Setup default resources for the system menu and key bindings:
-	     */
+	    	ProcessWmFile (pSD);
 
-	    SetupDefaultResources (pSD);
+	    	/*
+	    	 * Setup default resources for the system menu and key bindings:
+	    	 */
 
-
-	    /*
-	     * Make global window manager facilities:
-	     */
-
-	    if(pSD->iconDecoration & ICON_ACTIVE_LABEL_PART)
-	    {
-		/* create active icon window */
-		CreateActiveIconTextWindow(pSD);
-	    }
+	    	SetupDefaultResources (pSD);
 
 
-	    /*
-	     * Make menus and other resources that are used by window manager
-	     * functions that are activated by menus, buttons and keys.
-	     */
+	    	/*
+	    	 * Make global window manager facilities:
+	    	 */
 
-	    MakeWmFunctionResources (pSD);
-	}
+	    	if(pSD->iconDecoration & ICON_ACTIVE_LABEL_PART)
+	    	{
+			/* create active icon window */
+		    	CreateActiveIconTextWindow(pSD); 
+	    	}
 
+
+	    	/*
+	    	 * Make menus and other resources that are used by window manager
+	    	 * functions that are activated by menus, buttons and keys.
+	    	 */
+
+	    	MakeWmFunctionResources (pSD);
+		}
+		XDefineCursor(DISPLAY, RootWindow(DISPLAY, scr),
+			wmGD.workspaceCursor);
     }
+
+    /*
+     * Point second display's resource data base
+     * to the first display's resource data base
+     * so dtwm "clients" change colors dynamically.
+     *
+     *  NEW LOCATION
+     */
+    wmGD.display1->db = wmGD.display->db;
 
     /*
      * Realize the top level widget, make the window override
@@ -762,19 +845,28 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
      */
 
     XtRealizeWidget (wmGD.topLevelW);
+    XtRealizeWidget (wmGD.topLevelW1);
 
     sAttributes.override_redirect = True;
     XChangeWindowAttributes (DISPLAY, XtWindow (wmGD.topLevelW),
 		CWOverrideRedirect, &sAttributes);
 
-
+	/* Initialize Xrandr and set up for screen change notifications */
+	if(XRRQueryExtension(wmGD.display,
+		&wmGD.xrandr_base_evt, &wmGD.xrandr_base_err)){
+		wmGD.xrandr_present = True;
+		XRRSelectInput(wmGD.display, XtWindow(wmGD.topLevelW),
+			RRScreenChangeNotifyMask);
+	} else {
+		wmGD.xrandr_present = False;
+	}
+	
     /* setup window manager inter-client communications conventions handling */
     SetupWmICCC ();
 
-    /*
-     * Use the WM_SAVE_YOURSELF protocol
-     * for notification of when to save ourself
-     */
+    /* Initialize EWMH support */
+    SetupWmEwmh();
+	
     /*
      * Initialize window manager event handling:
      */
@@ -786,7 +878,6 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
     /*
      * Initialize frame component graphics
      */
-    {
 	for (scr = 0; scr < wmGD.numScreens; scr++)
 	{
 	    pSD = &(wmGD.Screens[scr]);
@@ -818,28 +909,48 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
 	    }
 	}
 
-        for (scr = 0; scr < wmGD.numScreens; scr++)
-        {
-            pSD = &(wmGD.Screens[scr]);
+	for (scr = 0; scr < wmGD.numScreens; scr++)
+	{
+		int iws;
+		pSD = &(wmGD.Screens[scr]);
 
-            if (pSD->managed)
-            {
-                ACTIVE_PSD = &wmGD.Screens[scr];
-                MapIconBoxes (pSD->pActiveWS);
-            }
-        }
-        firstTime = 0;
-    }
+		if (pSD->managed)
+		{
+			ACTIVE_PSD = &wmGD.Screens[scr];
+			MapIconBoxes (pSD->pActiveWS);
+			ChangeBackdrop (pSD->pActiveWS);
+#ifdef HP_VUE
+			UpdateWorkspaceInfoProperty (pSD); /* backward compatible */
+#endif /* HP_VUE */
 
-    InitKeyboardFocus ();
+			SetCurrentWorkspaceProperty (pSD);
+			SetWorkspaceListProperty (pSD);
 
-    InitWmDisplayEnv ();
-    ShowWaitState (FALSE);
+			for (iws=0; iws < pSD->numWorkspaces; iws++)
+			{
+				SetWorkspaceInfoProperty (&(pSD->pWS[iws]));
+			}
+			XFlush (DISPLAY);
+		}
+		UpdateEwmhWorkspaceProperties(pSD);
+		UpdateEwmhActiveWorkspace(pSD, pSD->pActiveWS->id);
+	}
+    
+	InitKeyboardFocus();
+	InitWmDisplayEnv();
+	
+	ShowWaitState (FALSE);
+
+	firstTime = 0;
+
+#ifdef DEBUG_RESOURCE_DATABASE
+    XrmPutFileDatabase(wmGD.display->db, "/tmp/dtwm.resDB");
+#endif /* DEBUG_RESOURCE_DATABASE */
 
 } /* END OF FUNCTION InitWmGlobal */
 
 
-
+
 /******************************<->*************************************
  *
  *  InitWmScreen
@@ -857,15 +968,19 @@ void InitWmGlobal (int argc, char *argv [], char *envp [])
  *  Outputs:
  *  -------
  *************************************<->***********************************/
+#define LENCBUFFER 256
 
-void
-InitWmScreen (WmScreenData *pSD, int sNum)
+void InitWmScreen (WmScreenData *pSD, int sNum)
 {
     Arg args[12];
     int argnum;
 
+    int wsnum;
+    WmWorkspaceData *pwsI;
+    unsigned int buf_size;
+    int iwsx;
+
     char *pDisplayName;
-#define LENCBUFFER 256
     char buffer[LENCBUFFER];		/* screen name & display name! */
     char displayName[LENCBUFFER];
     char *token1, *token2;
@@ -894,8 +1009,8 @@ InitWmScreen (WmScreenData *pSD, int sNum)
     pSD->fbStyle = FB_OFF;
     pSD->fbWinWidth = 0;
     pSD->fbWinHeight = 0;
-    pSD->fbLocation[0] = '\0';
-    pSD->fbSize[0] = '\0';
+    pSD->fbLocation = NULL;
+    pSD->fbSize = NULL;
     pSD->fbLocX = 0;
     pSD->fbLocY = 0;
     pSD->fbSizeX = 0;
@@ -916,13 +1031,56 @@ InitWmScreen (WmScreenData *pSD, int sNum)
     pSD->bitmapCacheCount = 0;
     pSD->dataType = SCREEN_DATA_TYPE;
     pSD->managed = False;
-    pSD->cciTree = NULL;
+
+    pSD->initialWorkspace=NULL;
+    pSD->presence.shellW = NULL;
+    pSD->presence.onScreen = False;
+    pSD->presence.userDismissed = True;
+    pSD->workspaceList = NULL;
+    pSD->numWorkspaces = 0;
+    pSD->numWsDataAllocated = 0;
+    pSD->lastBackdropWin = None;
+    pSD->pSessionItems = NULL;
+    pSD->totalSessionItems = 0;
+    pSD->remainingSessionItems = 0;
+
+    pSD->bMarqueeSelectionInitialized = False;
+    pSD->woN = (Window) 0L;
+    pSD->woS = (Window) 0L;
+    pSD->woE = (Window) 0L;
+    pSD->woW = (Window) 0L;
+    pSD->displayResolutionType = XGA_RES_DISPLAY;
+
+    /*
+     *  We've got display resolution type--now, let's get color
+     *  characteristics.
+     */
+
+    ProcessWmColors (pSD);
+
+    if (!(strcmp ((char *)wmGD.screenNames[sNum], UNSPECIFIED_SCREEN_NAME)))
+    {
+	sprintf (buffer, "%d", sNum);
+
+	buf_size = strlen(buffer) + 1;
+
+	if ((wmGD.screenNames[sNum] = (unsigned char*)
+	     XtRealloc((char*)wmGD.screenNames[sNum], buf_size)) == NULL)
+	{
+	    Warning (((char *)GETMESSAGE(40, 7, "Cannot create enough memory for the screen names")));
+	    ExitWM (WM_ERROR_EXIT_VALUE);
+	}
+	else
+	{
+	    strcpy((char *)wmGD.screenNames[sNum], buffer);
+	}
+    } /* if wmGD.screenNames[sNum] == UNSPECIFIED_SCREEN_NAME */
 
     /*
      * Save screen context
      */
-    XSaveContext (DISPLAY, pSD->rootWindow, wmGD.screenContextType,
-	(XtPointer)pSD);
+    XSaveContext (DISPLAY, pSD->rootWindow,
+		wmGD.screenContextType, (XPointer)pSD);
     /*
      * Create shell widget for screen resource hierarchy
      */
@@ -935,13 +1093,13 @@ InitWmScreen (WmScreenData *pSD, int sNum)
     XtSetArg (args[argnum], XtNheight, 10);	argnum++;
     XtSetArg (args[argnum], XtNoverrideRedirect, True);	argnum++;
 
-    XtSetArg (args[argnum], XtNdepth,
+    XtSetArg (args[argnum], XtNdepth, 
 	    DefaultDepth(DISPLAY, sNum));	argnum++;
-    XtSetArg (args[argnum], XtNscreen,
+    XtSetArg (args[argnum], XtNscreen, 
 	    ScreenOfDisplay(DISPLAY, sNum)); 	argnum++;
-    XtSetArg (args[argnum], XtNcolormap,
+    XtSetArg (args[argnum], XtNcolormap, 
 	    DefaultColormap(DISPLAY, sNum)); 	argnum++;
-    XtSetArg (args[argnum], XtNvisual,
+    XtSetArg (args[argnum], XtNvisual, 
 	    DefaultVisual(DISPLAY, sNum)); 	argnum++;
 
     pSD->screenTopLevelW = XtCreatePopupShell ((String) wmGD.screenNames[sNum],
@@ -949,26 +1107,31 @@ InitWmScreen (WmScreenData *pSD, int sNum)
 					       wmGD.topLevelW,
 					       args,
 					       argnum);
+	
+	XtRealizeWidget(pSD->screenTopLevelW);
 
-    /* Create a DrawingArea as a child of the popupShell.  This will be used
-     * to handle UTM traffic relating to cci.  We need this
-     * particular widget to get the callbacks from conversion requests made
-     * against Mwm and the requests Mwm makes against other clients.
-     */
-    pSD->utmShell = XmCreateDrawingArea(pSD->screenTopLevelW, "UTM_Shell",
-					NULL, 0);
-    XtManageChild(pSD->utmShell);
+    argnum = 0;
+    XtSetArg (args[argnum], XtNgeometry, NULL);			argnum++;
+    XtSetArg (args[argnum], XtNx, 10000);			argnum++;
+    XtSetArg (args[argnum], XtNy, 10000);			argnum++;
+    XtSetArg (args[argnum], XtNwidth, 10);			argnum++;
+    XtSetArg (args[argnum], XtNheight, 10);			argnum++;
+    XtSetArg (args[argnum], XtNoverrideRedirect, True);		argnum++;
+    XtSetArg (args[argnum], XtNmappedWhenManaged, False);	argnum++;
 
-    /*
-     * Setup the destinationCallback handler to handle conversion
-     * requests made by Mwm against other clients.
-     */
-    XtAddCallback(pSD->utmShell, XmNdestinationCallback, UTMDestinationProc,
-		  NULL);
+    XtSetArg (args[argnum], XtNdepth, 
+	    DefaultDepth(DISPLAY1, sNum));	argnum++;
+    XtSetArg (args[argnum], XtNscreen, 
+	    ScreenOfDisplay(DISPLAY1, sNum)); 	argnum++;
+    XtSetArg (args[argnum], XtNcolormap, 
+	    DefaultColormap(DISPLAY1, sNum)); 	argnum++;
 
-    /* Must realize to own WM_i if unmapped, causes mwm to
-       freeze when menu is displayed. */
-    XtPopup(pSD->screenTopLevelW, XtGrabNone);
+    pSD->screenTopLevelW1 = XtCreatePopupShell ((String) wmGD.screenNames[sNum],
+					       vendorShellWidgetClass,
+					       wmGD.topLevelW1,
+					       args,
+					       argnum);
+    XtRealizeWidget (pSD->screenTopLevelW1);
 
     /*
      * Fetch screen based resources
@@ -982,27 +1145,58 @@ InitWmScreen (WmScreenData *pSD, int sNum)
     InitIconSize(pSD);
 
     /*
-     *  Allocate and initialize a workspace structure
+     *  Complete initialization of workspace structures
      */
-
-    if (!(pSD->pWS = (WmWorkspaceData *) XtMalloc (sizeof(WmWorkspaceData))))
+    for (wsnum = 0, 
+	 pwsI = pSD->pWS; wsnum < pSD->numWorkspaces; 
+	 wsnum++, pwsI++)
     {
-	ShowWaitState (FALSE);
-	XtWarning (((char *)GETMESSAGE(40, 8, "Insufficient memory for Workspace data")));
-	ExitWM (WM_ERROR_EXIT_VALUE);
+	/*
+	 * Set up workspace for this screen
+	 */
+	InitWmWorkspace (pwsI, pSD);
+
     }
 
-    /*
-     * Set up workspace for this screen
-     */
-    InitWmWorkspace (pSD->pWS, pSD);
-    pSD->pActiveWS = pSD->pWS;
+    if (pSD->initialWorkspace)
+    {
+	/* 
+	 * restore to the last initialWorkspace saved from
+	 * Quit, Restart, OR save session 
+	 */
 
+	/*
+	 * Compare initialWorkspace against workspace name,
+	 * NOT workspace title.
+	 */
+	for (iwsx = 0; iwsx < pSD->numWorkspaces; iwsx++)
+	{
+	    if (!strcmp(pSD->pWS[iwsx].name, pSD->initialWorkspace))
+	    {
+		break;
+	    }
+	}
+	/* check bounds */
+	if (iwsx >= pSD->numWorkspaces)
+	{
+	    /* make first workspace in list the active one to start with */
+	    pSD->pActiveWS = pSD->pWS;
+	}
+	else
+	{
+	    pSD->pActiveWS = &pSD->pWS[iwsx];
+	}
+    }
+    else
+    {
+	/* make first workspace in list the active one to start with */
+	pSD->pActiveWS = pSD->pWS;
+    }
 
     pDisplayName = DisplayString (DISPLAY);
 
     /*
-     * Construct displayString for this string.
+     * Construct displayString for this string.  
      *
      * NOTE: The variable buffer is reused here. It was
      * used earlier to generate a screen name.
@@ -1026,14 +1220,14 @@ InitWmScreen (WmScreenData *pSD, int sNum)
 		    token1, token2, sNum);
 	}
 
-	/*
+	/*		
 	 * Allocate space for the display string
 	 */
-
+    
 	if ((pSD->displayString =
 	     (String)XtMalloc ((unsigned int) (strlen(buffer) + 1))) == NULL)
 	{
-	    XtWarning (((char *)GETMESSAGE(40, 9,
+	    Warning (((char *)GETMESSAGE(40, 9, 
 				    "Insufficient memory for displayString")));
 	}
 	else
@@ -1047,7 +1241,7 @@ InitWmScreen (WmScreenData *pSD, int sNum)
 
 } /* END OF FUNCTION  InitWmScreen */
 
-
+
 /*************************************<->*************************************
  *
  *  InitWmWorkspace
@@ -1068,56 +1262,183 @@ InitWmScreen (WmScreenData *pSD, int sNum)
 
 void InitWmWorkspace (WmWorkspaceData *pWS, WmScreenData *pSD)
 {
-    Arg args[10];
-    int argnum;
+	Arg args[10];
+	int argnum;
 
-#define DEFAULT_WS_NAME "workspace"
+	pWS->pSD = pSD;
+	pWS->pIconBox = NULL;
+	pWS->dataType = WORKSPACE_DATA_TYPE;
+	pWS->IPData = NULL;
 
-    pWS->pSD = pSD;
-    pWS->pIconBox = NULL;
-    pWS->dataType = WORKSPACE_DATA_TYPE;
+	pWS->backdrop.window = 0;
+	pWS->backdrop.nameAtom = 0;
+	pWS->backdrop.image = NULL;
+	pWS->numClients = 0;
+	pWS->sizeClientList = 0;
+	pWS->ppClients = 0;
+	pWS->buttonW = NULL;
+	pWS->keyFocus = NULL;
+	pWS->nextKeyFocus = NULL;
 
-    if ((pWS->name = (char *)
-	    XtMalloc ((1+strlen(DEFAULT_WS_NAME)) * sizeof (char))) == NULL)
-    {
-	ShowWaitState (FALSE);
-	ExitWM (WM_ERROR_EXIT_VALUE);
-    }
-    strcpy (pWS->name, DEFAULT_WS_NAME);
+	/*
+	 * Create widget for workspace resource hierarchy
+	 */
+	argnum = 0;
+	XtSetArg (args[argnum], XtNdepth, 
+		DefaultDepth(DISPLAY, pSD->screen));	argnum++;
+	XtSetArg (args[argnum], XtNscreen, 
+		ScreenOfDisplay(DISPLAY, pSD->screen)); 	argnum++;
+	XtSetArg (args[argnum], XtNcolormap, 
+		DefaultColormap(DISPLAY, pSD->screen)); 	argnum++;
+	XtSetArg (args[argnum], XtNwidth,  5);		argnum++;
+	XtSetArg (args[argnum], XtNheight,  5);		argnum++;
 
-    /*
-     * Create widget for workspace resource hierarchy
-     */
-    argnum = 0;
-    XtSetArg (args[argnum], XtNdepth,
-	    DefaultDepth(DISPLAY, pSD->screen));	argnum++;
-    XtSetArg (args[argnum], XtNscreen,
-	    ScreenOfDisplay(DISPLAY, pSD->screen)); 	argnum++;
-    XtSetArg (args[argnum], XtNcolormap,
-	    DefaultColormap(DISPLAY, pSD->screen)); 	argnum++;
-    XtSetArg (args[argnum], XtNwidth,  5);		argnum++;
-    XtSetArg (args[argnum], XtNheight,  5);		argnum++;
-
-    pWS->workspaceTopLevelW = XtCreateWidget (	pWS->name,
+	pWS->workspaceTopLevelW = XtCreateWidget (	pWS->name,
 						xmPrimitiveWidgetClass,
-    						pSD->screenTopLevelW,
-					   	args,
+    					pSD->screenTopLevelW,
+						args,
 						argnum);
 
-    /*
-     * Process workspace based resources
-     */
-    ProcessWorkspaceResources (pWS);
+	/* Window handles required for EWMH virtual roots */
+	XtRealizeWidget(pWS->workspaceTopLevelW);
 
-    /* setup icon placement */
-    if (wmGD.iconAutoPlace)
-    {
-	InitIconPlacement (pWS);
-    }
+	/* internalize the workspace name */
+	pWS->id = XInternAtom (DISPLAY, pWS->name, False);
+
+	/*
+	 * Process workspace based resources
+	 */
+	ProcessWorkspaceResources (pWS);	
+
+	/* setup icon placement */
+	if (wmGD.iconAutoPlace)
+	{
+		InitIconPlacement (pWS); 
+	}
 
 } /* END OF FUNCTION  InitWmWorkspace */
 
+/******************************<->*************************************
+ *
+ *  InsureDefaultBackdropDir(char **ppchBackdropDirs)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function checks and edits a directory path to insure
+ *  that the system backdrop directroy (/usr/share/backdrops) is in the 
+ *  path. If not it adds it to the end. Further, it always adds the user's 
+ *  backdrop directory ($HOME/.backdrops) to the beginning of the path.
+ *
+ *  Inputs:
+ *  -------
+ *  ppchBackdropDirs  - Pointer to a pointer to a directory path 
+ *			(must be allocated memory)
+ *
+ *  Outputs:
+ *  -------
+ *  *ppchBackdropDirs - Directory path may be modified, path 
+ *			pointer may be realloc'ed.
+ * 
+ *  Comments:
+ *  --------
+ *  Assumes that the default directory does not start with a
+ *  multi-byte character.
+ * 
+ ******************************<->***********************************/
+static void
+InsureDefaultBackdropDir(char **ppchBackdropDirs)
+{
+  int len;
+  Boolean bFound = False;
+  char *pch, *pchEnd, *pch2, *tmpptr;
+  char *pchD = DEFAULT_BACKDROP_DIR;
+  unsigned int chlen;
+  char * homeDir;
 
+  /*
+   * Set up initial stuff
+   */
+  pch = *ppchBackdropDirs;
+  len = strlen (pchD);
+  pchEnd = pch + strlen(pch);
+  
+  while (!bFound && (pch != NULL) && (*pch != '\0'))
+  {
+      if (strncmp (pch, pchD, len) == 0)
+	{
+	  /* found partial match, confirm complete match ...
+	   * complete match if char off end of partial match
+	   * is a NULL or a colon 
+	   */
+	  pch2 = pch + len;	
+	  if ((pch2 <= pchEnd) && ((*pch2 == '\0') ||
+	       (((mblen (pch2, MB_CUR_MAX) == 1) && (*pch2 == ':')))))
+	    {
+	      bFound = True;
+	    }
+	}
+      else 
+	{
+	  /* find next path component */
+	  pch = strchr (pch, (int) ':'); 
+	  if ((pch != NULL) && (*pch != '\0'))
+	    { 
+	      /* skip path separator */
+	      chlen = mblen (pch, MB_CUR_MAX);
+	      pch += chlen;
+	    }
+	}
+  }
+  
+
+  /*
+   * Always add the user's home directory to the beginning of the string
+   */
+  homeDir = (char *) XmeGetHomeDirName();  
+    
+  /*
+   * If found add the user's home directory ($HOME/.backdrops) and the 
+   * admin directory /usr/share/backdrops to the beginning of the string
+   */
+  
+  if (bFound)  
+    {
+      len = strlen (homeDir) + strlen("/.backdrops") + 
+	    strlen (*ppchBackdropDirs) + strlen("/usr/share/backdrops") + 3;
+      tmpptr = XtMalloc (len * sizeof (char *));
+      strcpy (tmpptr, homeDir);
+      strcat (tmpptr, "/.backdrops");
+      strcat (tmpptr, ":");
+      strcat (tmpptr, "/usr/share/backdrops");
+      strcat (tmpptr, ":");
+      strcat (tmpptr, *ppchBackdropDirs);
+      *ppchBackdropDirs = tmpptr;
+    }
+  else
+    /*
+     * If string not found, then add home directory to the beginning of 
+     * string and the admin directory and system directory to the end.
+     */
+    {
+      len = strlen (homeDir) + strlen("/.backdrops") + 
+	    strlen (*ppchBackdropDirs) + strlen(pchD) + 
+	    strlen("/usr/share/backdrops") + 4;
+      tmpptr = XtMalloc (len * sizeof (char *));
+      strcpy (tmpptr, homeDir);
+      strcat (tmpptr, "/.backdrops");
+      strcat (tmpptr, ":");
+      strcat (tmpptr, *ppchBackdropDirs); 
+      strcat (tmpptr, ":");
+      strcat (tmpptr, "/usr/share/backdrops"); 
+      strcat (tmpptr, ":");
+      strcat (tmpptr, pchD);
+      *ppchBackdropDirs = tmpptr;
+    }
+  
+} /* END OF FUNCTION InsureDefaultBackdropDirs */
+
+
 /*************************************<->*************************************
  *
  *  ProcessMotifWmInfo (rootWindowOfScreen)
@@ -1125,7 +1446,7 @@ void InitWmWorkspace (WmWorkspaceData *pWS, WmScreenData *pSD)
  *
  *  Description:
  *  -----------
- *  This function is used retrieve and save the information in the
+ *  This function is used retrieve and save the information in the 
  *  _MOTIF_WM_INFO property.  If the property does not exist then
  *  the start / restart state is set to initial startup with the
  *  user specified (not standard) configuration.
@@ -1136,7 +1457,7 @@ void InitWmWorkspace (WmWorkspaceData *pWS, WmScreenData *pSD)
  *  wmGD.useStandardBehavior = True if set indicated in property
  *
  *  wmGD.wmRestarted = True if the window manager was restarted
- *
+ * 
  *************************************<->***********************************/
 
 void ProcessMotifWmInfo (Window rootWindowOfScreen)
@@ -1160,7 +1481,7 @@ void ProcessMotifWmInfo (Window rootWindowOfScreen)
 } /* END OF FUNCTION ProcessMotifWmInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetupWmWorkspaceWindows ()
@@ -1175,7 +1496,7 @@ void ProcessMotifWmInfo (Window rootWindowOfScreen)
  *  Outputs:
  *  -------
  *  pSD->wmWorkspaceWin = window that is used to hold wm properties
- *
+ * 
  *************************************<->***********************************/
 
 void SetupWmWorkspaceWindows (void)
@@ -1191,25 +1512,28 @@ void SetupWmWorkspaceWindows (void)
 	{
 	    sAttributes.override_redirect = True;
 	    sAttributes.event_mask = FocusChangeMask | PropertyChangeMask;
-	    pSD->wmWorkspaceWin = XCreateWindow (DISPLAY, pSD->rootWindow,
-				      -100, -100, 10, 10, 0, 0,
+	    pSD->wmWorkspaceWin = XCreateWindow (DISPLAY, pSD->rootWindow, 
+				      -100, -100, 10, 10, 0, 0, 
 				      InputOnly, CopyFromParent,
 				      (CWOverrideRedirect |CWEventMask),
 				      &sAttributes);
 
 	    XMapWindow (DISPLAY, pSD->wmWorkspaceWin);
 
-	    SetMwmInfo (pSD->rootWindow,
+	    SetMwmInfo (pSD->rootWindow, 
 			(long) ((wmGD.useStandardBehavior) ?
-                        MWM_INFO_STARTUP_STANDARD : MWM_INFO_STARTUP_CUSTOM),
+                        MWM_INFO_STARTUP_STANDARD : MWM_INFO_STARTUP_CUSTOM), 
 			pSD->wmWorkspaceWin);
+
+	    XSaveContext (DISPLAY, pSD->wmWorkspaceWin, 
+		    wmGD.mwmWindowContextType, (XPointer)pSD);
 	}
     }
 
 } /* END OF FUNCTION SetupWmWorkspaceWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeWorkspaceCursors ()
@@ -1226,11 +1550,11 @@ void SetupWmWorkspaceWindows (void)
  *
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  wmGD = (stretchCursors ...)
- *
+ * 
  *************************************<->***********************************/
 
 void MakeWorkspaceCursors (void)
@@ -1263,7 +1587,7 @@ void MakeWorkspaceCursors (void)
 } /* END OF FUNCTION MakeWorkspaceCursors */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeWmFunctionResources (pSD)
@@ -1279,7 +1603,7 @@ void MakeWorkspaceCursors (void)
  *  ------
  *  wmGD  = (menuSpecs, keySpecs, buttonSpecs)
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  wmGD (menuSpecs) = new menu panes, protocol atoms
@@ -1322,14 +1646,14 @@ void MakeWmFunctionResources (WmScreenData *pSD)
 		menuContext = F_CONTEXT_ROOT;
 	    }
 
-	    menuSpec = MAKE_MENU (pSD, NULL, buttonSpec->wmFuncArgs,
+	    menuSpec = MakeMenu (pSD, buttonSpec->wmFuncArgs,
 				 menuContext,
-	                         buttonSpec->context,
+	                         buttonSpec->context, 
 				 (MenuItem *) NULL, FALSE);
 
 	    if (menuSpec)
-	    /*
-	     * If successful, save in pSD->acceleratorMenuSpecs
+	    /* 
+	     * If successful, save in pSD->acceleratorMenuSpecs 
 	     * Note: these accelerators have nonzero contexts.
 	     */
 	    {
@@ -1367,13 +1691,13 @@ void MakeWmFunctionResources (WmScreenData *pSD)
 		menuContext = F_CONTEXT_ROOT;
 	    }
 
-	    menuSpec = MAKE_MENU (pSD, NULL, keySpec->wmFuncArgs, menuContext,
-	                         keySpec->context,
+	    menuSpec = MakeMenu (pSD, keySpec->wmFuncArgs, menuContext,
+	                         keySpec->context, 
 				 (MenuItem *) NULL, FALSE);
 
 	    if (menuSpec)
-	    /*
-	     * If successful, save in pSD->acceleratorMenuSpecs
+	    /* 
+	     * If successful, save in pSD->acceleratorMenuSpecs 
 	     * Note: these accelerators have nonzero contexts.
 	     */
 	    {
@@ -1391,7 +1715,7 @@ void MakeWmFunctionResources (WmScreenData *pSD)
 } /* END OF FUNCTION MakeWmFunctionResources */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeXorGC (pSD)
@@ -1405,15 +1729,15 @@ void MakeWmFunctionResources (WmScreenData *pSD)
  *  Inputs:
  *  ------
  *  pSD = pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *  Modifies global data
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void MakeXorGC (WmScreenData *pSD)
@@ -1431,7 +1755,7 @@ void MakeXorGC (WmScreenData *pSD)
      *  have more contrasting colors.
      */
 
-    gcv.plane_mask = BlackPixelOfScreen( DefaultScreenOfDisplay( DISPLAY )) ^
+    gcv.plane_mask = BlackPixelOfScreen( DefaultScreenOfDisplay( DISPLAY )) ^ 
                      WhitePixelOfScreen( DefaultScreenOfDisplay( DISPLAY ));
     mask = mask | GCPlaneMask;
 
@@ -1441,7 +1765,7 @@ void MakeXorGC (WmScreenData *pSD)
 } /* END OF FUNCTION MakeXorGC */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CopyArgv (argc, argv)
@@ -1460,7 +1784,7 @@ void MakeXorGC (WmScreenData *pSD)
  *
  *  argv = window manager parameters
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = a copy of argv
@@ -1475,8 +1799,9 @@ void CopyArgv (int argc, char *argv [])
 
     if ((wmGD.argv = (char **)XtMalloc ((argc + 1) * sizeof (char *))) == NULL)
     {
-	XtWarning (((char *)GETMESSAGE(40, 10, "Insufficient memory for window manager data")));
+	Warning (((char *)GETMESSAGE(40, 10, "Insufficient memory for window manager data")));
 	wmGD.argv = argv;
+	dpy2Argv = argv;
     }
     else
     {
@@ -1485,11 +1810,26 @@ void CopyArgv (int argc, char *argv [])
 	    wmGD.argv[i] = argv[i];
 	}
 	wmGD.argv[i] = NULL;
-    }
 
+	if ((dpy2Argv = (char **)XtMalloc((argc + 1) * sizeof(char *))) == NULL)
+	{
+	    Warning (((char *)GETMESSAGE(40, 11, "Insufficient memory for window manager data")));
+	    dpy2Argv = argv;
+	}
+	else
+	{
+	    for (i = 0; i < argc; i++)
+	    {
+		dpy2Argv[i] = argv[i];
+	    }
+	    dpy2Argc = argc;
+	    dpy2Argv[i] = NULL;
+	}
+    }
+    
 } /* END OF FUNCTION CopyArgv */
 
-
+
 /*************************************<->*************************************
  *
  *  InitScreenNames ()
@@ -1513,35 +1853,42 @@ void CopyArgv (int argc, char *argv [])
 void InitScreenNames (void)
 {
     int num, numScreens;
-
+    
     numScreens = ScreenCount (wmGD.display);
-
-    if (!(wmGD.screenNames =
+    
+    if (!(wmGD.screenNames = 
 	  (unsigned char **) XtMalloc (numScreens * sizeof(char *))))
     {
 	ShowWaitState (FALSE);
-	XtWarning (((char *)GETMESSAGE(40, 12, "Insufficient memory for screen names")));
+	Warning (((char *)GETMESSAGE(40, 12, "Insufficient memory for screen names")));
 	ExitWM (WM_ERROR_EXIT_VALUE);
     }
-
+    
     for (num=0; num<numScreens; num++)
     {
-	if (!(wmGD.screenNames[num] =
+	if (!(wmGD.screenNames[num] = 
 	      (unsigned char *) XtMalloc (4*sizeof(char))))
 	{
 	    ShowWaitState (FALSE);
-	    XtWarning (((char *)GETMESSAGE(40, 13, "Insufficient memory for screen names")));
+	    Warning (((char *)GETMESSAGE(40, 13, "Insufficient memory for screen names")));
 	    ExitWM (WM_ERROR_EXIT_VALUE);
 	}
 	/* default name is left justified, 3-chars max, zero terminated */
-	sprintf((char *)wmGD.screenNames[num],"%d",num%1000);
+
+	sprintf((char *)wmGD.screenNames[num], UNSPECIFIED_SCREEN_NAME);
     }
 }
 
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
 void InitNlsStrings (void)
 {
     char * tmpString;
+
+    /*
+     * Initialize messages
+     */
+    wmGD.okLabel=XmStringCreateLocalized("OK");
+    wmGD.cancelLabel=XmStringCreateLocalized("Cancel");
 
     /*
      * catgets returns a pointer to an area that is over written
@@ -1552,7 +1899,7 @@ void InitNlsStrings (void)
     if ((wmNLS.default_icon_box_title =
 	 (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
     {
-	XtWarning (((char *)GETMESSAGE(40, 15, "Insufficient memory for local message string")));
+	Warning (((char *)GETMESSAGE(40, 15, "Insufficient memory for local message string")));
 	wmNLS.default_icon_box_title = "Icons";
     }
     else
@@ -1560,10 +1907,48 @@ void InitNlsStrings (void)
 	strcpy(wmNLS.default_icon_box_title, tmpString);
     }
 
+    tmpString = ((char *)GETMESSAGE(40, 20, "%s: %s on line %d of configuration file %s\n"));
+    if ((pWarningStringFile =
+	 (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
+    {
+	Warning (((char *)GETMESSAGE(40, 17, "Insufficient memory for local message string")));
+	pWarningStringFile = "%s: %s on line %d of configuration file %s\n";
+    }
+    else
+    {
+	strcpy(pWarningStringFile, tmpString);
+    }
+
+    tmpString = ((char *)GETMESSAGE(40, 21, "%s: %s on line %d of specification string\n"));
+    if ((pWarningStringLine =
+	 (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
+    {
+	Warning (((char *)GETMESSAGE(40, 19, "Insufficient memory for local message string")));
+	pWarningStringLine = "%s: %s on line %d of specification string\n";
+    }
+    else
+    {
+	strcpy(pWarningStringLine, tmpString);
+    }
+
+
+    tmpString = ((char *)GETMESSAGE(40, 22, "About Window Manager"));
+    if ((wmNLS.defaultVersionTitle =
+	 (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
+    {
+	Warning (((char *)GETMESSAGE(40, 15, "Insufficient memory for local message string")));
+	wmNLS.defaultVersionTitle = "About Workspace Manager";
+    }
+    else
+    {
+	strcpy(wmNLS.defaultVersionTitle, tmpString);
+    }
+
 } /* InitNlsStrings  */
-#endif /* XM_MSGCAT */
+#endif
 
 
+
 /******************************<->*************************************
  *
  *  InitWmDisplayEnv
@@ -1583,266 +1968,24 @@ void InitNlsStrings (void)
 void
 InitWmDisplayEnv (void)
 {
-    char *pDisplayName;
-    char buffer[512];
-    char displayName[256];
+    char *displayName;
+    char *buffer;
+    size_t buf_size;
 
-    pDisplayName = DisplayString (DISPLAY);
-
-    /*
-     * Construct displayString for this string.
-     */
-    strcpy(displayName, pDisplayName);
-    snprintf(buffer, sizeof buffer, "DISPLAY=%s",displayName);
-
-    /*
-     * Allocate space for the display string
-     */
-    if ((wmGD.displayString =
-	 (String)XtMalloc ((unsigned int) (strlen(buffer) + 1))) == NULL)
-    {
-	wmGD.displayString = NULL;
-        XtWarning (((char *)GETMESSAGE(40, 9,
+    displayName = DisplayString (DISPLAY);
+ 
+	buf_size = strlen(displayName)+10;
+    buffer = (String)XtMalloc(buf_size);
+    if(!buffer){
+		wmGD.displayString = NULL;
+        Warning (((char *)GETMESSAGE(40, 9, 
 				     "Insufficient memory for displayString")));
+	} else {
+		snprintf(buffer, buf_size,"DISPLAY=%s",displayName);
+		wmGD.displayString = buffer;
+		putenv(wmGD.displayString);
     }
-    else
-    {
-	strcpy(wmGD.displayString, buffer);
-    }
-
+    
 } /* END OF FUNCTION  InitWmDisplayEnv */
 
-static str_xref
-GetReplacementList(
-        Display *dsp,
-        str_xref std_xref,
-	int count)
-{
-  int min_kc ;
-  int max_kc ;
-  int ks_per_kc ;
-  int kc_count ;
-  KeySym *key_map ;
-  unsigned i ;
-  str_xref xref_rtn = NULL ;
-  unsigned num_xref = 0 ;
-
-  XDisplayKeycodes( dsp, &min_kc, &max_kc) ;
-  kc_count = max_kc + 1 - min_kc ;
-  key_map = XGetKeyboardMapping( dsp, min_kc, kc_count, &ks_per_kc) ;
-  if(    key_map == NULL    )
-    {
-      return NULL ;
-    }
-  kc_count *= ks_per_kc ;
-
-  i = 0 ;
-  while(    (int)i < count    )
-    {
-      KeySym ks = XStringToKeysym( std_xref[i].default_name) ;
-      unsigned j = 0 ;
-
-      while(    (int)j < kc_count    )
-        {
-          if(    key_map[j] == ks    )
-            {
-              /* Found keysym used in virtkey table in keymap,
-               *   so break ->  j != kc_count
-               */
-              break ;
-            }
-          ++j ;
-        }
-      if(    (int)j == kc_count    )
-        {
-          /* Didn't find keysym of virtkey table, so add record to
-           *   returned list which will later cause replacement in
-           *   virtkeys table.
-           */
-          xref_rtn = (str_xref) XtRealloc( (char *) xref_rtn,
-                                      sizeof( str_xref_rec) * (num_xref + 2)) ;
-          xref_rtn[num_xref++] = std_xref[i] ;
-          xref_rtn[num_xref].default_name = NULL ;
-        }
-      ++i ;
-    }
-  XFree( (char *) key_map) ;
-  return xref_rtn ;
-}
-
-static Boolean
-GetBindingsProperty(
-        Display *dsp,
-        Atom property,
-        String *binding)
-{
-  Atom actual_type ;
-  int actual_format ;
-  unsigned long num_items ;
-  unsigned long bytes_after ;
-  unsigned char *prop = NULL ;
-
-  XGetWindowProperty( dsp, RootWindow( dsp, 0), property, 0, 1000000L,
-      FALSE, XA_STRING, &actual_type, &actual_format, &num_items, &bytes_after,
-                                                                       &prop) ;
-  if(    (actual_type != XA_STRING)
-      || (actual_format != 8)
-      || (num_items == 0)    )
-    {
-      if(    prop != NULL    )
-        {
-          XFree( prop) ;
-        }
-      return FALSE ;
-    }
-  *binding = (String) prop ;
-  return TRUE ;
-}
-
-static void
-SetBindingsProperty(
-        Display *dsp,
-        Atom property,
-        String binding)
-{
-  XChangeProperty( dsp, RootWindow( dsp, 0), property, XA_STRING, 8,
-                PropModeReplace, (unsigned char *) binding, strlen( binding)) ;
-}
-
-static String
-FixupBindingsString(
-        String bindingsString,
-        str_xref repl_xref)
-{
-  String fixed_str = XtNewString( bindingsString) ;
-  String ptr_next = fixed_str ;
-
-  while(    repl_xref->default_name != NULL    )
-    {
-      String ks_ptr = strstr( ptr_next, repl_xref->default_name) ;
-      unsigned orig_len = strlen( repl_xref->default_name) ;
-
-      if(    ks_ptr == NULL    )
-        {
-          /* Only increment to next replacement when no other instances
-           *   are found in fixed_str.
-           */
-          ++repl_xref ;
-          ptr_next = fixed_str ;
-          continue ;
-        }
-
-      if(    (ks_ptr != fixed_str)
-          && (strpbrk( (ks_ptr - 1), " \t>") == (ks_ptr - 1))
-          && (strpbrk( ks_ptr, " \t\n") == (ks_ptr + orig_len))    )
-        {
-          unsigned new_len = strlen( repl_xref->new_name) ;
-          unsigned suffix_len = strlen( ks_ptr + orig_len) ;
-
-          if(    new_len > orig_len    )
-            {
-              unsigned new_ttl_len = strlen( fixed_str) + new_len - orig_len ;
-              unsigned prefix_len ;
-
-              *ks_ptr = '\0' ;
-              prefix_len = strlen( fixed_str) ;
-              fixed_str = XtRealloc( fixed_str, (new_ttl_len + 1)) ;
-              ks_ptr = fixed_str + prefix_len ;
-            }
-          memmove( (ks_ptr + new_len), (ks_ptr + orig_len), (suffix_len + 1)) ;
-          memcpy( ks_ptr, repl_xref->new_name, new_len) ;
-
-          ptr_next = ks_ptr + new_len ;
-        }
-      else
-        {
-          ptr_next = ks_ptr + 1 ;
-        }
-    }
-  return fixed_str ;
-}
-
-
-Boolean
-VirtKeys4DIN(
-        Display *dsp)
-{
-  /* This routine examines the X server's key map table to determine
-   * if certain HP-specific keysyms are missing.  If they are, then
-   * the Motif virtual binding table properties are updated to utilize
-   * generic X keysyms instead of the missing HP vendor keysyms.
-   * In particular, this fixes the Motif virtual key binding table for
-   * correct operation on HP systems using the AT2/DIN style keyboard.
-   */
-  static char *prop_names[] = { "_MOTIF_BINDINGS",
-                                "_MOTIF_DEFAULT_BINDINGS" } ;
-  static str_xref_rec std_xref[] = { { "hpInsertChar", "Insert" },
-                                     { "hpDeleteChar", "Delete" },
-				     { "End", "F7" },
-                                   } ;
-  Boolean PropChanged4DIN = FALSE ;
-  unsigned i ;
-  char *bindingsString ;
-  unsigned prop_existed ;
-  Atom *prop_atoms ;
-  str_xref vkeysym_xref ;
-  unsigned num_props = XtNumber( prop_names) ;
-
-  vkeysym_xref = GetReplacementList( dsp, std_xref, XtNumber(std_xref)) ;
-  if(    vkeysym_xref == NULL    )
-    {
-      return PropChanged4DIN ;
-    }
-
-  prop_atoms = (Atom *) XtMalloc( sizeof( Atom) * num_props) ;
-  XInternAtoms(dsp, prop_names, num_props, FALSE, prop_atoms);
-
-  prop_existed = FALSE ;
-  i = 0 ;
-  while(    i < num_props    )
-    {
-      if(    GetBindingsProperty( dsp, prop_atoms[i], &bindingsString)    )
-        {
-          String new_bstring = FixupBindingsString( bindingsString,
-                                                                vkeysym_xref) ;
-          prop_existed = TRUE ;
-          XFree( bindingsString) ;
-
-          if(    new_bstring != NULL    )
-            {
-              SetBindingsProperty( dsp, prop_atoms[i], new_bstring) ;
-              XtFree( new_bstring) ;
-            }
-        }
-      ++i ;
-    }
-  if(    !prop_existed    )
-    {
-      bindingsString = NULL ;
-      _XmVirtKeysLoadFallbackBindings( dsp, &bindingsString) ;
-      XtFree( bindingsString) ;
-
-      i = 0 ;
-      while(    i < num_props    )
-        {
-          if(    GetBindingsProperty( dsp, prop_atoms[i], &bindingsString)    )
-            {
-              String new_bstring = FixupBindingsString( bindingsString,
-                                                                vkeysym_xref) ;
-              if(    new_bstring != NULL    )
-                {
-                  PropChanged4DIN = TRUE ;
-                  SetBindingsProperty( dsp, prop_atoms[i], new_bstring) ;
-                  XtFree( new_bstring) ;
-                }
-              XFree( bindingsString) ;
-            }
-          ++i ;
-        }
-    }
-
-  XtFree( (char *) vkeysym_xref) ;
-  XtFree( (char *) prop_atoms) ;
-  return PropChanged4DIN ;
-}
-
+/****************************   eof    ***************************/

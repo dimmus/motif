@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,26 +20,19 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
+*/ 
 
-/* Feature test macros are now defined globally in configure.ac */
 
 /*
  * Included Files:
  */
 
 #include "WmGlobal.h"
-#include <stdlib.h>
-#include <X11/Xlib.h>
 #include <sys/types.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <sys/wait.h>
-#include <string.h>
 
-#include <signal.h>
 #include <stdio.h>
 #include <X11/Xos.h>
 #include "WmICCC.h"
@@ -57,6 +51,9 @@
 #include "WmIconBox.h"
 #include "WmKeyFocus.h"
 #include "WmMenu.h"
+#include "WmSignal.h"
+#include "WmPresence.h"
+#include "WmWrkspace.h"
 #include "WmProperty.h"
 #include "WmProtocol.h"
 #include "WmResParse.h"
@@ -65,12 +62,18 @@
 #include "WmWinList.h"
 #include "WmWinState.h"
 #include "WmXSMP.h"
-#include "WmCmd.h"
+#include "WmEwmh.h"
+#include "WmXmP.h"
 
 #include <Xm/RowColumnP.h> /* for MS_LastManagedMenuTime */
-extern XmMenuState _XmGetMenuState(Widget);
 
 static unsigned int GetEventInverseMask(XEvent *event);
+static Boolean ForceLowerWindow (ClientData *pcd);
+static Boolean ForceRaiseWindow(ClientData *pcd);
+
+#ifdef DEBUG
+void DumpWindowList(void);
+#endif
 
 /*
  * Global Variables:
@@ -121,20 +124,107 @@ Boolean F_Beep (String args, ClientData *pCD, XEvent *event)
 
 } /* END OF FUNCTION F_Beep */
 
+#if 0 /* UNUSED */
+/*
+ * Handle Special case where the dirty window is the top most
+ * transient window.  When this is the case, raising the window
+ * that was on top (the window just below the dirty window) will
+ * fail because Mwm stack database is out of sync.  So the solution
+ * is to restack the dirty transient relative to the second to the
+ * top transient.  This function is used to support freeFamily stacking.
+ */
+static ClientData * FindSecondToTopTransient(ClientData *pcd)
+{
+    ClientData *pcdNext;
+    static ClientData *second;
 
+    pcdNext = pcd->transientChildren;
+    while (pcdNext)
+    {
+	if (pcdNext->transientChildren)
+	{
+	    if (!pcdNext->transientChildren->transientChildren)
+	    {
+		second = pcdNext;
+	    }
+	    FindSecondToTopTransient (pcdNext);
+	}
+	pcdNext = pcdNext->transientSiblings;
+	if (pcdNext && !pcdNext->transientSiblings)
+	{
+	    second = pcdNext;
+	}
+    }
+
+    return (second);
+
+} /* END OF FUNCTION */
+#endif
 
 static Boolean ForceLowerWindow (ClientData *pcd)
 {
     XWindowChanges changes;
     Boolean restack = False;
+    Window stackWindow;
+    WmScreenData *pSD = (ACTIVE_WS)->pSD;
+    unsigned int mask;
+    ClientListEntry 	*pCLE;
+
+    /* 
+     * Find lowest window in this workspace. We'll stack this transient
+     * below it.
+     */
+    pCLE = pSD->lastClient;
+    stackWindow = None;
+    mask = CWStackMode;
+    while (pCLE != NULL)
+    {
+	if ((pCLE->pCD != pcd) &&
+	    (ClientInWorkspace (ACTIVE_WS, pCLE->pCD)))
+	{
+	    if ((pCLE->type == MINIMIZED_STATE) &&
+		(pCLE->pCD->clientState == MINIMIZED_STATE))
+	    {
+		stackWindow = ICON_FRAME_WIN(pCLE->pCD);
+	    }
+	    else if ((pCLE->type == NORMAL_STATE) &&
+		     ((pCLE->pCD->clientState == NORMAL_STATE) ||
+		      (pCLE->pCD->clientState == MAXIMIZED_STATE)))
+	    {
+		stackWindow = pCLE->pCD->clientFrameWin;
+	    }
+
+	    if (stackWindow != None)
+	    {
+		mask |= CWSibling;
+		changes.sibling = stackWindow;
+		break;
+	    }
+	}
+	if (stackWindow == None)
+	{
+	    pCLE = pCLE->prevSibling;
+	}
+    }
+
+#if 0 /* TBD: what's up with that? */
+    if (pSD->lastClient->type == MINIMIZED_STATE)
+    {
+	stackWindow = ICON_FRAME_WIN(pSD->lastClient->pCD);
+    }
+    else
+    {
+	stackWindow = pSD->lastClient->pCD->clientFrameWin;
+    }
+#endif
 
     changes.stack_mode = Below;
-    XConfigureWindow (DISPLAY, pcd->clientFrameWin, CWStackMode,
-		      &changes);
+
+    if(mask) XConfigureWindow(DISPLAY,
+		pcd->clientFrameWin, mask, &changes);
 
     return (restack);
 }
-
 
 
 /*************************************<->*************************************
@@ -172,53 +262,61 @@ Boolean F_Lower (String args, ClientData *pCD, XEvent *event)
     ClientListEntry *pStackEntry;
     String string = args;
     int flags = STACK_NORMAL;
+    WmWorkspaceData *pWS = ACTIVE_WS;
 
     if (string)
     {
-	/* process '-client' argument */
-	if (string[0] == '-')
-	{
-	    string = &string[1];
-	    string = (String) GetString ((unsigned char **) &string);
-
-	    pStackEntry = NULL;
-	    pNextEntry = ACTIVE_PSD->lastClient;
-	    while (pNextEntry &&
-		   (pEntry = FindClientNameMatch (pNextEntry, False,
-							string,	F_GROUP_ALL)))
-	    {
-		pNextEntry = pEntry->prevSibling;
-		Do_Lower (pEntry->pCD, pStackEntry, STACK_NORMAL);
-		pStackEntry = pEntry;
-	    }
-	}
-	/* process family stacking stuff */
-	else if (*string)
-	{
-	    unsigned int  slen, len, index;
-
-	    slen = strlen(args) - 2;		/* subtract '\n' and NULL */
-	    for (index = 0; index < slen; string = &args[index+1])
-	    {
-		if ((string = (String) GetString ((unsigned char **) &string)) == NULL)
-		   break;
-		len = strlen(string);
-		if (!strcmp(string,"within"))
+		/* process '-client' argument */
+		if (string[0] == '-')
 		{
-		    flags |= STACK_WITHIN_FAMILY;
+	    	string = &string[1];
+	    	string = (String) GetString ((unsigned char **) &string);
+
+	    	pStackEntry = NULL;
+	    	pNextEntry = ACTIVE_PSD->lastClient;
+	    	while (pNextEntry &&
+			   (pEntry = FindClientNameMatch (pNextEntry, False,
+								string,	F_GROUP_ALL))) {
+
+				pNextEntry = pEntry->prevSibling;
+
+				if(ClientInWorkspace (pWS, pEntry->pCD))
+				{
+					Do_Lower (pEntry->pCD, pStackEntry, STACK_NORMAL);
+					pStackEntry = pEntry;
+				}
+	    	}
 		}
-		else if (!strcmp(string,"freeFamily"))
+		/* process family stacking stuff */
+		else if (*string)
 		{
-		    flags |= STACK_FREE_FAMILY;
+	    	unsigned int  slen, len, index;
+
+	    	slen = strlen(args) - 2;		/* subtract '\n' and NULL */
+	    	for (index = 0; index < slen; string = &args[index+1])
+	    	{
+				if ((string = (String)
+					GetString((unsigned char **) &string)) == NULL) break;
+
+				len = strlen(string);
+				if (!strcmp(string,"within"))
+				{
+		    		flags |= STACK_WITHIN_FAMILY;
+				}
+				else if (!strcmp(string,"freeFamily"))
+				{
+		    		flags |= STACK_FREE_FAMILY;
+				}
+				index += len;
+	    	}
+
+	    	if (ClientInWorkspace (pWS, pCD))
+	    	{
+	    		Do_Lower (pCD, (ClientListEntry *) NULL, flags);
+	    	}
 		}
-		index += len;
-	    }
-	    Do_Lower (pCD, (ClientListEntry *) NULL, flags);
-	}
-    }
-    else if (pCD)
-    {
-	Do_Lower (pCD, (ClientListEntry *) NULL, STACK_NORMAL);
+    } else if (pCD && (ClientInWorkspace (pWS, pCD)) ) {
+		Do_Lower (pCD, (ClientListEntry *) NULL, STACK_NORMAL);
     }
 
     /*
@@ -232,7 +330,6 @@ Boolean F_Lower (String args, ClientData *pCD, XEvent *event)
     return (True);
 
 } /* END OF FUNCTION F_Lower */
-
 
 
 /*************************************<->*************************************
@@ -250,8 +347,8 @@ Boolean F_Lower (String args, ClientData *pCD, XEvent *event)
  *  Inputs:
  *  ------
  *  pCD = pointer to the client data of the window (or icon) to be lowered.
- *
- *  pStackEntry = pointer to client list entry for window that is to be
+ * 
+ *  pStackEntry = pointer to client list entry for window that is to be 
  *	below the lowered window (if NULL, window is lowered to the bottom
  *	of the	stack).
  *
@@ -262,13 +359,37 @@ void Do_Lower (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
     Boolean restackTransients;
     ClientData *pcdLeader;
     WmWorkspaceData *pWS = ACTIVE_WS;
+    Boolean bLeaderRestacked;
+
+
+    if (ClientInWorkspace(pWS, pCD)  && 
+	(!pStackEntry || ClientInWorkspace (pWS, pStackEntry->pCD)))
+    {
+	/* 
+	 * Both clients are in the current workspace. Set
+	 * client indices so that the access macros work.
+	 */
+	SetClientWsIndex (pCD);
+	if (pStackEntry)
+	{
+	    SetClientWsIndex (pStackEntry->pCD);
+	}
+    }
+    else
+    {
+	/*
+	 * One or both of the clients are not in the current workspace
+	 * Do nothing.
+	 */
+	return;
+    }
 
     pcdLeader = (pCD->transientLeader) ? FindTransientTreeLeader (pCD) : pCD;
 
     if ((pcdLeader->clientState == MINIMIZED_STATE) && !P_ICON_BOX(pcdLeader))
     {
         /*
-         * If a dirtyStackEntry exists, return it to its original place
+         * If a dirtyStackEntry exists, return it to its original place 
          * in the stack (for all stacking types)
          */
         if (dirtyStackEntry)
@@ -298,15 +419,60 @@ void Do_Lower (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 	{
 	    if (ACTIVE_PSD->lastClient != &pcdLeader->iconEntry)
 	    {
-		StackWindow (pWS, &pcdLeader->iconEntry,
+		StackWindow (pWS, &pcdLeader->iconEntry, 
 			     False /*on bottom*/, (ClientListEntry *) NULL);
-		MoveEntryInList (pWS, &pcdLeader->iconEntry,
+		MoveEntryInList (pWS, &pcdLeader->iconEntry, 
 			     False /*on bottom*/, (ClientListEntry *) NULL);
 	    }
 	}
     }
     else /* NORMAL_STATE, MAXIMIZED_STATE, adoption */
     {
+    /*
+	 * Handle restacking of primary/secondary windows
+	 * within the transient window tree.
+	 */
+        bLeaderRestacked = False;
+	if ((pcdLeader->transientChildren) &&
+	    (!pcdLeader->secondariesOnTop) &&
+	    (!wmGD.bSuspendSecondaryRestack))
+	{
+	    if (pCD == pcdLeader)
+	    {
+		/*
+		 * Lower requested on the leader itself, insure it's
+		 * at the bottom.
+		 */
+		bLeaderRestacked = BumpPrimaryToBottom (pcdLeader);
+	    }
+	    else if (pCD->transientChildren)
+	    {
+		/*
+		 * Lower requested on the leader of a subtree. Insure
+		 * that this subtree leader is at the bottom of the
+		 * subtree.
+		 */
+		bLeaderRestacked = BumpPrimaryToBottom (pCD);
+	    }
+	    else if (pCD->transientLeader)
+	    {
+		ClientData *pcdLdr;
+
+		/*
+		 * Lower requested on a transient. Insure all the
+		 * subtree leaders up to the top are at the bottom
+		 * of their respective transient subtrees.
+		 */
+		for (pcdLdr = pCD->transientLeader;
+			pcdLdr; 
+				pcdLdr = pcdLdr->transientLeader)
+		{
+		    bLeaderRestacked |= BumpPrimaryToBottom (pcdLdr);
+		}
+	    }
+
+	}
+
 	/*
 	 * If this is a transient window then put it below its
 	 * sibling transient windows.
@@ -353,7 +519,7 @@ void Do_Lower (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 
 	if (dirtyStackEntry)
 	{
-	    /*
+	    /* 
 	     * If lowering a window in the same family as the dirty
 	     * transient window, then just restack before lowering.
 	     * Else, restore the dirty transient in place before
@@ -388,7 +554,7 @@ void Do_Lower (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 		MoveEntryInList (pWS, &pcdLeader->clientEntry, True /*above*/,
 		    pStackEntry);
 	    }
-	    else if (restackTransients)
+	    else if ((restackTransients) || (bLeaderRestacked))
 	    {
 		RestackTransients (pCD);
 	    }
@@ -405,7 +571,7 @@ void Do_Lower (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 		MoveEntryInList (pWS, &pcdLeader->clientEntry,
 		    False /*on bottom*/, (ClientListEntry *) NULL);
 	    }
-	    else if (restackTransients)
+	    else if ((restackTransients) || (bLeaderRestacked))
 	    {
 		RestackTransients (pCD);
 	    }
@@ -413,7 +579,6 @@ void Do_Lower (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
     }
 
 } /* END OF FUNCTION Do_Lower */
-
 
 
 /*************************************<->*************************************
@@ -492,7 +657,9 @@ Boolean F_Circle_Down (String args, ClientData *pCD, XEvent *event)
 		     * on the screen.  Lower the window.
 		     */
 
+		    wmGD.bSuspendSecondaryRestack = True;
 		    F_Lower (NULL, pcdNext, (XEvent *) NULL);
+		    wmGD.bSuspendSecondaryRestack = False;
 		    break;
 		}
 	    }
@@ -503,7 +670,6 @@ Boolean F_Circle_Down (String args, ClientData *pCD, XEvent *event)
     return (True);
 
 } /* END OF FUNCTION F_Circle_Down */
-
 
 
 /*************************************<->*************************************
@@ -582,7 +748,9 @@ Boolean F_Circle_Up (String args, ClientData *pCD, XEvent *event)
 		     * window on the screen.  Raise the window.
 		     */
 
+		    wmGD.bSuspendSecondaryRestack = True;
 		    F_Raise (NULL, pcdNext, (XEvent *) NULL);
+		    wmGD.bSuspendSecondaryRestack = False;
 		    break;
 		}
 	    }
@@ -596,7 +764,7 @@ Boolean F_Circle_Up (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Circle_Up */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Focus_Color (args, pCD, event)
@@ -637,7 +805,7 @@ Boolean F_Focus_Color (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Focus_Color */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Exec (args, pCD, event)
@@ -652,48 +820,41 @@ Boolean F_Focus_Color (String args, ClientData *pCD, XEvent *event)
 
 Boolean F_Exec (String args, ClientData *pCD, XEvent *event)
 {
-    int   status;
     int   pid;
-    int   w;
-    void (*intStat) (int);
-    void (*quitStat) (int);
-    void (*chldStat) (int);
     char *shell;
     char *shellname;
 
 
     /* make sure the f.exec command runs on the right display. */
     if (wmGD.pActiveSD->displayString)
-      {
-	putenv(wmGD.pActiveSD->displayString);
-      }
-
-    /* For now use only for non WSM code.  May integrate to WSM later. */
-    /*
-     * Disable SIGCHLD while we wait for this child to exit, otherwise
-     * we will go into the ChildProcSignalHandler and will never get the
-     * correct child pid in the while loop below. pgw@ixi 30-5-95 IBIS 20585.
-     *
-     * Moved before fork() to avoid race condition.
-     * Change handler to SIG_DFL, SIG_IGN causes bug. paulsh@sequent 31-08-95.
-     */
-    chldStat = signal (SIGCHLD, SIG_DFL);
-
+	{
+		putenv(wmGD.pActiveSD->displayString);
+	}
+    
     /*
      * Fork a process to exec a shell to run the specified command:
      */
-
     if ((pid = vfork ()) == 0)
     {
 
 	setsid();
 
 	/*
-	 * Exec the command using $MWMSHELL if set or
+	 * Clean up window manager resources.
+	 * The X file descriptor should be automatically closed.
+	 */
+
+	/*
+	 * Fix up signal handling.
+	 */
+	RestoreDefaultSignalHandlers ();
+
+	/*
+	 * Exec the command using $WMSHELL if set or 
 	 * $SHELL if set and $MWMSHELL not set or sh.
 	 */
 
-        if (((shell = getenv ("MWMSHELL")) != NULL) ||
+        if (((shell = getenv ("WMSHELL")) != NULL) ||
 	    ((shell = getenv ("SHELL")) != NULL))
 
 	{
@@ -701,7 +862,7 @@ Boolean F_Exec (String args, ClientData *pCD, XEvent *event)
 	    if (shellname == NULL)
 	    {
 		/*
-		If the shell pathname obtained from SHELL or MWMSHELL does not
+		If the shell pathname obtained from SHELL or WMSHELL does not
 		have a "/" in the path and if the user expects this shell to be
 		obtained using the PATH variable rather than the current
 		directory, then we must call execlp and not execl
@@ -720,8 +881,7 @@ Boolean F_Exec (String args, ClientData *pCD, XEvent *event)
 	 * There is no SHELL environment variable or the first execl failed.
 	 * Try /bin/sh .
 	 */
-        execl ("/bin/sh", "sh", "-c", args, NULL);
-
+     execl ("/bin/sh", "sh", "-c", args, NULL);
 
 	/*
 	 * Error - command could not be exec'ed.
@@ -730,32 +890,11 @@ Boolean F_Exec (String args, ClientData *pCD, XEvent *event)
 	_exit (127);
     }
 
-    else if (pid == -1)
-      return(True);
+    else if (pid == -1) return(True);
 
     /*
-     * Have the window manager wait for the shell to complete.
+     * Don't need to wait because WSM sets SIGCLD handler
      */
-
-    intStat = signal (SIGINT, SIG_IGN);
-    quitStat = signal (SIGQUIT, SIG_IGN);
-
-    while ((w = wait (&status)) != pid && (w != -1));
-
-    /*
-     * Currently the only purpose for setting the local variable "status"
-     * here is as a convenience for setting break points or querying the
-     * value of "status" when using a debugger.
-     * Otherwise the value of "status" is unused beyond this point.
-     */
-    if (w == -1)
-    {
-	status = -1;
-    }
-
-    signal (SIGINT, intStat);
-    signal (SIGQUIT, quitStat);
-    signal (SIGCHLD, chldStat);
 
     /*
      * Restore original DISPLAY environment variable value
@@ -763,17 +902,12 @@ Boolean F_Exec (String args, ClientData *pCD, XEvent *event)
      */
 
     if(wmGD.pActiveSD->displayString &&
-       wmGD.displayString)
-    {
-	putenv(wmGD.displayString);
-    }
+       wmGD.displayString) putenv(wmGD.displayString);
 
-
-    return (True);
+    return True;
 
 
 } /* END OF FUNCTION F_Exec */
-
 
 
 /*************************************<->*************************************
@@ -798,13 +932,13 @@ Boolean F_Quit_Mwm (String args, ClientData *pCD, XEvent *event)
     {
 	Do_Quit_Mwm(False);
     }
-
+    
     return (False);
 
 } /* END OF FUNCTION F_Quit_Mwm */
 
 
-
+
 /*************************************<->*************************************
  *
  *  Do_Quit_Mwm (diedOnRestart)
@@ -812,7 +946,7 @@ Boolean F_Quit_Mwm (String args, ClientData *pCD, XEvent *event)
  *
  *  Description:
  *  -----------
- *  Callback to do the f.quit_mwm function.
+ *  Callback to do the f.quit_wm function.
  *
  *************************************<->***********************************/
 
@@ -841,7 +975,7 @@ void Do_Quit_Mwm (Boolean diedOnRestart)
 		{
 		    if (pNextEntry->type == NORMAL_STATE)
 		    {
-			if (!(pNextEntry->pCD->clientFlags &
+			if (!(pNextEntry->pCD->clientFlags & 
 			      CLIENT_WM_CLIENTS))
 			{
 			    ReBorderClient (pNextEntry->pCD, diedOnRestart);
@@ -850,15 +984,14 @@ void Do_Quit_Mwm (Boolean diedOnRestart)
 		    pNextEntry = pNextEntry->prevSibling;
 		}
 
-		XDeleteProperty(DISPLAY, wmGD.Screens[scr].rootWindow,
-				wmGD.xa_MWM_INFO);
 	    }
 	}
-	ResignFromSM();
+
+	    ResignFromSM();
         XSync (DISPLAY, False);
         XCloseDisplay (DISPLAY);
     }
-
+    
     if(diedOnRestart)
     {
 	exit (WM_ERROR_EXIT_VALUE);
@@ -900,8 +1033,10 @@ void ReBorderClient (ClientData *pCD, Boolean reMapClient)
 	    (!(reMapClient)))
         {
 	    XUnmapWindow (DISPLAY, pCD->iconWindow);
-	    XReparentWindow (DISPLAY, pCD->iconWindow,
-		ROOT_FOR_CLIENT(pCD), pCD->iconX, pCD->iconY);
+
+	    XReparentWindow (DISPLAY, pCD->iconWindow, 
+		ROOT_FOR_CLIENT(pCD), pCD->pWsList->iconX, 
+		pCD->pWsList->iconY);
         }
 
 	if (!(reMapClient))
@@ -913,20 +1048,12 @@ void ReBorderClient (ClientData *pCD, Boolean reMapClient)
 	    }
 	    else
 	    {
-		if(wmGD.positionIsFrame)
-		{
 		    CalculateGravityOffset (pCD, &xoff, &yoff);
 		    x = pCD->clientX - xoff;
 		    y = pCD->clientY - yoff;
-		}
-		else
-		{
-		    x = pCD->clientX;
-		    y = pCD->clientY;
-		}
 	    }
 	    XUnmapWindow(DISPLAY, pCD->clientFrameWin);
-	    XReparentWindow (DISPLAY, pCD->client,
+	    XReparentWindow (DISPLAY, pCD->client, 
 			     ROOT_FOR_CLIENT(pCD), x, y);
 	}
 	else
@@ -947,7 +1074,7 @@ void ReBorderClient (ClientData *pCD, Boolean reMapClient)
 	    windowChanges.x = x;
 	    windowChanges.y = y;
 	    windowChanges.border_width = pCD->xBorderWidth;
-	    XConfigureWindow (DISPLAY, pCD->client,
+	    XConfigureWindow (DISPLAY, pCD->client, 
 			      CWBorderWidth | CWX | CWY, &windowChanges);
 	}
 
@@ -962,7 +1089,6 @@ void ReBorderClient (ClientData *pCD, Boolean reMapClient)
     }
 
 } /* END OF FUNCTION ReBorderClient */
-
 
 
 /*************************************<->*************************************
@@ -1001,7 +1127,7 @@ Boolean F_Focus_Key (String args, ClientData *pCD, XEvent *event)
 
 } /* END OF FUNCTION F_Focus_Key */
 
-
+
 /*************************************<->*************************************
  *
  *  FindSomeReasonableClient
@@ -1009,8 +1135,8 @@ Boolean F_Focus_Key (String args, ClientData *pCD, XEvent *event)
  *  Description:
  *  -----------
  *  Find a client, any client to set the focus to, return client or NULL.
- *  This code is ripped off from AutoResetKeyFocus().
- *
+ *  This code is ripped off from AutoResetKeyFocus(). 
+ *  
  *************************************<->***********************************/
 
 static Window FindSomeReasonableClient(void)
@@ -1037,23 +1163,24 @@ static Window FindSomeReasonableClient(void)
 	{
 	    if ((pNextEntry->type != MINIMIZED_STATE) &&
 	        (pCD->clientState != MINIMIZED_STATE) &&
+            (ClientInWorkspace (ACTIVE_WS, pCD)) &&
 	        (pCD != pcdNoFocus))
-	    {
-	        if (pCD->transientChildren)
-	        {
-		    pcdFocus = FindLastTransientTreeFocus (pCD, pcdNoFocus);
-	        }
-	        else
-	        {
-		    pcdFocus = pCD;
-	        }
-	        if (pcdFocus &&
-		    ((pcdLastFocus == NULL) ||
-		     (pcdFocus->focusPriority > pcdLastFocus->focusPriority)))
-	        {
-		    pcdLastFocus = pcdFocus;
-	        }
-	    }
+			{
+				if (pCD->transientChildren)
+				{
+				pcdFocus = FindLastTransientTreeFocus (pCD, pcdNoFocus);
+				}
+				else
+				{
+				pcdFocus = pCD;
+				}
+				if (pcdFocus &&
+				((pcdLastFocus == NULL) ||
+				 (pcdFocus->focusPriority > pcdLastFocus->focusPriority)))
+				{
+				pcdLastFocus = pcdFocus;
+				}
+			}
 	}
 	pNextEntry = pNextEntry->nextSibling;
     }
@@ -1062,8 +1189,9 @@ static Window FindSomeReasonableClient(void)
      * Set the focus window if one is found
      */
 
-    if (pcdLastFocus)
-      focusWindow = pcdLastFocus->client;
+
+    if(pcdLastFocus && ClientInWorkspace (ACTIVE_WS, pcdLastFocus))
+    	focusWindow = pcdLastFocus->client;
 
     /*
      * If a client window could not be found, then just put focus
@@ -1072,20 +1200,23 @@ static Window FindSomeReasonableClient(void)
 
     if (focusWindow == (Window) NULL)
     {
-	pNextEntry = ACTIVE_PSD->clientList;
+		pNextEntry = ACTIVE_PSD->clientList;
 
-	while (pNextEntry)
-	{
-	    pCD = pNextEntry->pCD;
+		while (pNextEntry)
+		{
+	    	pCD = pNextEntry->pCD;
 
-	    if ((pNextEntry->type == MINIMIZED_STATE) ||
-	        (pCD->clientState == MINIMIZED_STATE))
-	    {
-		focusWindow = ICON_FRAME_WIN(pCD);
-		break;
-	    }
-	    pNextEntry = pNextEntry->nextSibling;
-	}
+			if (ClientInWorkspace (ACTIVE_WS, pCD))
+			{
+				if ((pNextEntry->type == MINIMIZED_STATE) ||
+					(pCD->clientState == MINIMIZED_STATE))
+				{
+					focusWindow = ICON_FRAME_WIN(pCD);
+					break;
+				}
+			}
+	    	pNextEntry = pNextEntry->nextSibling;
+		}
     }
 
     return (focusWindow);
@@ -1094,7 +1225,7 @@ static Window FindSomeReasonableClient(void)
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  Do_Focus_Key (pCD, focusTime, flags)
@@ -1126,7 +1257,10 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
     wmGD.replayEnterEvent = False;
 
     pcdFocus = pCD;
-    if (pCD)
+    /* 
+     * Make sure the client is in the current workspace
+     */
+    if((pCD) && (ClientInWorkspace (ACTIVE_WS, pCD)))
     {
 	if (pCD->clientState == MINIMIZED_STATE)
 	{
@@ -1182,11 +1316,11 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
 	    }
 
 	    /*
-	     * !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!
+	     * !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  
 	     * We must look at why FindTransientFocus is
 	     * returning a NULL pcd.  The old code simply set
 	     *	focusWindow = pcdFocus->client;
-	     * !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!
+	     * !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  !!!  
 	     *
 	     * 11/26/96 rswiston - In tracking down CDExc22816, we
 	     * discovered that pCD could get tricked into thinking
@@ -1288,9 +1422,9 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
 
 	      /* this window has WM_TAKE_FOCUS set and InputField false. */
 	      /* just send a message.                                    */
-	      SendClientMsg (pcdFocus->client,
+	      SendClientMsg (pcdFocus->client, 
 			     (long) wmGD.xa_WM_PROTOCOLS,
-			     (long) wmGD.xa_WM_TAKE_FOCUS,
+			     (long) wmGD.xa_WM_TAKE_FOCUS, 
 			     focusTime, NULL, 0);
 	    }
 	    else
@@ -1302,9 +1436,9 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
 		   * Locally Active Input Model - Send a take focus message to the client.
 		   */
 
-		  SendClientMsg (pcdFocus->client,
+		  SendClientMsg (pcdFocus->client, 
 				 (long) wmGD.xa_WM_PROTOCOLS,
-				 (long) wmGD.xa_WM_TAKE_FOCUS,
+				 (long) wmGD.xa_WM_TAKE_FOCUS, 
 				 focusTime, NULL, 0);
 	        }
 
@@ -1333,12 +1467,17 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
 		   /* user clicked on the frame but we don't want the focus */
 		   /* set it to the client's frame */
 		   XSetInputFocus (DISPLAY, pcdFocus->clientBaseWin,
-				RevertToPointerRoot, CurrentTime);
-		  }
-                  else
+				RevertToPointerRoot, focusTime);
+		  } else if ( !(flags & CLIENT_AREA_FOCUS) &&
+		       !(pcdFocus->protocolFlags & PROTOCOL_WM_TAKE_FOCUS) &&
+		        pcdFocus->inputFocusModel
+		     )
 		  {
 		    XSetInputFocus (DISPLAY, focusWindow,
-				      RevertToParent, CurrentTime);
+				    RevertToPointerRoot, focusTime);
+		  } else {
+		    XSetInputFocus (DISPLAY, focusWindow,
+				      RevertToParent, focusTime);
 		  }
 		}
 		else
@@ -1364,6 +1503,70 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
 } /* END OF FUNCTION Do_Focus_Key */
 
 
+/***********************<->*************************************
+ *
+ *  F_Goto_Workspace (args, pCD, event)
+ *
+ *  Description:
+ *  -----------
+ *  This is the window manager function handler for switching
+ *  to another workspace by name.
+ *
+ *  Inputs:
+ *  ------
+ *  args = action function and arguments
+ *
+ *  pCD = pointer to the ClientData
+ *
+ *  event = X event that invoked the function (key, button, or menu/NULL)
+ *
+ *  Outputs:
+ *  -------
+ *  Always False
+ *
+ *  Comments:
+ *  -------
+ ******************************<->***********************************/
+Boolean
+F_Goto_Workspace (String args, ClientData *pCD, XEvent *event)
+{
+    WmScreenData *pSD = ACTIVE_PSD;
+    int iwsx;
+    XmString xms;
+
+    /* 
+     * Compare argument against both resource name 
+     * and workspace title, take the first match.
+     */
+    xms = XmStringCreate (args, XmFONTLIST_DEFAULT_TAG);
+    for (iwsx = 0; iwsx < pSD->numWorkspaces; iwsx++)
+    {
+	if (!strcmp(pSD->pWS[iwsx].name, args) ||
+	    XmStringCompare (xms, pSD->pWS[iwsx].title))
+	{
+	    break;
+	}
+    }
+
+    XmStringFree (xms);
+
+    /* check bounds */
+    if (iwsx >= pSD->numWorkspaces)
+    {
+	Warning (((char *)GETMESSAGE(26, 4, 
+		"Invalid workspace name specified for f.goto_workspace")));
+    }
+    else
+    {
+	ChangeToWorkspace (&pSD->pWS[iwsx]);
+
+    }
+
+    return (False);
+}  /* END OF FUNCTION F_Goto_Workspace */
+
+
+
 /******************************<->*************************************
  *
  *  F_Next_Key (args, pCD, event)
@@ -1387,16 +1590,35 @@ void Do_Focus_Key (ClientData *pCD, Time focusTime, long flags)
 
 Boolean F_Next_Key (String args, ClientData *pCD, XEvent *event)
 {
+#ifdef ROOT_ICON_MENU
+    Boolean focused = False;
+#endif /*  ROOT_ICON_MENU */
     if (wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_EXPLICIT)
     {
+#ifdef ROOT_ICON_MENU
+	focused = 
+#endif /*  ROOT_ICON_MENU */
 	FocusNextWindow ((unsigned long)args,
 			 GetFunctionTimestamp ((XButtonEvent *)event));
+#ifdef ROOT_ICON_MENU
+        if (focused && wmGD.iconClick &&
+            event && event->type == KeyPress &&
+            wmGD.nextKeyboardFocus &&
+            wmGD.nextKeyboardFocus->clientState == MINIMIZED_STATE &&
+            !P_ICON_BOX(wmGD.nextKeyboardFocus))
+        {
+            /*
+             * Post system menu from the icon
+             */
+            F_Post_SMenu (args, wmGD.nextKeyboardFocus, event);
+            return (False);
+        }
+#endif /*  ROOT_ICON_MENU */
     }
 
     return (True);
 
 } /* END OF FUNCTION F_Next_Key */
-
 
 
 /*************************************<->*************************************
@@ -1467,10 +1689,30 @@ Boolean F_Prev_Cmap (String args, ClientData *pCD, XEvent *event)
 
 Boolean F_Prev_Key (String args, ClientData *pCD, XEvent *event)
 {
+#ifdef ROOT_ICON_MENU
+    Boolean focused = False;
+#endif /*  ROOT_ICON_MENU */
     if (wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_EXPLICIT)
     {
+#ifdef ROOT_ICON_MENU
+	focused = 
+#endif /*  ROOT_ICON_MENU */
 	FocusPrevWindow ((unsigned long)args,
 			    GetFunctionTimestamp ((XButtonEvent *)event));
+#ifdef ROOT_ICON_MENU
+        if (focused && wmGD.iconClick &&
+            event && event->type == KeyPress &&
+            wmGD.nextKeyboardFocus &&
+            wmGD.nextKeyboardFocus->clientState == MINIMIZED_STATE &&
+            !P_ICON_BOX(wmGD.nextKeyboardFocus))
+        {
+            /*
+             * Post system menu from the icon
+             */
+            F_Post_SMenu (args, wmGD.nextKeyboardFocus, event);
+            return (False);
+        }
+#endif /*  ROOT_ICON_MENU */
 
     }
 
@@ -1499,7 +1741,7 @@ Boolean F_Prev_Key (String args, ClientData *pCD, XEvent *event)
  *
  *************************************<->***********************************/
 
-Boolean F_Pass_Key (String args, ClientData *pCD, XEvent *event)
+Boolean F_Pass_Key(String args, ClientData *pCD, XEvent *event)
 
 {
     if (wmGD.passKeysActive)
@@ -1525,7 +1767,7 @@ Boolean F_Pass_Key (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Pass_Key */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Maximize (args, pCD, event)
@@ -1578,7 +1820,7 @@ Boolean F_Menu (String args, ClientData *pCD, XEvent *event)
     WmScreenData *pSD;
 
 
-    if (event &&
+    if (event && 
 	((event->type == ButtonPress) || (event->type == ButtonRelease)))
     {
         button = event->xbutton.button;
@@ -1588,8 +1830,30 @@ Boolean F_Menu (String args, ClientData *pCD, XEvent *event)
 	{
 	    flags |= POST_TRAVERSAL_ON;
 	}
+	/*
+	 * Root menu, if posted with button press, then 
+	 * set up to handle root menu click to make the menu
+	 * sticky.
+	 */
+	else if (wmGD.rootButtonClick && (event->type == ButtonPress))
+	{
+
+	    if (wmGD.bReplayedButton)
+	    {
+		/* This button was replayed, it most likely dismissed
+		   a previous sticky menu, don't post a menu here */
+		return (False);
+	    }
+
+	    wmGD.checkHotspot = True;
+	    wmGD.hotspotRectangle.x = x - wmGD.moveThreshold/2;
+	    wmGD.hotspotRectangle.y = y - wmGD.moveThreshold/2;
+	    wmGD.hotspotRectangle.width = wmGD.moveThreshold;
+	    wmGD.hotspotRectangle.height = wmGD.moveThreshold;
+	}
+
     }
-    else if (event &&
+    else if (event && 
 	((event->type == KeyPress) || (event->type == KeyRelease)))
     {
         button = NoButton;
@@ -1599,7 +1863,7 @@ Boolean F_Menu (String args, ClientData *pCD, XEvent *event)
     else
     {
 	/*
-	 * A button or key event must be used to post a menu using this
+	 * A button or key event must be used to post a menu using this 
 	 * function.
 	 */
 
@@ -1616,7 +1880,7 @@ Boolean F_Menu (String args, ClientData *pCD, XEvent *event)
 	{
 	    menuContext = F_CONTEXT_MAXIMIZE;
 	}
-	else
+	else 
 	{
 	    menuContext = F_CONTEXT_ICON;
 	}
@@ -1644,7 +1908,7 @@ Boolean F_Menu (String args, ClientData *pCD, XEvent *event)
      */
 
     pSD = (pCD) ? PSD_FOR_CLIENT(pCD) : ACTIVE_PSD;
-    if ((menuSpec = MAKE_MENU (pSD, pCD, args, menuContext,
+    if ((menuSpec = MakeMenu (pSD, args, menuContext, 
 			      menuContext, (MenuItem *) NULL, FALSE)) != NULL)
     {
         PostMenu (menuSpec, pCD, x, y, button, menuContext, flags, event);
@@ -1654,7 +1918,7 @@ Boolean F_Menu (String args, ClientData *pCD, XEvent *event)
 
 } /* END OF FUNCTION F_Menu */
 
-
+
 /*************************************<->*************************************
  *
  *  F_Minimize (args, pCD, event)
@@ -1678,7 +1942,7 @@ Boolean F_Minimize (String args, ClientData *pCD, XEvent *event)
 	 * If the window is a transient then minimize the entire transient
 	 * tree including the transient leader.
 	 */
-
+	
 	pcdLeader = (pCD->transientLeader) ?
 					FindTransientTreeLeader (pCD) : pCD;
 	if (pcdLeader->clientFunctions & MWM_FUNC_MINIMIZE)
@@ -1694,7 +1958,7 @@ Boolean F_Minimize (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Minimize */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Move (args, pCD, event)
@@ -1720,7 +1984,7 @@ Boolean F_Move (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Move */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Next_Cmap (args, pCD, event)
@@ -1765,7 +2029,7 @@ Boolean F_Next_Cmap (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Next_Cmap */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Nop (args, pCD, event)
@@ -1785,7 +2049,7 @@ Boolean F_Nop (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Nop */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Normalize (args, pCD, event)
@@ -1848,11 +2112,14 @@ Boolean F_Normalize_And_Raise (String args, ClientData *pCD, XEvent *event)
 				GetEventInverseMask(event));
 
             /* Raise the window and set the keyboard focus to the window */
-            F_Raise (NULL, pCD, (XEvent *)NULL);
+	    wmGD.bSuspendSecondaryRestack = True;
+        F_Raise (NULL, pCD, (XEvent *)NULL);
+	    wmGD.bSuspendSecondaryRestack = False;
+
 	    if (wmGD.raiseKeyFocus)
 	    {
 		F_Focus_Key (NULL, pCD,
-			     (event
+			     (event 
 			      ? ((XEvent *)event)
 			      : ((XEvent *)NULL)));
 	    }
@@ -1889,8 +2156,11 @@ Boolean F_Restore (String args, ClientData *pCD, XEvent *event)
 	 * If current state is MAXIMIZED state then just go to NORMAL state,
 	 * otherwise (you are in MINIMIZED state) return to previous state.
 	 */
-
-	if (pCD->clientState == MAXIMIZED_STATE)
+	if (pCD->fullScreen && (pCD->clientState != MINIMIZED_STATE))
+	{
+		ConfigureEwmhFullScreen(pCD,False);
+	}
+	else if (pCD->clientState == MAXIMIZED_STATE)
 	{
 	    SetClientStateWithEventMask (pCD, NORMAL_STATE,
 			    GetFunctionTimestamp ((XButtonEvent *)event),
@@ -1918,7 +2188,6 @@ Boolean F_Restore (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Restore */
 
 
-
 /*************************************<->*************************************
  *
  *  F_Restore_And_Raise (args, pCD, event)
@@ -1934,7 +2203,7 @@ Boolean F_Restore (String args, ClientData *pCD, XEvent *event)
 Boolean F_Restore_And_Raise (String args, ClientData *pCD, XEvent *event)
 {
     int newState;
-
+    
     if (pCD)
     {
         if (pCD->clientState == MINIMIZED_STATE)
@@ -1962,11 +2231,14 @@ Boolean F_Restore_And_Raise (String args, ClientData *pCD, XEvent *event)
 	    F_Restore (NULL, pCD, event);
 
             /* Raise the window and set the keyboard focus to the window */
-            F_Raise (NULL, pCD, (XEvent *)NULL);
+	    wmGD.bSuspendSecondaryRestack = True;
+        F_Raise (NULL, pCD, (XEvent *)NULL);
+	    wmGD.bSuspendSecondaryRestack = False;
+
 	    if (wmGD.raiseKeyFocus)
 	    {
 		F_Focus_Key (NULL, pCD,
-			     (event
+			     (event 
 			      ? ((XEvent *)event)
 			      : ((XEvent *)NULL)));
 	    }
@@ -1980,7 +2252,7 @@ Boolean F_Restore_And_Raise (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Restore_And_Raise */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Pack_Icons (args, pCD, event)
@@ -1995,7 +2267,7 @@ Boolean F_Restore_And_Raise (String args, ClientData *pCD, XEvent *event)
 
 Boolean F_Pack_Icons (String args, ClientData *pCD, XEvent *event)
 {
-
+    
     IconBoxData *pIBD;
 
     if (ACTIVE_PSD->useIconBox)
@@ -2038,61 +2310,6 @@ Boolean F_Pack_Icons (String args, ClientData *pCD, XEvent *event)
 
 /*************************************<->*************************************
  *
- *  F_Post_RMenu (args, pCD, event)
- *
- *
- *  Description:
- *  -----------
- *  This is the window manager function handler for posting the
- *  root window menu.
- *  This function can only be invoked by a key event.
- *
- *************************************<->***********************************/
-
-Boolean F_Post_RMenu (String args, ClientData *pCD, XEvent *event)
-{
-    MenuSpec    *rootMenu;
-    /* unsigned int button = NoButton; */ /* unused variable */
-    int          x, y;
-    long         flags = POST_AT_XY;
-    Window       rwin, cwin;
-    int          winx, winy;
-    unsigned int mask;
-
-
-    if ((event->type == KeyPress) || (event->type == KeyRelease))
-      {
-
-	/* Find the root menu spec */
-	for (rootMenu = ACTIVE_PSD->menuSpecs;
-	     rootMenu != (MenuSpec *) NULL;
-	     rootMenu = rootMenu->nextMenuSpec)
-	  {
-	    if (strcmp(rootMenu->name, ACTIVE_PSD->rootMenu) == 0)
-	      break;
-	  }
-
-	/* If we couldn't find the root menu, then do nothing. */
-	if (rootMenu == (MenuSpec *) NULL)
-	  return (False);
-
-	else
-    	  {
-	    XQueryPointer(DISPLAY, ACTIVE_ROOT,
-			  &rwin, &cwin, &x, &y, &winx, &winy, &mask);
-
-	    PostMenu (rootMenu, NULL, x, y, NoButton, F_CONTEXT_ROOT,
-		      flags, event);
-	  }
-      }
-
-    return (False);
-
-} /* END OF FUNCTION F_Post_RMenu */
-
-
-/*************************************<->*************************************
- *
  *  F_Post_SMenu (args, pCD, event)
  *
  *
@@ -2121,8 +2338,12 @@ Boolean F_Post_SMenu (String args, ClientData *pCD, XEvent *event)
 	 * Determine whether the keyboard is posting the menu and post
 	 * the menu at an appropriate place.
          */
-
-	if (pCD->clientState == NORMAL_STATE)
+	if(pCD->fullScreen && (pCD->clientState != MINIMIZED_STATE))
+	{
+		/* F_Restore also restores full screen clients to previous state */
+		menuContext = F_CONTEXT_MAXIMIZE;
+	}
+	else if (pCD->clientState == NORMAL_STATE)
 	{
 	    menuContext = F_CONTEXT_NORMAL;
 	}
@@ -2130,7 +2351,7 @@ Boolean F_Post_SMenu (String args, ClientData *pCD, XEvent *event)
 	{
 	    menuContext = F_CONTEXT_MAXIMIZE;
 	}
-	else
+	else 
 	{
 	    menuContext = F_CONTEXT_ICON;
 	}
@@ -2171,13 +2392,28 @@ Boolean F_Post_SMenu (String args, ClientData *pCD, XEvent *event)
 	}
 	else if (event->type == ButtonPress)
 	{
-	    PostMenu (pCD->systemMenuSpec, pCD,
+	    /*
+	     * Root menu, if posted with button press, then 
+	     * set up to handle root menu click to make the menu
+	     * sticky.
+	     */
+	    if (wmGD.rootButtonClick && (!wmGD.checkHotspot))
+	    {
+		wmGD.checkHotspot = True;
+		wmGD.hotspotRectangle.x = 
+			    event->xbutton.x_root - wmGD.moveThreshold/2;
+		wmGD.hotspotRectangle.y = 
+			    event->xbutton.y_root - wmGD.moveThreshold/2;
+		wmGD.hotspotRectangle.width = wmGD.moveThreshold;
+		wmGD.hotspotRectangle.height = wmGD.moveThreshold;
+	    }
+	    PostMenu (pCD->systemMenuSpec, pCD, 
 		event->xbutton.x_root, event->xbutton.y_root,
 	  	event->xbutton.button, menuContext, POST_AT_XY, event);
 	}
 	else if (event->type == ButtonRelease)
 	{
-	    PostMenu (pCD->systemMenuSpec, pCD,
+	    PostMenu (pCD->systemMenuSpec, pCD, 
 		event->xbutton.x_root, event->xbutton.y_root,
 	  	event->xbutton.button, menuContext,
 		POST_AT_XY | POST_TRAVERSAL_ON, event);
@@ -2187,7 +2423,6 @@ Boolean F_Post_SMenu (String args, ClientData *pCD, XEvent *event)
     return (False);
 
 } /* END OF FUNCTION F_PostSMenu */
-
 
 
 /*************************************<->*************************************
@@ -2226,7 +2461,11 @@ Boolean F_Kill (String args, ClientData *pCD, XEvent *event)
 		SendClientMsg (pCD->client, (long) wmGD.xa_WM_PROTOCOLS,
 		    (long) wmGD.xa_WM_DELETE_WINDOW, CurrentTime, NULL, 0);
 	    }
-	    if (do_save_yourself)
+	    /* TBD: HP does not want to send a client message for both
+	     * delete_window AND save_yourself.  The current OSF patch
+		 * did just that.  This "else if" returns to the behavior of 2.01
+	     */
+        else if (do_save_yourself)
 	    {
 		/*
 		 * Send a WM_SAVE_YOURSELF message and wait for a change to
@@ -2234,7 +2473,7 @@ Boolean F_Kill (String args, ClientData *pCD, XEvent *event)
 		 * !!! button and key input should be kept from the window !!!
 		 */
 
-		if (AddWmTimer (TIMER_QUIT,
+		if (AddWmTimer (TIMER_QUIT, 
 		    (unsigned long) wmGD.quitTimeout, pCD))
 		{
 		    SendClientMsg (pCD->client, (long) wmGD.xa_WM_PROTOCOLS,
@@ -2254,6 +2493,73 @@ Boolean F_Kill (String args, ClientData *pCD, XEvent *event)
 
 } /* END OF FUNCTION F_Kill */
 
+/*************************************<->*************************************
+ *
+ *  F_Marquee_Selection (args, pCD, event)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This is the window manager function handler for selecting 
+ *  non-window manager objects on the root window.
+ *
+ *************************************<->***********************************/
+
+Boolean F_Marquee_Selection (String args, ClientData *pCD, XEvent *event)
+{
+    if (!pCD)
+    {
+	/*
+	 * This function only valid in root context
+	 */
+	StartMarqueeSelect (ACTIVE_PSD, event);
+	HandleMarqueeSelect (ACTIVE_PSD, event);
+    }
+
+    return (False);
+
+} /* END OF FUNCTION F_Marquee_Selection */
+
+/*************************************<->*************************************
+ *
+ *  RefreshByClearing (win)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Recursively refresh this window and its children by doing
+ *  XClearAreas
+ *
+ *************************************<->***********************************/
+static void
+RefreshByClearing (Window win)
+{
+    Status status;
+    int i;
+    Window root, parent;
+    unsigned int nchildren;
+    Window *winChildren;
+
+    /* clear this window */
+    XClearArea(DISPLAY, win, 0, 0, 0, 0, True);
+
+    /* find any children and clear them, too */
+    status = XQueryTree(DISPLAY, win, &root, &parent, &winChildren,
+		    &nchildren);
+    if (status != 0)
+    {
+	/* recurse for each child window */
+	for (i=0; i<nchildren; ++i) 
+        {
+	    RefreshByClearing(winChildren[i]);
+	}
+
+	/* clean up */
+	if (nchildren > 0) 
+	    XFree((char *)winChildren);
+    }
+}
+
 
 /*************************************<->*************************************
  *
@@ -2271,25 +2577,33 @@ Boolean F_Refresh (String args, ClientData *pCD, XEvent *event)
 {
     Window win;
 
-			 /* default background_pixmap is None */
+    if (wmGD.refreshByClearing)
+    {
+	RefreshByClearing (ACTIVE_ROOT);
+    }
+    else
+    {
+
+	/* default background_pixmap is None */
     win = XCreateWindow (DISPLAY,
 			 ACTIVE_ROOT, 0, 0,
-	                 (unsigned int) DisplayWidth (DISPLAY,
+	                 (unsigned int) DisplayWidth (DISPLAY, 
 			     ACTIVE_SCREEN),
-	                 (unsigned int) DisplayHeight (DISPLAY,
+	                 (unsigned int) DisplayHeight (DISPLAY, 
 			     ACTIVE_SCREEN),
-	                 0,
+	                 0, 
                          0,
 	                 InputOutput,
                          CopyFromParent,
-	                 0,
-			 (XSetWindowAttributes *)NULL);
+	                 0, 
+			 (XSetWindowAttributes *)NULL);   
 
     XMapWindow (DISPLAY, win);
     XDestroyWindow (DISPLAY, win);
+    }
     XFlush (DISPLAY);
 
-    return (True);
+    return True;
 
 } /* END OF FUNCTION F_Refresh */
 
@@ -2349,7 +2663,6 @@ Boolean F_Restart (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Restart */
 
 
-
 /*************************************<->*************************************
  *
  *  Do_Restart (dummy)
@@ -2366,7 +2679,6 @@ void Do_Restart (Boolean dummy)
     RestartWm (MWM_INFO_STARTUP_CUSTOM);
 
 } /* END OF FUNCTION Do_Restart */
-
 
 
 /*************************************<->*************************************
@@ -2395,17 +2707,17 @@ void RestartWm (long startupFlags)
     {
 	if(wmGD.Screens[scr].managed)
 	{
-
+	    
 	    /*
-	     * Set up the _MOTIF_WM_INFO property on the root window
+	     * Set up the _MOTIF_WM_INFO property on the root window 
 	     * to indicate a restart.
 	     */
-
+	    
 	    SetMwmInfo (wmGD.Screens[scr].rootWindow, startupFlags, 0);
 	    /*
 	     * Unmap client windows and reparent them to the root window.
 	     */
-
+	    
 	    pNextEntry = wmGD.Screens[scr].lastClient;
 	    while (pNextEntry)
 	    {
@@ -2415,7 +2727,7 @@ void RestartWm (long startupFlags)
 		    {
 			if (pNextEntry->pCD->clientState != MINIMIZED_STATE)
 			{
-			    XUnmapWindow (DISPLAY,
+			    XUnmapWindow (DISPLAY, 
 					  pNextEntry->pCD->clientFrameWin);
 			}
 		    }
@@ -2427,9 +2739,9 @@ void RestartWm (long startupFlags)
 		pNextEntry = pNextEntry->prevSibling;
 	    }
 	}
-
+	
     }
-
+    
     ResignFromSM();
 
     /*
@@ -2449,11 +2761,11 @@ void RestartWm (long startupFlags)
 
     execvp (*(wmGD.argv), wmGD.argv);
 
-    Warning ("Cannot restart the window manager");
+    Warning (((char *)GETMESSAGE(26, 1, 
+	"The window manager restart failed. The window manager program could not \
+	be found or could not be executed.")));
+
     Do_Quit_Mwm (True);
-
-
-
 } /* END OF FUNCTION RestartWm */
 
 
@@ -2491,8 +2803,9 @@ void DeFrameClient (ClientData *pCD)
         {
 	    XUnmapWindow (DISPLAY, pCD->iconWindow);
 	    XRemoveFromSaveSet (DISPLAY, pCD->iconWindow);
-	    XReparentWindow (DISPLAY, pCD->iconWindow,
-		ROOT_FOR_CLIENT(pCD), pCD->iconX, pCD->iconY);
+	    XReparentWindow (DISPLAY, pCD->iconWindow, 
+		ROOT_FOR_CLIENT(pCD), pCD->pWsList->iconX, 
+		pCD->pWsList->iconY);
         }
 
         if (pCD->maxConfig)
@@ -2502,17 +2815,9 @@ void DeFrameClient (ClientData *pCD)
         }
         else
         {
-	    if(wmGD.positionIsFrame)
-	    {
 		CalculateGravityOffset (pCD, &xoff, &yoff);
 		x = pCD->clientX - xoff;
 		y = pCD->clientY - yoff;
-	    }
-	    else
-	    {
-		x = pCD->clientX;
-		y = pCD->clientY;
-	    }
         }
 
 #ifndef UNMAP_ON_RESTART
@@ -2524,7 +2829,7 @@ void DeFrameClient (ClientData *pCD)
 	XUnmapWindow (DISPLAY, pCD->client);
 #endif
 	XRemoveFromSaveSet (DISPLAY, pCD->client);
-        XReparentWindow (DISPLAY, pCD->client,
+        XReparentWindow (DISPLAY, pCD->client, 
 	    ROOT_FOR_CLIENT(pCD), x, y);
 
 	if (pCD->transientChildren)
@@ -2578,7 +2883,7 @@ void DeFrameClient (ClientData *pCD)
 
 Boolean F_Send_Msg (String args, ClientData *pCD, XEvent *event)
 {
-    int i;
+    register int i;
 
 
     if (pCD && pCD->mwmMessagesCount)
@@ -2592,7 +2897,7 @@ Boolean F_Send_Msg (String args, ClientData *pCD, XEvent *event)
 	{
 	    if (pCD->mwmMessages[i] == (long)args)
 	    {
-		SendClientMsg (pCD->client, (long) wmGD.xa_MWM_MESSAGES,
+		SendClientMsg (pCD->client, (long) wmGD.xa_MWM_MESSAGES, 
 		    (long)args, CurrentTime, NULL, 0);
 		return (True);
 	    }
@@ -2604,7 +2909,7 @@ Boolean F_Send_Msg (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Send_Msg */
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Separator (args, pCD, event)
@@ -2626,8 +2931,23 @@ Boolean F_Separator (String args, ClientData *pCD, XEvent *event)
 
 static Boolean ForceRaiseWindow (ClientData *pcd)
 {
+#if 0
+    Window stackWindow;
+    WmScreenData *pSD = (ACTIVE_WS)->pSD;
+#endif
     XWindowChanges changes;
     Boolean restack = False;
+
+#if 0
+    if (pSD->clientList->type == MINIMIZED_STATE)
+    {
+	stackWindow = ICON_FRAME_WIN(pSD->clientList->pCD);
+    }
+    else
+    {
+	stackWindow = pSD->clientList->pCD->clientFrameWin;
+    }
+#endif
 
     /*
      * Windows did not raise on regular f.raise because the raise was
@@ -2641,7 +2961,7 @@ static Boolean ForceRaiseWindow (ClientData *pcd)
 }
 
 
-
+
 /*************************************<->*************************************
  *
  *  F_Raise (args, pCD, event)
@@ -2661,6 +2981,7 @@ Boolean F_Raise (String args, ClientData *pCD, XEvent *event)
     ClientListEntry *pStackEntry;
     String string = args;
     int flags = STACK_NORMAL;
+	WmWorkspaceData *pWS = ACTIVE_WS;
 
     if (string)
     {
@@ -2677,8 +2998,12 @@ Boolean F_Raise (String args, ClientData *pCD, XEvent *event)
 						  F_GROUP_ALL)))
 	    {
 		pNextEntry = pEntry->nextSibling;
+        if (ClientInWorkspace (pWS, pEntry->pCD))
+		{
+
 		Do_Raise (pEntry->pCD, pStackEntry, STACK_NORMAL);
 		pStackEntry = pEntry;
+        }
 	    }
 	}
 	/* process family stacking stuff */
@@ -2702,18 +3027,23 @@ Boolean F_Raise (String args, ClientData *pCD, XEvent *event)
 		}
 		index += len;
 	    }
+	    if (ClientInWorkspace (pWS, pCD))
+	    {
 	    Do_Raise (pCD, (ClientListEntry *) NULL, flags);
+	    }
 	}
     }
     else if (pCD)
     {
+	if (ClientInWorkspace (pWS, pCD))
+	{
 	Do_Raise (pCD, (ClientListEntry *) NULL, STACK_NORMAL);
+	}
     }
 
     return (True);
 
 } /* END OF FUNCTION F_Raise */
-
 
 
 /*************************************<->*************************************
@@ -2730,8 +3060,8 @@ Boolean F_Raise (String args, ClientData *pCD, XEvent *event)
  *  Inputs:
  *  ------
  *  pCD = pointer to the client data of the window (or icon) to be raised.
- *
- *  pStackEntry = pointer to client list entry for window that is to be
+ * 
+ *  pStackEntry = pointer to client list entry for window that is to be 
  *	above the raised window (if NULL window is raised to the top of the
  *	stack).
  *
@@ -2742,6 +3072,29 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
     Boolean restackTransients;
     ClientData *pcdLeader;
     WmWorkspaceData *pWS = ACTIVE_WS;
+    Boolean bLeaderRestacked;
+
+    if (ClientInWorkspace(pWS, pCD)  && 
+	(!pStackEntry || ClientInWorkspace (pWS, pStackEntry->pCD)))
+    {
+	/* 
+	 * Both clients are in the current workspace. Set
+	 * client indices so that the access macros work.
+	 */
+	SetClientWsIndex (pCD);
+	if (pStackEntry)
+	{
+	    SetClientWsIndex (pStackEntry->pCD);
+	}
+    }
+    else
+    {
+	/*
+	 * One or both of the clients are not in the current workspace
+	 * Do nothing.
+	 */
+	return;
+    }
 
     pcdLeader = (pCD->transientLeader) ? FindTransientTreeLeader (pCD) : pCD;
 
@@ -2755,7 +3108,7 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 	     !P_ICON_BOX(pcdLeader))
     {
         /*
-         * If a dirtyStackEntry exists, return it to its original place
+         * If a dirtyStackEntry exists, return it to its original place 
          * in the stack (for all stacking types)
          */
         if (dirtyStackEntry)
@@ -2785,15 +3138,57 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
 	{
 	    if (ACTIVE_PSD->clientList != &pcdLeader->iconEntry)
 	    {
-	        StackWindow (pWS, &pcdLeader->iconEntry,
+	        StackWindow (pWS, &pcdLeader->iconEntry, 
 		    True /*on top*/, (ClientListEntry *) NULL);
-	        MoveEntryInList (pWS, &pcdLeader->iconEntry,
+	        MoveEntryInList (pWS, &pcdLeader->iconEntry, 
 		    True /*on top*/, (ClientListEntry *) NULL);
 	    }
 	}
     }
     else /* NORMAL_STATE, MAXIMIZED_STATE, adoption */
     {
+
+     /*
+	 * Handle restacking of primary/secondary windows
+	 * within the transient window tree. Don't raise this
+	 * window above any modal transients.
+	 */
+        bLeaderRestacked = False;
+	if ((pcdLeader->transientChildren) &&
+	    (!pCD->secondariesOnTop) &&
+	    (!wmGD.bSuspendSecondaryRestack) &&
+	    (!IS_APP_MODALIZED(pCD)))
+	{
+	    if (pCD != pcdLeader)
+	    {
+		/* 
+		 * This is not the transient leader, make sure
+		 * the transient leader isn't on top.
+		 * (Brute force solution)
+		 */
+		bLeaderRestacked = NormalizeTransientTreeStacking (pcdLeader);
+
+		if (pCD->transientChildren)
+		{
+		    /*
+		     * This isn't the overall leader of the transient 
+		     * tree, but it does have transient's of its own.
+		     * Move it to the top of its own transient sub-tree.
+		     */
+		    bLeaderRestacked |= BumpPrimaryToTop (pCD);
+		}
+	    }
+	    else 
+	    {
+		/*
+		 * This is the transient leader, move it to the
+		 * top.
+		 */
+		bLeaderRestacked = BumpPrimaryToTop (pcdLeader);
+	    }
+
+	}
+
 	/*
 	 * If this is a transient window then put it on top of its
 	 * sibling transient windows.
@@ -2820,7 +3215,7 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
  *                return
  */
         /*
-         * If a dirtyStackEntry exists, return it to its original place
+         * If a dirtyStackEntry exists, return it to its original place 
          * in the stack (for all stacking types)
          */
         if (dirtyStackEntry)
@@ -2848,9 +3243,9 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
             {
                 if (pStackEntry->nextSibling != &pcdLeader->clientEntry)
                 {
-                    StackWindow (pWS, &pcdLeader->clientEntry,
+                    StackWindow (pWS, &pcdLeader->clientEntry, 
                         False /*below*/, pStackEntry);
-                    MoveEntryInList (pWS, &pcdLeader->clientEntry,
+                    MoveEntryInList (pWS, &pcdLeader->clientEntry, 
                         False /*below*/, pStackEntry);
                 }
             }
@@ -2865,7 +3260,7 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
                 }
             }
         }
-
+  
         /*
          * If freeFamily stacking is requested, check to make sure that
          * the window has either a transientChild or Leader.  This will
@@ -2878,10 +3273,10 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
         {
             dirtyStackEntry = pCD;
 	    dirtyLeader = pcdLeader;
-
+  
             restackTransients = ForceRaiseWindow (pCD);
         }
-
+  
         /*
          * If withinFamily stacking is requested, put the current transient
          * on top of its sibling transient windows.
@@ -2890,18 +3285,19 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
         {
   	    restackTransients = PutTransientOnTop (pCD);
   	}
-
+  
         /* At this point, if doing a regular f.raise the window family has
          * already been brought to the top of the stack, so nothing further
          * needs to be done for it.
          */
-
+  
         /* Restack the transients if needed */
+  
 
-        if (restackTransients)
-        {
-	    RestackTransients (pCD);
-  	}
+	if ((restackTransients) || (bLeaderRestacked))
+	{
+		RestackTransients (pCD);
+	}
     }
 
 } /* END OF FUNCTION Do_Raise */
@@ -2915,7 +3311,7 @@ void Do_Raise (ClientData *pCD, ClientListEntry *pStackEntry, int flags)
  *
  *  Description:
  *  -----------
- *  This window manager function tops an obscured window or icon and bottoms
+ *  This window manager function tops an obscured window or icon and bottoms 
  *  a window or icon that is on top of the window stack.
  *
  *************************************<->***********************************/
@@ -2940,7 +3336,7 @@ Boolean F_Raise_Lower (String args, ClientData *pCD, XEvent *event)
 	     * The window is obscured by another window, raise the window.
 	     */
 
-	    F_Raise (NULL, pcdLeader, (XEvent *)NULL);
+	    F_Raise (NULL, pCD, (XEvent *)NULL);
 	}
 	else if (CheckIfClientObscuringAny (pcdLeader) &&
 	        !(wmGD.systemModalActive &&
@@ -2952,10 +3348,37 @@ Boolean F_Raise_Lower (String args, ClientData *pCD, XEvent *event)
 	     */
 
 	    F_Lower (NULL, pcdLeader, (XEvent *)NULL);
+	    if ((pcdLeader->secondariesOnTop == False) &&
+		(pCD->transientLeader != NULL) &&
+		(!IS_APP_MODALIZED(pcdLeader)))
+	    {
+		/* Push transient below primary */
+		(void) BumpPrimaryToTop (pcdLeader);
+	        RestackTransients (pcdLeader);
+	    }
+	}
+        else if ((pcdLeader->secondariesOnTop == False) &&
+		 (pcdLeader->transientChildren != NULL) &&
+		 (!wmGD.systemModalActive) &&
+		 (!IS_APP_MODALIZED(pcdLeader)))
+	{
+	    if (LeaderOnTop(pcdLeader))
+	    {
+		/* Push primary below transient */
+		(void) BumpPrimaryToBottom (pcdLeader);
+	        RestackTransients (pcdLeader);
+	    }
+	    else
+	    {
+		F_Raise (NULL, pCD, (XEvent *)NULL);
+		/* Push transient below primary */
+		(void) BumpPrimaryToTop (pcdLeader);
+	        RestackTransients (pcdLeader);
+	    }
 	}
     }
 
-    return (True);
+    return True;
 
 } /* END OF FUNCTION F_Raise_Lower */
 
@@ -2992,28 +3415,34 @@ Boolean F_Refresh_Win (String args, ClientData *pCD, XEvent *event)
 	    h = (unsigned int) pCD->maxHeight;
 	}
 
-			 /* default background_pixmap is None */
+    if (wmGD.refreshByClearing)
+	{
+	    RefreshByClearing (pCD->clientFrameWin);
+	}
+	else
+	{
+	 /* default background_pixmap is None */
         win = XCreateWindow (DISPLAY,
 		         pCD->clientBaseWin,
 		         pCD->matteWidth,
 		         pCD->matteWidth,
 		         w, h,
-	                 0,
+	                 0, 
 	                 0,
 	                 InputOutput,
                          CopyFromParent,
-	                 0,
-			 (XSetWindowAttributes *)NULL);
+	                 0, 
+			 (XSetWindowAttributes *)NULL);  
 
         XMapWindow (DISPLAY, win);
         XDestroyWindow (DISPLAY, win);
-        XFlush (DISPLAY);
+	}
+    XFlush (DISPLAY);
     }
 
-    return (True);
+    return True;
 
 } /* END OF FUNCTION F_Refresh_Win */
-
 
 
 /*************************************<->*************************************
@@ -3058,7 +3487,7 @@ Boolean F_Set_Behavior (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Set_Behavior */
 
 
-
+
 /*************************************<->*************************************
  *
  *  Do_Set_Behavior (dummy)
@@ -3076,6 +3505,27 @@ void Do_Set_Behavior (Boolean dummy)
 			MWM_INFO_STARTUP_CUSTOM : MWM_INFO_STARTUP_STANDARD));
 
 } /* END OF FUNCTION Do_Set_Behavior */
+
+/*************************************<->*************************************
+ *
+ *  F_Set_Context (args, pCD, event)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function is used to set a client context for subsequent
+ *  WM_REQUESTs
+ *
+ *************************************<->***********************************/
+
+Boolean F_Set_Context (String args, ClientData *pCD, XEvent *event)
+{
+ 
+    wmGD.requestContextWin = (Window) args;
+    return (True);
+
+} /* END OF FUNCTION F_Set_Context */
+
 
 
 /*************************************<->*************************************
@@ -3097,7 +3547,7 @@ Boolean F_Title (String args, ClientData *pCD, XEvent *event)
 } /* END OF FUNCTION F_Title */
 
 
-
+
 /******************************<->*************************************
  *
  *  F_Screen (args, pCD, event)
@@ -3135,7 +3585,7 @@ Boolean F_Screen (String args, ClientData *pCD, XEvent *event)
     int scr, inc;
     static int PreviousScreen = -1;
     char pch[80];
-
+    
 
     if (PreviousScreen == -1)
     {
@@ -3165,7 +3615,7 @@ Boolean F_Screen (String args, ClientData *pCD, XEvent *event)
 
     while (!newscr) {
 					/* wrap around */
-	if (scr < 0)
+	if (scr < 0) 
 	  scr = wmGD.numScreens - 1;
 	else if (scr >= wmGD.numScreens)
 	  scr = 0;
@@ -3176,7 +3626,7 @@ Boolean F_Screen (String args, ClientData *pCD, XEvent *event)
 		scr += inc;
 		continue;
 	    }
-	    sprintf(pch,
+	    sprintf(pch, 
 		    "Unable to warp to unmanaged screen %d\n", scr);
 	    Warning (&pch[0]);
 	    XBell (DISPLAY, 0);
@@ -3195,7 +3645,7 @@ Boolean F_Screen (String args, ClientData *pCD, XEvent *event)
     if (newscr && (wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_EXPLICIT))
     {
 	/*
-	 * Set the ACTIVE_PSD to the new screen so that Do_Focus_Key can
+	 * Set the ACTIVE_PSD to the new screen so that Do_Focus_Key can 
 	 * uses the new screen instead of the old screen.  Then call
 	 * Do_Focus_Key with a NULL pCD to find a reasonable client to
 	 * set focus to.
@@ -3207,39 +3657,6 @@ Boolean F_Screen (String args, ClientData *pCD, XEvent *event)
 
     return (False);
 }
-
-
-
-/*************************************<->*************************************
- *
- *  F_InvokeCommand (args, pCD, event)
- *
- *
- *  Description:
- *  -----------
- *  This is the window manager function for invoking client inserted menu
- *  commands.
- *
- *************************************<->***********************************/
-
-Boolean F_InvokeCommand (String args, ClientData *pCD, XEvent *event)
-{
-    CARD32 commandID, clientWindow;
-    Atom notifySelection;
-
-    if (args == (String) NULL) return(FALSE);
-
-    if (sscanf(args, "%d %d %lu", (int *)&commandID, (int *)&clientWindow,
-	       &notifySelection) != 3)
-      return(FALSE);
-
-    SendInvokeMessage(commandID,
-		      (pCD == (ClientData *) NULL ? 0 : pCD->client),
-		      notifySelection,
-		      LastTime());
-
-    return (True);
-} /* END OF FUNCTION F_InvokeCommand */
 
 
 /*************************************<->*************************************
@@ -3286,7 +3703,7 @@ Time GetFunctionTimestamp (XButtonEvent *pEvent)
 
 
 /*
-** name the event mask we need for a grab in order to find the matching
+** name the event mask we need for a grab in order to find the matching 
 ** event for an event; right now handle only button-presses
 */
 static unsigned int GetEventInverseMask(XEvent *event)
@@ -3298,7 +3715,7 @@ static unsigned int GetEventInverseMask(XEvent *event)
 	/*
 	expansion further here
 	*/
-	else
+	else 
 		return 0;
 }
 
@@ -3312,7 +3729,7 @@ static unsigned int GetEventInverseMask(XEvent *event)
  *  Description:
  *  -----------
  *  This function is used to clear the static dirtyStackEntry structure and
- *  the dirtyLeader static variable when a pCD is destroyed.  This
+ *  the dirtyLeader static variable when a pCD is destroyed.  This 
  *  guarantees that freed memory will not be accessed.
  *
  *
@@ -3335,8 +3752,8 @@ void ClearDirtyStackEntry (ClientData *pCD)
       dirtyLeader = NULL;
     }
 }
-#if defined(DEBUG) && defined(WSM)
 
+#if defined(DEBUG)
 /***********************<->*************************************
  *
  *  F_ZZ_Debug (args, pCD, event)
@@ -3388,7 +3805,7 @@ F_ZZ_Debug (String subFcn, ClientData *pCD, XEvent *event)
 		sprintf (szRes, "/tmp/dtwm.resources.%d", scr);
 
 		XrmPutFileDatabase(XtScreenDatabase(
-				       XScreenOfDisplay(DISPLAY, scr)),
+				       XScreenOfDisplay(DISPLAY, scr)), 
 				   szRes);
 	    }
 	}
@@ -3397,3 +3814,137 @@ F_ZZ_Debug (String subFcn, ClientData *pCD, XEvent *event)
 }
 #endif /* DEBUG */
 
+/*************************************<->*************************************
+ *
+ *  F_Next_Workspace (args, pCD, event)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function switches to the next workspace in the list
+ *
+ *************************************<->***********************************/
+
+Boolean F_Next_Workspace (String args, ClientData *pCD, XEvent *event)
+{
+    WmScreenData *pSD = ACTIVE_PSD;
+    int iwsx;
+
+    for (iwsx = 0; iwsx < pSD->numWorkspaces; iwsx++)
+    {
+	if (pSD->pWS[iwsx].id == pSD->pActiveWS->id)
+	{
+	    iwsx++;
+	    break;
+	}
+    }
+
+    /* check bounds and wrap */
+    if (iwsx >= pSD->numWorkspaces)
+	iwsx = 0;
+
+    ChangeToWorkspace (&pSD->pWS[iwsx]);
+
+
+    return (False);
+
+} /* END OF FUNCTION F_Next_Workspace */
+
+
+/*************************************<->*************************************
+ *
+ *  F_Prev_Workspace (args, pCD, event)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function switches to the previous workspace in the list
+ *
+ *************************************<->***********************************/
+
+Boolean F_Prev_Workspace (String args, ClientData *pCD, XEvent *event)
+{
+    WmScreenData *pSD = ACTIVE_PSD;
+    int iwsx;
+
+    for (iwsx = 0; iwsx < pSD->numWorkspaces; iwsx++)
+    {
+	if (pSD->pWS[iwsx].id == pSD->pActiveWS->id)
+	{
+	    iwsx--;
+	    break;
+	}
+    }
+
+    /* check bounds and wrap */
+    if (iwsx < 0)
+	iwsx = pSD->numWorkspaces - 1;
+
+    ChangeToWorkspace (&pSD->pWS[iwsx]);
+
+
+    return (False);
+
+} /* END OF FUNCTION F_Prev_Workspace */
+
+
+
+/*************************************<->*************************************
+ *
+ *  F_Workspace_Presence (args, pCD, event)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function pops up the workspace presence dialog box
+ *
+ *************************************<->***********************************/
+
+Boolean F_Workspace_Presence (String args, ClientData *pCD, XEvent *event)
+{
+    Context wsContext = (Context)NULL;
+
+    if (pCD && (pCD->wsmFunctions & WSM_FUNCTION_OCCUPY_WS))
+    {
+	if (pCD->clientState == NORMAL_STATE)
+	{
+	    wsContext = F_CONTEXT_NORMAL;
+	}
+	else if (pCD->clientState == MAXIMIZED_STATE)
+	{
+	    wsContext = F_CONTEXT_MAXIMIZE;
+	}
+	else 
+	{
+	    wsContext = F_CONTEXT_ICON;
+/*	    return (False); */
+	}
+	ShowPresenceBox (pCD, wsContext);
+    }
+    return (False);
+
+} /* END OF FUNCTION F_Workspace_Presence */
+
+#ifdef DEBUG
+void DumpWindowList(void)
+{
+    WmScreenData *pSD = (ACTIVE_WS)->pSD;
+    ClientListEntry 	*pCLE;
+
+    fprintf (stdout, "Window stacking (bottom to top)\n");
+    pCLE = pSD->lastClient;
+    while (pCLE)
+    {
+	if (ClientInWorkspace (ACTIVE_WS, pCLE->pCD))
+	    fprintf (stdout, "* ");
+	else
+	    fprintf (stdout, "  ");
+
+	fprintf (stdout, "%08lx\t%s\n", 
+	    pCLE->pCD->client,
+	    pCLE->pCD->clientName);
+
+	pCLE = pCLE->prevSibling;
+    }
+}
+#endif /* DEBUG */

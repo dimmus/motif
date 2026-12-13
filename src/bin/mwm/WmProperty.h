@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,23 +20,37 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
+*/ 
 
-extern SizeHints * GetNormalHints (ClientData *pCD);
-extern void ProcessWmProtocols (ClientData *pCD);
-extern void ProcessMwmMessages (ClientData *pCD);
-extern void SetMwmInfo (Window propWindow, long flags, Window wmWindow);
-extern PropWMState * GetWMState (Window window);
-extern void SetWMState (Window window, int state, Window icon);
-extern PropMwmHints * GetMwmHints (ClientData *pCD);
-extern PropMwmInfo * GetMwmInfo (Window rootWindowOfScreen);
-extern void ProcessWmColormapWindows (ClientData *pCD);
-extern Colormap FindColormap (ClientData *pCD, Window window);
-extern MenuItem * GetMwmMenuItems (ClientData *pCD);
-extern void GetInitialPropertyList (ClientData *pCD);
-extern void DiscardInitialPropertyList (ClientData *pCD);
-extern Boolean HasProperty(ClientData *pCD, Atom property);
-extern void SetMwmClientList (Window propWindow, Window *wmWindowList, unsigned int wmWindowCount);
+SizeHints * GetNormalHints (ClientData *pCD);
+void ProcessWmProtocols (ClientData *pCD);
+void ProcessMwmMessages (ClientData *pCD);
+void SetMwmInfo (Window propWindow, long flags, Window wmWindow);
+void SetMwmSaveSessionInfo (Window wmWindow);
+PropWMState * GetWMState (Window window);
+void SetWMState (Window window, int state, Window icon);
+PropMwmHints * GetMwmHints (ClientData *pCD);
+PropMwmInfo * GetMwmInfo (Window rootWindowOfScreen);
+void ProcessWmColormapWindows (ClientData *pCD);
+Colormap FindColormap (ClientData *pCD, Window window);
+MenuItem * GetMwmMenuItems (ClientData *pCD);
+void GetInitialPropertyList (ClientData *pCD);
+Status GetWorkspaceHints (Display *display,
+	Window window, Atom **ppWsAtoms, unsigned int *pCount, Boolean *pbAll);
+#ifdef HP_VUE
+void SetWorkspaceInfo (Window propWindow,
+	WorkspaceInfo *pWsInfo, unsigned long cInfo);
+#endif /* HP_VUE */
+void SetWorkspacePresence (Window propWindow,
+	Atom *pWsPresence, unsigned long cPresence);
+void GetWmRequest(WmScreenData *pSD, char **pszReq, Boolean *pmore);
+Boolean HasProperty(ClientData *pCD, Atom property);
+void DiscardInitialPropertyList (ClientData *pCD);
+void GetInitialPropertyList (ClientData *pCD);
+void SetWorkspaceListProperty (WmScreenData *pSD);
+void SetCurrentWorkspaceProperty (WmScreenData *pSD);
+void SetWorkspaceInfoProperty (WmWorkspaceData *pWS);
+void DeleteWorkspaceInfoProperty (WmWorkspaceData *pWS);
+char *WorkspacePropertyName (WmWorkspaceData *pWS);
+void SetWorkspaceInfoProperty(WmWorkspaceData *pWS);
+void DeleteWorkspaceInfoProperty(WmWorkspaceData *pWS);

@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,15 +20,21 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.2
-*/
+*/ 
 
-extern char  *BitmapPathName (char *string);
-extern int    GetBitmapIndex (WmScreenData *pSD, char *name);
-extern Pixmap MakeCachedIconPixmap (ClientData *pCD, int bitmapIndex, Pixmap mask);
-extern Pixmap MakeCachedLabelPixmap (WmScreenData *pSD, Widget menuW, int bitmapIndex);
-extern Pixmap MakeClientIconPixmap (ClientData *pCD, Pixmap iconBitmap, Pixmap iconMask);
-extern Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int width, unsigned int height, unsigned int depth);
-extern Pixmap MakeNamedIconPixmap (ClientData *pCD, String iconName);
+Pixmap GetNamedPixmap (Screen *scr, String iconName,
+	Pixel fg, Pixel bg, int depth);
+char* BitmapPathName (char *string);
+int GetBitmapIndex (WmScreenData *pSD,
+	char *name, Boolean bReportError);
+Pixmap MakeCachedIconPixmap (ClientData *pCD,
+	int bitmapIndex, Pixmap mask);
+Pixmap MakeCachedLabelPixmap (WmScreenData *pSD,
+	Widget menuW, int bitmapIndex);
+Pixmap MakeClientIconPixmap (ClientData *pCD,
+	Pixmap iconBitmap, Pixmap iconMask);
+Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask,
+	unsigned int width, unsigned int height, unsigned int depth);
+Pixmap MakeNamedIconPixmap (ClientData *pCD, String iconName);
+Boolean GetPixmapInfo(Pixmap pixmap,
+	unsigned int *width, unsigned int *height, unsigned int *depth);

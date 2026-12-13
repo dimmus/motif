@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,21 +20,19 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.2
-*/
+*/ 
 
-extern void InitWmGlobal (int argc, char *argv [], char *envp []);
-extern void InitWmScreen (WmScreenData *pSD, int sNum);
-extern void InitWmWorkspace (WmWorkspaceData *pWS, WmScreenData *pSD);
-extern void ProcessMotifWmInfo (Window rootWindowOfScreen);
-extern void SetupWmWorkspaceWindows (void);
-extern void MakeWorkspaceCursors (void);
-extern void MakeWmFunctionResources (WmScreenData *pSD);
-extern void MakeXorGC (WmScreenData *pSD);
-extern void CopyArgv (int argc, char *argv []);
-extern void InitScreenNames (void);
-#if XM_MSGCAT
-extern void InitNlsStrings( void ) ;
+void InitWmGlobal (int argc, char *argv [], char *environ []);
+void InitWmScreen (WmScreenData *pSD, int sNum);
+void InitWmWorkspace (WmWorkspaceData *pWS, WmScreenData *pSD);
+void ProcessMotifWmInfo (Window rootWindowOfScreen);
+void SetupWmWorkspaceWindows (void);
+void MakeWorkspaceCursors (void);
+void MakeWmFunctionResources (WmScreenData *pSD);
+void MakeXorGC (WmScreenData *pSD);
+void CopyArgv (int argc, char *argv []);
+void InitScreenNames (void);
+#ifndef NO_MESSAGE_CATALOG
+void InitNlsStrings( void ) ;
 #endif
+void InitWmDisplayEnv( void ) ;

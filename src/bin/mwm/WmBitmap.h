@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,10 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
+*/ 
 
 /*
  * Global Variables And Definitions:
@@ -32,9 +30,8 @@
  * Define HOURGLASS cursor
  */
 
-#ifdef LARGECURSORS
+#ifdef MWM_NEED_TIME_XBM
 
-#ifdef MWM_NEED_TIME32
 #define time32_width 32
 #define time32_height 32
 #define time32_x_hot 15
@@ -67,11 +64,6 @@ static unsigned char time32m_bits[] = {
    0xee, 0xff, 0xff, 0x77, 0xcf, 0xff, 0xff, 0xf3, 0xff, 0xff, 0xff, 0xff,
    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
-#endif /* MWM_NEED_TIME32 */
-#endif /* LARGECURSORS */
-
-
-#ifdef MWM_NEED_TIME16
 #define time16_x_hot 7
 #define time16_y_hot 7
 #define time16_width 16
@@ -87,17 +79,14 @@ static unsigned char time16m_bits[] = {
    0xff, 0xff, 0xff, 0xff, 0xfe, 0x7f, 0xfe, 0x7f, 0xfe, 0x7f, 0xfe, 0x7f,
    0xfe, 0x7f, 0xfe, 0x7f, 0xfe, 0x7f, 0xfe, 0x7f, 0xfe, 0x7f, 0xfe, 0x7f,
    0xfe, 0x7f, 0xfe, 0x7f, 0xff, 0xff, 0xff, 0xff};
-#endif /* MWM_NEED_TIME16 */
 
-
+#endif /* MWM_NEED_TIME_XBM */
 
 /*
  * Define DO NOT ENTER cursor
  */
+#ifdef MWM_NEED_NOENTER_XBM
 
-#ifdef LARGECURSORS
-
-#ifdef MWM_NEED_NOENTER32
 #define noenter32_width 32
 #define noenter32_height 32
 #define noenter32_x_hot 15
@@ -129,10 +118,6 @@ static unsigned char noenter32m_bits[] = {
    0xc0, 0xff, 0xff, 0x03, 0x80, 0xff, 0xff, 0x01, 0x00, 0xff, 0xff, 0x00,
    0x00, 0xfc, 0x3f, 0x00, 0x00, 0xe0, 0x07, 0x00};
 
-#endif /* MWM_NEED_NOENTER32 */
-#endif /* LARGECURSORS */
-
-#ifdef MWM_NEED_NOENTER16
 #define noenter16_width 16
 #define noenter16_height 16
 #define noenter16_x_hot 7
@@ -148,4 +133,4 @@ static unsigned char noenter16m_bits[] = {
    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe, 0x7f, 0xfe, 0x7f,
    0xfc, 0x3f, 0xf8, 0x1f, 0xf0, 0x0f, 0xc0, 0x03};
 
-#endif /* MWM_NEED_NOENTER16 */
+#endif /* MWM_NEED_NOENTER_XBM */

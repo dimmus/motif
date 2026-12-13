@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,15 +20,14 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2
-*/
+*/ 
 
-extern void InitIconPlacement (WmWorkspaceData *pWS);
-extern int GetNextIconPlace (IconPlacementData *pIPD);
-extern void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *pY);
-extern int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y);
-extern int CvtIconPositionToPlace (IconPlacementData *pIPD, int x, int y);
-extern void PackRootIcons (void);
-extern void MoveIconInfo (IconPlacementData *pIPD, int p1, int p2);
+void InitIconPlacement (WmWorkspaceData *pWS);
+int GetNextIconPlace (IconPlacementData *pIPD);
+void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *pY);
+int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y);
+int CvtIconPositionToPlace (IconPlacementData *pIPD, int x, int y);
+void PackRootIcons (void);
+void MoveIconInfo (IconPlacementData *pIPD1, int p1,
+	IconPlacementData *pIPD2, int p2);
+IconPlacementData* PositionToPlacementData(WmWorkspaceData *pWS, int x, int y);

@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.1
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -39,6 +36,8 @@
 #include "WmIDecor.h"
 #include "WmIconBox.h"
 #include "WmWinConf.h"
+#include "WmXinerama.h"
+#include "WmWrkspace.h"
 
 
 /*
@@ -46,6 +45,9 @@
  */
 #include "WmIPlace.h"
 
+static Boolean InitIconPlacementData(WmScreenData*, IconPlacementData*,
+	int scr_width, int scr_height);
+static void ResetClientIconPlacementData(WmWorkspaceData*);
 
 /*
  * Global Variables:
@@ -64,23 +66,76 @@ extern Position clipY;
  *  -----------
  *  This function intializes icon placement information.
  *
- *
  *  Inputs:
  *  ------
  *  pWS = pointer to workspace data
  *
- *
+ * 
  *  Outputs:
  *  -------
- *  IconPlacmementData
+ *  IconPlacementData
  *
  *************************************<->***********************************/
 
 void InitIconPlacement (WmWorkspaceData *pWS)
 {
+	int i, nxs = 0;
+	XineramaScreenInfo xsi;
+	Boolean xinerama = False;
+	int scr_width = 0;
+	int scr_height = 0;
+	IconPlacementData *ipd;
+	Boolean realloc = False;
+	
+	xinerama = GetXineramaScreenCount(&nxs);
+	
+	if(!xinerama) {
+		nxs = 1;
+		scr_width = DisplayWidth(DISPLAY, pWS->pSD->screen);
+		scr_height = DisplayHeight(DISPLAY, pWS->pSD->screen);
+	}
+	
+	ipd = (IconPlacementData*) XtCalloc(nxs, sizeof(IconPlacementData));
+
+	if(!ipd) {
+		Warning (((char *)GETMESSAGE(34, 2,
+			"Insufficient memory for icon placement")));
+		wmGD.iconAutoPlace = False;
+		return;
+	}
+	
+	if(pWS->IPData) {
+		XtFree((char*)pWS->IPData);
+		realloc = True;
+	}
+	pWS->IPData = ipd;
+
+	for(i = 0; i < nxs; i++) {
+		if(xinerama && GetXineramaScreenInfo(i, &xsi)) {
+			scr_width = xsi.width;
+			scr_height = xsi.height;
+			pWS->IPData[i].xiOrgX = xsi.x_org;
+			pWS->IPData[i].xiOrgY = xsi.y_org;
+			pWS->IPData[i].xiScreen = i;
+		}
+
+		if(!InitIconPlacementData(pWS->pSD, pWS->IPData + i,
+			scr_width, scr_height)) {
+			Warning (((char *)GETMESSAGE(34, 2,
+				"Insufficient memory for icon placement")));
+			wmGD.iconAutoPlace = False;
+			return;
+		}
+	}
+
+	if(realloc) ResetClientIconPlacementData(pWS);
+}
+
+static Boolean InitIconPlacementData(WmScreenData *pSD,
+	IconPlacementData *IPData, int sW, int sH)
+{
+	IconPlacementData tmp = *IPData;
     Boolean useMargin;
-    int sW;
-    int sH;
     int iSpaceX;
     int iSpaceY;
     int placementW;
@@ -93,28 +148,25 @@ void InitIconPlacement (WmWorkspaceData *pWS)
     int extraPY;
     int i;
 
-
     xMargin = yMargin = extraPX = extraPY = 0;
 
-    sW = DisplayWidth (DISPLAY, pWS->pSD->screen);
-    sH = DisplayHeight (DISPLAY, pWS->pSD->screen);
-    useMargin = (pWS->pSD->iconPlacementMargin >= 0);
-    pWS->IPData.iconPlacement = pWS->pSD->iconPlacement;
+    useMargin = (pSD->iconPlacementMargin >= 0);
+    tmp.iconPlacement = pSD->iconPlacement;
 
     if (useMargin)
     {
-	pWS->IPData.placementCols =
-	    (sW - (2 * pWS->pSD->iconPlacementMargin)) / pWS->pSD->iconWidth;
-	pWS->IPData.placementRows =
-	    (sH - (2 * pWS->pSD->iconPlacementMargin)) / pWS->pSD->iconHeight;
+	tmp.placementCols =
+	    (sW - (2 * pSD->iconPlacementMargin)) / pSD->iconWidth;
+	tmp.placementRows =
+	    (sH - (2 * pSD->iconPlacementMargin)) / pSD->iconHeight;
     }
     else
     {
-	pWS->IPData.placementCols = sW / pWS->pSD->iconWidth;
-	pWS->IPData.placementRows = sH / pWS->pSD->iconHeight;
+	tmp.placementCols = sW / pSD->iconWidth;
+	tmp.placementRows = sH / pSD->iconHeight;
     }
 
-    if (pWS->IPData.iconPlacement & ICON_PLACE_TIGHT)
+    if (tmp.iconPlacement & ICON_PLACE_TIGHT)
     {
 	iSpaceX = 0;
 	iSpaceY = 0;
@@ -127,20 +179,20 @@ void InitIconPlacement (WmWorkspaceData *pWS)
 	{
 	    if (useMargin)
 	    {
-	        iSpaceX =
-		    (sW - (2 * pWS->pSD->iconPlacementMargin) -
-			  (pWS->IPData.placementCols * pWS->pSD->iconWidth)) /
-			      (pWS->IPData.placementCols - 1);
+	        iSpaceX = 
+		    (sW - (2 * pSD->iconPlacementMargin) -
+			  (tmp.placementCols * pSD->iconWidth)) /
+			      (tmp.placementCols - 1);
 	    }
 	    else
 	    {
-	        iSpaceX =
-		    (sW - (pWS->IPData.placementCols * pWS->pSD->iconWidth)) /
-			       pWS->IPData.placementCols;
+	        iSpaceX = 
+		    (sW - (tmp.placementCols * pSD->iconWidth)) /
+			       tmp.placementCols;
 	    }
 	    if (iSpaceX < MINIMUM_ICON_SPACING)
 	    {
-	        pWS->IPData.placementCols--;
+	        tmp.placementCols--;
 	    }
 	}
 	while (iSpaceX < MINIMUM_ICON_SPACING);
@@ -149,95 +201,91 @@ void InitIconPlacement (WmWorkspaceData *pWS)
 	{
 	    if (useMargin)
 	    {
-	        iSpaceY = (sH - (2 * pWS->pSD->iconPlacementMargin) -
-		       (pWS->IPData.placementRows * pWS->pSD->iconHeight)) /
-				  (pWS->IPData.placementRows - 1);
+	        iSpaceY = (sH - (2 * pSD->iconPlacementMargin) -
+		       (tmp.placementRows * pSD->iconHeight)) /
+				  (tmp.placementRows - 1);
 	    }
 	    else
 	    {
-	        iSpaceY =
-		    (sH - (pWS->IPData.placementRows * pWS->pSD->iconHeight)) /
-					    pWS->IPData.placementRows;
+	        iSpaceY = 
+		    (sH - (tmp.placementRows * pSD->iconHeight)) /
+					    tmp.placementRows;
 	    }
 	    if (iSpaceY < MINIMUM_ICON_SPACING)
 	    {
-	        pWS->IPData.placementRows--;
+	        tmp.placementRows--;
 	    }
 	}
 	while (iSpaceY < MINIMUM_ICON_SPACING);
     }
 
-    pWS->IPData.iPlaceW = pWS->pSD->iconWidth + iSpaceX;
-    pWS->IPData.iPlaceH = pWS->pSD->iconHeight + iSpaceY;
+    tmp.iPlaceW = pSD->iconWidth + iSpaceX;
+    tmp.iPlaceH = pSD->iconHeight + iSpaceY;
 
-    placementW = pWS->IPData.placementCols * pWS->IPData.iPlaceW;
-    placementH = pWS->IPData.placementRows * pWS->IPData.iPlaceH;
+    placementW = tmp.placementCols * tmp.iPlaceW;
+    placementH = tmp.placementRows * tmp.iPlaceH;
 
-    pWS->IPData.placeIconX =
-	((pWS->IPData.iPlaceW - pWS->pSD->iconWidth) + 1) / 2;
-    pWS->IPData.placeIconY =
-        ((pWS->IPData.iPlaceH - pWS->pSD->iconHeight) + 1) / 2;
+    tmp.placeIconX = 
+	((tmp.iPlaceW - pSD->iconWidth) + 1) / 2;
+    tmp.placeIconY = 
+        ((tmp.iPlaceH - pSD->iconHeight) + 1) / 2;
 
     /*
      * Special case margin handling for TIGHT icon placement
      */
-    if (pWS->IPData.iconPlacement & ICON_PLACE_TIGHT)
+    if (tmp.iconPlacement & ICON_PLACE_TIGHT)
     {
 	if (useMargin)
 	{
-	    xMargin = pWS->pSD->iconPlacementMargin;
-	    yMargin = pWS->pSD->iconPlacementMargin;
+	    xMargin = pSD->iconPlacementMargin;
+	    yMargin = pSD->iconPlacementMargin;
 	}
 
 	extraXSpace = 0;
 	extraYSpace = 0;
 
-	if ((pWS->IPData.iconPlacement & ICON_PLACE_RIGHT_PRIMARY) ||
-	   (pWS->IPData.iconPlacement & ICON_PLACE_RIGHT_SECONDARY))
+	if ((tmp.iconPlacement & ICON_PLACE_RIGHT_PRIMARY) ||
+	   (tmp.iconPlacement & ICON_PLACE_RIGHT_SECONDARY))
 	    xMargin = sW - placementW - xMargin;
 
-	if ((pWS->IPData.iconPlacement & ICON_PLACE_BOTTOM_PRIMARY) ||
-	   (pWS->IPData.iconPlacement & ICON_PLACE_BOTTOM_SECONDARY))
+	if ((tmp.iconPlacement & ICON_PLACE_BOTTOM_PRIMARY) ||
+	   (tmp.iconPlacement & ICON_PLACE_BOTTOM_SECONDARY))
 	    yMargin = sH - placementH - yMargin;
     }
     else
     {
 	if (useMargin)
 	{
-	    xMargin = pWS->pSD->iconPlacementMargin - pWS->IPData.placeIconX;
-	    extraXSpace = sW - (2 * pWS->pSD->iconPlacementMargin) -
+	    xMargin = pSD->iconPlacementMargin - tmp.placeIconX;
+	    extraXSpace = sW - (2 * pSD->iconPlacementMargin) -
 			  (placementW - iSpaceX);
-	    extraPX = (pWS->IPData.iconPlacement & ICON_PLACE_RIGHT_PRIMARY) ?
-				1 : (pWS->IPData.placementCols - extraXSpace);
+	    extraPX = (tmp.iconPlacement & ICON_PLACE_RIGHT_PRIMARY) ?
+				1 : (tmp.placementCols - extraXSpace);
 
-	    yMargin = pWS->pSD->iconPlacementMargin - pWS->IPData.placeIconY;
-	    extraYSpace = sH - (2 * pWS->pSD->iconPlacementMargin) -
+	    yMargin = pSD->iconPlacementMargin - tmp.placeIconY;
+	    extraYSpace = sH - (2 * pSD->iconPlacementMargin) -
 			  (placementH - iSpaceY);
-	    extraPY = (pWS->IPData.iconPlacement & ICON_PLACE_BOTTOM_PRIMARY) ?
-				1 : (pWS->IPData.placementRows - extraYSpace);
+	    extraPY = (tmp.iconPlacement & ICON_PLACE_BOTTOM_PRIMARY) ?
+				1 : (tmp.placementRows - extraYSpace);
 	}
 	else
 	{
-	    xMargin = (sW - placementW +
-		((pWS->IPData.iPlaceW - pWS->pSD->iconWidth) & 1)) / 2;
+	    xMargin = (sW - placementW + 
+			((tmp.iPlaceW - pSD->iconWidth) & 1)) / 2;
 	    extraXSpace = 0;
-	    yMargin = (sH - placementH +
-		((pWS->IPData.iPlaceH - pWS->pSD->iconHeight) & 1))/ 2;
+	    yMargin = (sH - placementH + 
+			((tmp.iPlaceH - pSD->iconHeight) & 1))/ 2;
 	    extraYSpace = 0;
 
-	    if (pWS->IPData.iconPlacement & ICON_PLACE_RIGHT_PRIMARY)
+	    if (tmp.iconPlacement & ICON_PLACE_RIGHT_PRIMARY)
 	    {
 		xMargin = sW - placementW - xMargin;
-		pWS->IPData.placeIconX = pWS->IPData.iPlaceW -
-					 pWS->pSD->iconWidth -
-					 pWS->IPData.placeIconX;
+		tmp.placeIconX = tmp.iPlaceW - pSD->iconWidth - tmp.placeIconX;
 	    }
-	    if (pWS->IPData.iconPlacement & ICON_PLACE_BOTTOM_PRIMARY)
+	    if (tmp.iconPlacement & ICON_PLACE_BOTTOM_PRIMARY)
 	    {
 		yMargin = sH - placementH - yMargin;
-		pWS->IPData.placeIconY = pWS->IPData.iPlaceH -
-					 pWS->pSD->iconHeight -
-					 pWS->IPData.placeIconY;
+		tmp.placeIconY = tmp.iPlaceH - pSD->iconHeight - tmp.placeIconY;
 	    }
 	}
     }
@@ -245,45 +293,40 @@ void InitIconPlacement (WmWorkspaceData *pWS)
     /*
      * Setup array of grid row positions and grid column positions:
      */
+	if(IPData->placementRows < (tmp.placementRows + 2) ) {
+		tmp.placementRowY = (int*)XtRealloc((char*)IPData->placementRowY,
+			((tmp.placementRows + 2) * sizeof (int)) );
+		if(!tmp.placementRowY) return False;
+	} else {
+		tmp.placementRowY = IPData->placementRowY;
+	}
+	
+	if(IPData->placementCols < (tmp.placementCols + 2) ) {
+		tmp.placementColX = (int*)XtRealloc((char*)IPData->placementColX,
+			((tmp.placementCols + 2) * sizeof (int)) );
+		if(!tmp.placementColX) return False;
+	} else {
+		tmp.placementColX = IPData->placementColX;
+	}
 
-    if ((pWS->IPData.placementRowY =
-	    (int *)XtMalloc ((pWS->IPData.placementRows+2) * sizeof (int)))
-	== NULL)
+    tmp.placementRowY[0] = yMargin;
+    for (i = 1; i <= tmp.placementRows; i++)
     {
-	Warning (((char *)GETMESSAGE(34, 1, "Insufficient memory for icon placement")));
-	wmGD.iconAutoPlace = False;
-	return;
-    }
-    else if ((pWS->IPData.placementColX =
-		(int *)XtMalloc ((pWS->IPData.placementCols+2) * sizeof (int)))
-	     == NULL)
-    {
-	XtFree ((char *)pWS->IPData.placementRowY);
-	Warning (((char *)GETMESSAGE(34, 2, "Insufficient memory for icon placement")));
-	wmGD.iconAutoPlace = False;
-	return;
-    }
-
-    pWS->IPData.placementRowY[0] = yMargin;
-    for (i = 1; i <= pWS->IPData.placementRows; i++)
-    {
-	pWS->IPData.placementRowY[i] = pWS->IPData.placementRowY[i - 1] +
-	    pWS->IPData.iPlaceH;
+	tmp.placementRowY[i] = tmp.placementRowY[i - 1] + tmp.iPlaceH;
 	if ((extraYSpace > 0) && (i >= extraPY))
 	{
-	    (pWS->IPData.placementRowY[i])++;
+	    (tmp.placementRowY[i])++;
 	    extraYSpace--;
 	}
     }
 
-    pWS->IPData.placementColX[0] = xMargin;
-    for (i = 1; i <= pWS->IPData.placementCols; i++)
+    tmp.placementColX[0] = xMargin;
+    for (i = 1; i <= tmp.placementCols; i++)
     {
-	pWS->IPData.placementColX[i] = pWS->IPData.placementColX[i - 1] +
-	    pWS->IPData.iPlaceW;
+	tmp.placementColX[i] = tmp.placementColX[i - 1] + tmp.iPlaceW;
 	if ((extraXSpace > 0) && (i >= extraPX))
 	{
-	    (pWS->IPData.placementColX[i])++;
+	    (tmp.placementColX[i])++;
 	    extraXSpace--;
 	}
     }
@@ -292,31 +335,27 @@ void InitIconPlacement (WmWorkspaceData *pWS)
     /*
      * Setup an array of icon places.
      */
+    tmp.totalPlaces = tmp.placementRows * tmp.placementCols;
 
-    pWS->IPData.totalPlaces =
-	pWS->IPData.placementRows * pWS->IPData.placementCols;
+	if(IPData->totalPlaces < tmp.totalPlaces) {
+		tmp.placeList = (IconInfo*)XtRealloc((char*)IPData->placeList,
+			(tmp.totalPlaces * sizeof (IconInfo)) );
+		if(!tmp.placeList) return False;
+    } else {
+		tmp.placeList = IPData->placeList;
+	}
 
-    if ((pWS->IPData.placeList =
-	  (IconInfo *)XtMalloc (pWS->IPData.totalPlaces * sizeof (IconInfo)))
-	== NULL)
-    {
-	Warning (((char *)GETMESSAGE(34, 3, "Insufficient memory for icon placement")));
-	XtFree ((char *)pWS->IPData.placementRowY);
-	XtFree ((char *)pWS->IPData.placementColX);
-	wmGD.iconAutoPlace = False;
-	return;
-    }
+    memset(tmp.placeList, 0, tmp.totalPlaces * sizeof (IconInfo));
 
-    memset ((char *)pWS->IPData.placeList, 0,
-	pWS->IPData.totalPlaces * sizeof (IconInfo));
-
-    pWS->IPData.onRootWindow = True;
-
-
+    tmp.onRootWindow = True;
+	
+	*IPData = tmp;
+	
+	return True;
 } /* END OF FUNCTION InitIconPlacement */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetNextIconPlace (pIPD)
@@ -326,7 +365,7 @@ void InitIconPlacement (WmWorkspaceData *pWS)
  *  -----------
  *  This function identifies and returns the next free icon grid place.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = next free place (index)
@@ -355,7 +394,7 @@ int GetNextIconPlace (IconPlacementData *pIPD)
 } /* END OF FUNCTION GetNextIconPlace */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CvtIconPlaceToPosition (pIPD, place, pX, pY)
@@ -374,20 +413,19 @@ int GetNextIconPlace (IconPlacementData *pIPD)
  *
  *  wmGD = (iconPlacement ...)
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pX = pointer to icon place X location
  *
  *  pY = pointer to icon place Y location
- *
+ * 
  *************************************<->***********************************/
 
 void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *pY)
 {
     int row;
     int col;
-
 
     if (pIPD->iconPlacement &
 	(ICON_PLACE_LEFT_PRIMARY | ICON_PLACE_RIGHT_PRIMARY))
@@ -414,10 +452,10 @@ void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *p
 
     if (pIPD->onRootWindow)
     {
-	*pX = pIPD->placementColX[col] + pIPD->placeIconX;
-	*pY = pIPD->placementRowY[row] + pIPD->placeIconY;
+	*pX = pIPD->placementColX[col] + pIPD->placeIconX + pIPD->xiOrgX;
+	*pY = pIPD->placementRowY[row] + pIPD->placeIconY + pIPD->xiOrgY;
     }
-    else
+    else 
     {
 	*pX = col * pIPD->iPlaceW;
 	*pY = row * pIPD->iPlaceH;
@@ -426,7 +464,7 @@ void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *p
 } /* END OF FUNCTION CvtIconPlaceToPosition */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindIconPlace (pCD, pIPD, x, y)
@@ -446,7 +484,7 @@ void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *p
  *
  *  y = desired y location of icon place
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = icon place (index)
@@ -459,7 +497,7 @@ void CvtIconPlaceToPosition (IconPlacementData *pIPD, int place, int *pX, int *p
  *  from the postion passed in.  If those positions are taken look at
  *  positions that are +- one half icon placement width/height from the
  *  position passed in.
- *
+ * 
  *************************************<->***********************************/
 
 int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
@@ -472,7 +510,6 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
     int altX;
     int altY;
     int amt;
-
 
     place = CvtIconPositionToPlace (pIPD, x, y);
 
@@ -497,13 +534,16 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
 	if (!ExtendIconList (P_ICON_BOX(pCD), amt))
 	{
 	    Warning (((char *)GETMESSAGE(34, 4, "Insufficient memory to create icon box data")));
-	    return (NO_ICON_PLACE);
+	    return (NO_ICON_PLACE);            
 	}
     }
     /*
      * The place for the passed in position is in use, look at places for
      * alternative positions.
      */
+	
+	x -= pIPD->xiOrgX;
+	y -= pIPD->xiOrgY;
 
     for (i = 0; i < 2; i++)
     {
@@ -633,27 +673,29 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
 	    if (P_ICON_BOX(pCD))
 	    {
 		GetClipDimensions(pCD, False);
-		if (altX < clipX)
+		if (altX < clipX) 
 		{
 		    return (NO_ICON_PLACE);
 		}
-		if (altY < clipY)
+		if (altY < clipY) 
 		{
 		    return (NO_ICON_PLACE);
 		}
-		if (((int)altX) > ((int)clipX +
-			(int)clipWidth - ((int)ICON_WIDTH(pCD))))
+		if (((int)altX) > ((int)clipX + 
+			(int)clipWidth - ((int)ICON_WIDTH(pCD)))) 
 		{
 		    return (NO_ICON_PLACE);
 		}
-		if (((int)altY) > ((int)clipY +
+		if (((int)altY) > ((int)clipY + 
 			(int)clipHeight - ((int)ICON_HEIGHT(pCD))))
 		{
 		    return (NO_ICON_PLACE);
 		}
 	    }
 
-	    place = CvtIconPositionToPlace (pIPD, altX, altY);
+	    place = CvtIconPositionToPlace(pIPD,
+			altX + pIPD->xiOrgX, altY + pIPD->xiOrgY);
+
 	    if ((pIPD->placeList[place].pCD) == NULL)
 	    {
 		return (place);
@@ -673,7 +715,7 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
 } /* END OF FUNCTION FindIconPlace */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CvtIconPostionToPlace (pIPD, x, y)
@@ -690,7 +732,7 @@ int FindIconPlace (ClientData *pCD, IconPlacementData *pIPD, int x, int y)
  *
  *  x,y = location to be converted into an icon place
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = icon place (index)
@@ -702,14 +744,15 @@ int CvtIconPositionToPlace (IconPlacementData *pIPD, int x, int y)
     int row;
     int col;
 
-
     if (pIPD->onRootWindow)
     {
 	/*
-	 * Scan through the root window row/column arrays and find the
+	 * Scan through the root window row/column arrays and find the 
 	 * placement position.
 	 */
-
+	x -= pIPD->xiOrgX;
+	y -= pIPD->xiOrgY;
+	
 	for (row = 1; row < pIPD->placementRows; row++)
 	{
 	    if (y < pIPD->placementRowY[row])
@@ -742,7 +785,7 @@ int CvtIconPositionToPlace (IconPlacementData *pIPD, int x, int y)
     }
     else
     {
-	/*
+	/* 
 	 * convert icon box coords
 	 */
 	col = x / pIPD->iPlaceW;
@@ -759,14 +802,28 @@ int CvtIconPositionToPlace (IconPlacementData *pIPD, int x, int y)
     {
 	return ((col * pIPD->placementRows) + row);
     }
-
+    
 
 } /* END OF FUNCTION CvtIconPositionToPlace */
 
 
+/*
+ * Finds icon placement data according to x, y position
+ */
+IconPlacementData* PositionToPlacementData(WmWorkspaceData *pWS, int x, int y)
+{
+	XineramaScreenInfo xsi;
 
+	if(wmGD.xineramaIconifyToPrimary && GetPrimaryXineramaScreen(&xsi)) {
+		return pWS->IPData + xsi.screen_number;
+	} else if(GetXineramaScreenFromLocation(x, y, &xsi)) {
+		return pWS->IPData + xsi.screen_number;
+	}
 
+	return pWS->IPData;
+}
 
+
 /*************************************<->*************************************
  *
  *  PackRootIcons ()
@@ -779,7 +836,7 @@ int CvtIconPositionToPlace (IconPlacementData *pIPD, int x, int y)
  *
  *  Inputs:
  *  ------
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -794,66 +851,75 @@ void PackRootIcons (void)
     ClientData *pCD;
     ClientData *pCD_active;
     int hasActiveText = 1;
+	int nxsi, xsi;
+    WsClientData *pWsc;
 
-    /*
-     * find context of the activeIconTextWin to get pCD and then
+    /* 
+     * find context of the activeIconTextWin to get pCD and then 
      * if it is the same as this client, hide it.
      */
 
     if (XFindContext (DISPLAY, ACTIVE_PSD->activeIconTextWin,
-			                        wmGD.windowContextType, (char **)&pCD_active))
+			wmGD.windowContextType, (XPointer*)&pCD_active))
     {
 	hasActiveText = 0;
     }
 
-    /*
+    /* 
      *  Traverse the list and pack them together
      */
 
     if (wmGD.iconAutoPlace)
     {
-	for (iOld = iNew = 0; iOld < ACTIVE_WS->IPData.totalPlaces;
-	    iOld++, iNew++)
+	
+	if(!GetXineramaScreenCount(&nxsi)) nxsi = 1;
+	
+	for(xsi = 0; xsi < nxsi; xsi++) 
 	{
-	    if (ACTIVE_WS->IPData.placeList[iOld].pCD == NULL)
-	    {
-		/* advance to next non-null entry */
-		while (++iOld < ACTIVE_WS->IPData.totalPlaces &&
-		       !ACTIVE_WS->IPData.placeList[iOld].pCD)
-		    ;
-	    }
-
-	    if (iOld < ACTIVE_WS->IPData.totalPlaces && iOld != iNew)
-	    {
-		/* move the icon from its old place to the new place */
-
-		MoveIconInfo (&ACTIVE_WS->IPData, iOld, iNew);
-
-		pCD = ACTIVE_WS->IPData.placeList[iNew].pCD;
-		pCD->iconPlace = iNew;
-		CvtIconPlaceToPosition (&ACTIVE_WS->IPData,
-		    pCD->iconPlace, &pCD->iconX, &pCD->iconY);
-
-		if (hasActiveText && (pCD == pCD_active))
+		IconPlacementData *IPData = ACTIVE_WS->IPData + xsi;
+		
+		for (iOld = iNew = 0; iOld < IPData->totalPlaces; iOld++, iNew++)
 		{
-		    /* hide activeIconTextWin first */
-		    HideActiveIconText ((WmScreenData *)NULL);
-		    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pCD), pCD->iconX,
-			     pCD->iconY);
-		    ShowActiveIconText (pCD);
+	    	if (IPData->placeList[iOld].pCD == NULL)
+	    	{
+				/* advance to next non-null entry */
+				while (++iOld < IPData->totalPlaces &&
+					!IPData->placeList[iOld].pCD);
+	    	}
+
+	    	if (iOld < IPData->totalPlaces && iOld != iNew)
+	    	{
+			/* move the icon from its old place to the new place */
+
+			MoveIconInfo (IPData, iOld, IPData, iNew);
+
+			pCD = IPData->placeList[iNew].pCD;
+			pWsc = GetWsClientData (ACTIVE_WS, pCD);
+			pWsc->iconPlace = iNew;
+			CvtIconPlaceToPosition(IPData, 
+		    	pWsc->iconPlace, &pWsc->iconX, &pWsc->iconY);
+
+			if (hasActiveText && (pCD == pCD_active))
+			{
+		    	/* hide activeIconTextWin first */
+		    	HideActiveIconText ((WmScreenData *)NULL);
+		    	XMoveWindow (DISPLAY, pWsc->iconFrameWin, pWsc->iconX, 
+			    	 pWsc->iconY);
+		    	ShowActiveIconText (pCD);
+			}
+			else
+			{
+		    	XMoveWindow (DISPLAY, pWsc->iconFrameWin, pWsc->iconX, 
+			    	 pWsc->iconY);
+			}
+	    	}
 		}
-		else
-		{
-		    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pCD), pCD->iconX,
-			     pCD->iconY);
-		}
-	    }
 	}
     }
 } /* END OF FUNCTION PackRootIcons */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MoveIconInfo (pIPD, p1, p2)
@@ -869,26 +935,110 @@ void PackRootIcons (void)
  *  pIPD	- ptr to icon placement data
  *  p1		- placement index 1 (source)
  *  p2		- placement index 2 (destination)
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void MoveIconInfo (IconPlacementData *pIPD, int p1, int p2)
+void MoveIconInfo (IconPlacementData *pIPD1,
+	 int p1, IconPlacementData *pIPD2, int p2)
 {
+    WsClientData *pWsc;
 
     /* only move if destination is empty */
-    if (pIPD->placeList[p2].pCD == NULL)
+    if (pIPD2->placeList[p2].pCD == NULL)
     {
-	pIPD->placeList[p2].pCD = pIPD->placeList[p1].pCD;
-	pIPD->placeList[p2].theWidget = pIPD->placeList[p1].theWidget;
-	pIPD->placeList[p2].pCD->iconPlace = p2;
+	pIPD2->placeList[p2].pCD = pIPD1->placeList[p1].pCD;
+	pIPD2->placeList[p2].theWidget = pIPD1->placeList[p1].theWidget;
 
-	pIPD->placeList[p1].pCD =  NULL;
-	pIPD->placeList[p1].theWidget = NULL;
+	pWsc = GetWsClientData (pIPD2->placeList[p2].pCD->pSD->pActiveWS,
+				pIPD2->placeList[p2].pCD);
+	pWsc->iconPlace = p2;
+
+	pIPD1->placeList[p1].pCD =  NULL;
+	pIPD1->placeList[p1].theWidget = NULL;
     }
 }
+
+/*
+ * Resets icon placement data for all clients. This is done after
+ * reallocating placement data e.g. on screen changes.
+ */
+static void ResetClientIconPlacementData(WmWorkspaceData *pWS)
+{
+	ClientListEntry *e = pWS->pSD->clientList;
+	
+	while(e) {
+		XineramaScreenInfo xsi;
+		int s_width, s_height;
+		int s_xorg = 0, s_yorg = 0;
+		ClientData *cd = e->pCD;
+		WsClientData *wscd;
+		int iws;
+		
+
+		/* Skip icon entries */
+		if(e->type == MINIMIZED_STATE) {
+			e = e->nextSibling;
+			continue;
+		}
+		
+		for(iws = 0; iws < cd->sizeWsList; iws++) {
+			wscd = &cd->pWsList[iws];
+			
+			/* If the icon was placed before, try to find an appropriate
+			 * location according to its coordinates, falling back to next free */
+			if(wscd->iconPlace != NO_ICON_PLACE && !P_ICON_BOX(cd)) {
+				if(GetXineramaScreenFromLocation(
+						wscd->iconX, wscd->iconY, &xsi) ||
+					GetXineramaScreenFromLocation(
+						cd->clientX, cd->clientY, &xsi) ||
+					GetPrimaryXineramaScreen(&xsi)) {
+					wscd->IPData = pWS->IPData + xsi.screen_number;
+					s_width = xsi.width;
+					s_height = xsi.height;
+					s_xorg = xsi.x_org;
+					s_yorg = xsi.y_org;
+				} else {
+					s_width = XDisplayWidth(DISPLAY, cd->pSD->screen);
+					s_height = XDisplayHeight(DISPLAY, cd->pSD->screen);
+					wscd->IPData = pWS->IPData;
+				}
+
+				if((wscd->iconX - s_xorg) >= s_width ||
+					(wscd->iconY - s_yorg) >= s_height) {
+					wscd->iconX = 0;
+					wscd->iconY = 0;
+					wscd->iconPlace = NO_ICON_PLACE;
+				} else {
+					wscd->iconPlace = FindIconPlace(cd,
+						wscd->IPData, wscd->iconX, wscd->iconY);
+				}
+
+				if( (wscd->iconPlace != NO_ICON_PLACE) || (wscd->iconPlace =
+					GetNextIconPlace(wscd->IPData)) != NO_ICON_PLACE) {
+
+					CvtIconPlaceToPosition(wscd->IPData,
+						wscd->iconPlace, &wscd->iconX, &wscd->iconY);
+					wscd->IPData->placeList[wscd->iconPlace].pCD = cd;
+
+					XMoveWindow(DISPLAY, ICON_FRAME_WIN(cd),
+							ICON_X(cd), ICON_Y(cd));
+				} else {
+					wscd->IPData = NULL;
+				}
+			} else {
+				wscd->IPData = NULL;
+			}
+		}
+
+		/* Next client */
+		e = e->nextSibling;
+	}
+}
+
+/****************************   eof    ***************************/

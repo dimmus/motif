@@ -1,10 +1,12 @@
 #ifndef _WmGlobal_h
 #define _WmGlobal_h
 
-/*
+
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -22,13 +24,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
-/* ANSI C definitions,  This should be the first thing in WmGlobal.h */
-#define Const const
+*/ 
 
 /*
  * Included Files:
@@ -37,51 +33,55 @@
 #include <stdio.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#ifndef NO_SHAPE
 #include <X11/extensions/shape.h>
-#include <X11/extensions/sync.h>
+#endif /* NO_SHAPE  */
 #include <X11/IntrinsicP.h>
 #include <X11/Intrinsic.h>
 #include <X11/StringDefs.h>
-
-/*
- * Xt's XtNewString macro copies with strcpy into a buffer it has just
- * sized; copy the known length instead, as libXm does (XmBannedI.h).
- */
-static inline String WmNewString (String str)
-{
-    size_t size;
-
-    if (str == NULL)
-    {
-	return (NULL);
-    }
-    size = strlen (str) + 1;
-    return ((String) memcpy (XtMalloc ((Cardinal) size), str, size));
-}
-#undef XtNewString
-#define XtNewString(str) WmNewString (str)
 #include <Xm/MwmUtil.h>
 #include <Xm/Xm.h>
-
-
+#include <Xm/ColorObjP.h>
 
 /*
  * Value definitions and macros:
  */
 
+/* Version info */
+#define MWM_NAME "MWM"
+#define MWM_VERSION  2
+#define MWM_REVISION 1
+
+#define NO_MESSAGE_CATALOG
+
 /* window manager name and class used to get resources: */
 #define	WM_RESOURCE_CLASS	"Mwm"
 #define WM_RESOURCE_NAME	"mwm"
 
-#define MwmBehavior		(True)
+/*
+ * Color server defines
+ */
+#define CSERVE_NORMAL		   0
+#define CSERVE_NOT_AVAILABLE       1
+#define CSERVE_FAILURE             2
+
+extern Pixel		FPbackground;
+extern Pixel		FPforeground;
+extern Pixel		FPtopshadow;
+extern Pixel		FPbottomshadow;
+extern Pixel		FPselectcolor;
+
+#define  USE_ACTIVE_PIXELSET		0
+#define  USE_INACTIVE_PIXELSET		1
+#define  USE_PRIMARY_PIXELSET		2
+#define  USE_SECONDARY_PIXELSET		3
+
+#define LOW_RES_DISPLAY 0
+#define VGA_RES_DISPLAY 1
+#define XGA_RES_DISPLAY 2
 
 
 /* ICCC atom names: */
-
-# define _XA_TARGETS		"TARGETS"
-# define _XA_MULTIPLE		"MULTIPLE"
-# define _XA_TIMESTAMP		"TIMESTAMP"
-
 #define _XA_WM_STATE		"WM_STATE"
 #define _XA_WM_PROTOCOLS	"WM_PROTOCOLS"
 #define _XA_WM_CHANGE_STATE	"WM_CHANGE_STATE"
@@ -90,24 +90,17 @@ static inline String WmNewString (String str)
 #define _XA_WM_TAKE_FOCUS	"WM_TAKE_FOCUS"
 #define _XA_WM_COLORMAP_WINDOWS	"WM_COLORMAP_WINDOWS"
 
-/* original set of query targets */
-# define _XA_MOTIF_WM_CLIENT_WINDOW		"_MOTIF_WM_CLIENT_WINDOW"
-# define _XA_MOTIF_WM_POINTER_WINDOW		"_MOTIF_WM_POINTER_WINDOW"
-# define _XA_MOTIF_WM_ALL_CLIENTS		"_MOTIF_WM_ALL_CLIENTS"
+/* Workspace atom names */
+#define _XA_MWM_MARQUEE_SELECTION	"_MWM_MARQUEE_SELECTION"
+#define _XA_MWM_WM_REQUEST		"_MWM_WM_REQUEST"
+#define _XA_MWM_WORKSPACE_HINTS		"_MWM_WORKSPACE_HINTS"
+#define _XA_MWM_WORKSPACE_PRESENCE	"_MWM_WORKSPACE_PRESENCE"
+#define _XA_MWM_WORKSPACE_INFO		"_MWM_WORKSPACE_INFO"
+#define _XA_MWM_WM_HINTS			"_MWM_WM_HINTS"
+#define _XA_MWM_WORKSPACE_LIST		"_MWM_WORKSPACE_LIST"
+#define _XA_MWM_WORKSPACE_CURRENT	"_MWM_WORKSPACE_CURRENT"
+#define _XA_MWM_WORKSPACE_ALL		"all"
 
-/* menu command interface support */
-# define _XA_MOTIF_WM_DEFINE_COMMAND		"_MOTIF_WM_DEFINE_COMMAND"
-# define _XA_MOTIF_WM_INCLUDE_COMMAND		"_MOTIF_WM_INCLUDE_COMMAND"
-# define _XA_MOTIF_WM_REMOVE_COMMAND		"_MOTIF_WM_REMOVE_COMMAND"
-# define _XA_MOTIF_WM_ENABLE_COMMAND		"_MOTIF_WM_ENABLE_COMMAND"
-# define _XA_MOTIF_WM_DISABLE_COMMAND		"_MOTIF_WM_DISABLE_COMMAND"
-# define _XA_MOTIF_WM_RENAME_COMMAND		"_MOTIF_WM_RENAME_COMMAND"
-# define _XA_MOTIF_WM_INVOKE_COMMAND		"_MOTIF_WM_INVOKE_COMMAND"
-# define _XA_MOTIF_WM_REQUEST_COMMAND		"_MOTIF_WM_REQUEST_COMMAND"
-# define _XA_MOTIF_WM_WINDOW_FLAGS		"_MOTIF_WM_WINDOW_FLAGS"
-
-/* automation support */
-# define _XA_MOTIF_WM_AUTOMATION 		"_MOTIF_WM_AUTOMATION"
 
 /* window manager exit value on fatal errors: */
 #define WM_ERROR_EXIT_VALUE	1
@@ -169,11 +162,8 @@ static inline String WmNewString (String str)
 #define RESTART_ACTION		2
 #define QUIT_MWM_ACTION		3
 
-/* extract text height in pixels from a (XFontStruct *) */
-#define TEXT_HEIGHT(pfs) (((pfs)->ascent)+((pfs)->descent))
-
 /* icon frame shadow widths */
-#define ICON_EXTERNAL_SHADOW_WIDTH	2
+#define ICON_EXTERNAL_SHADOW_WIDTH	(wmGD.iconExternalShadowWidth)
 #define ICON_INTERNAL_SHADOW_WIDTH	1
 
 /* padding widths */
@@ -195,34 +185,34 @@ static inline String WmNewString (String str)
 
 
 /* number of rectangles to allocate */
+#define NUM_TITLE_GADGET_RECTS 4
 #define NUM_MATTE_TS_RECTS	(6)
 #define NUM_MATTE_BS_RECTS	(6)
 
 #define NUM_IMAGE_TOP_RECTS	\
-	    ((2*ICON_EXTERNAL_SHADOW_WIDTH)+(2*ICON_INTERNAL_SHADOW_WIDTH))
+	    ((2*ICON_EXTERNAL_SHADOW_WIDTH)+(2*ICON_INTERNAL_SHADOW_WIDTH)) 
 
 
 #define NUM_IMAGE_BOTTOM_RECTS	\
-	    ((2*ICON_EXTERNAL_SHADOW_WIDTH)+(2*ICON_INTERNAL_SHADOW_WIDTH))
+	    ((2*ICON_EXTERNAL_SHADOW_WIDTH)+(2*ICON_INTERNAL_SHADOW_WIDTH)) 
 
 
 #define NUM_LABEL_TOP_RECTS	(2*ICON_EXTERNAL_SHADOW_WIDTH)
 #define NUM_LABEL_BOTTOM_RECTS	(2*ICON_EXTERNAL_SHADOW_WIDTH)
 
 #define NUM_BOTH_TOP_RECTS	\
-	    ((3*ICON_EXTERNAL_SHADOW_WIDTH)+(3*ICON_INTERNAL_SHADOW_WIDTH))
+	    ((3*ICON_EXTERNAL_SHADOW_WIDTH)+(3*ICON_INTERNAL_SHADOW_WIDTH)) 
 
 
 #define NUM_BOTH_BOTTOM_RECTS	\
-	    ((3*ICON_EXTERNAL_SHADOW_WIDTH)+(3*ICON_INTERNAL_SHADOW_WIDTH))
+	    ((3*ICON_EXTERNAL_SHADOW_WIDTH)+(3*ICON_INTERNAL_SHADOW_WIDTH)) 
 
 
 #define NUM_STATIC_TOP_RECTS	(2*ICON_INTERNAL_SHADOW_WIDTH)
 #define NUM_STATIC_BOTTOM_RECTS	(2*ICON_INTERNAL_SHADOW_WIDTH)
 
-
 /* client frame shadow widths */
-#define FRAME_EXTERNAL_SHADOW_WIDTH	2
+#define FRAME_EXTERNAL_SHADOW_WIDTH	(wmGD.frameExternalShadowWidth)
 #define FRAME_INTERNAL_SHADOW_WIDTH	1
 #define FRAME_CLIENT_SHADOW_WIDTH	1
 #define FRAME_MATTE_SHADOW_WIDTH	1
@@ -244,12 +234,19 @@ static inline String WmNewString (String str)
 #define STRETCH_NORTH		1
 #define STRETCH_NORTH_EAST	2
 #define STRETCH_EAST		3
-#define STRETCH_SOUTH_EAST	4
+#define STRETCH_SOUTH_EAST	4 
 #define STRETCH_SOUTH 		5
 #define STRETCH_SOUTH_WEST	6
 #define STRETCH_WEST		7
 
 #define STRETCH_COUNT		8
+
+/* Workspace allocation granularity */
+#define WS_ALLOC_AMOUNT			8
+
+/* Window list allocation granularity */
+#define WINDOW_ALLOC_AMOUNT		16
+
 
 /* function flag masks */
 #define WM_FUNC_DEFAULT		MWM_FUNC_ALL
@@ -276,6 +273,16 @@ static inline String WmNewString (String str)
 #define ICON_BOX_FUNCTIONS	(MWM_FUNC_RESIZE | MWM_FUNC_MOVE |\
 				 MWM_FUNC_MINIMIZE | MWM_FUNC_MAXIMIZE)
 
+/* workspace controller definitions */
+#define CONTROL_BOX_FUNCTIONS	(MWM_FUNC_MOVE)
+
+/* workspace presence definitions */
+#define PRESENCE_BOX_FUNCTIONS	(MWM_FUNC_MOVE)
+
+#define WSM_FUNCTION_ALL		(1L << 0)
+#define WSM_FUNCTION_OCCUPY_WS		(1L << 16)
+
+
 /* show feedback definitions */
 #define WM_SHOW_FB_BEHAVIOR	(1L << 0)
 #define WM_SHOW_FB_MOVE		(1L << 1)
@@ -293,7 +300,6 @@ static inline String WmNewString (String str)
 #define WM_SHOW_FB_NONE		0
 
 #define WM_SHOW_FB_DEFAULT	WM_SHOW_FB_ALL
-
 
 
 /*************************************<->*************************************
@@ -334,6 +340,8 @@ typedef struct _WmColorData
 
 } WmColorData;
 
+typedef Atom WorkspaceID;
+
 
 /*************************************<->*************************************
  *
@@ -343,20 +351,17 @@ typedef struct _WmColorData
  *  Description:
  *  -----------
  *  These data structures are used in saving button and key
- *  specifications that are used in processing events that are used to do
+ *  specifications that are used in processing events that are used to do 
  *  window manager functions (e.g., set the colormap focus).
  *
  *************************************<->***********************************/
-
 typedef unsigned long Context;
 typedef unsigned long Behavior;
 typedef unsigned long GroupArg;
 
-/* Forward declaration for ClientData */
-struct _ClientData;
 typedef struct _ClientData ClientData;
 
-typedef Boolean (*WmFunction) (String args, ClientData *pCD, XEvent *event);
+typedef Boolean (*WmFunction) (String, ClientData*, XEvent*);
 
 #define NO_MODIFIER	0		/* value for state field */
 
@@ -397,12 +402,13 @@ typedef struct _ButtonSpec
 #define F_CONTEXT_NORMAL	(1L << 2)
 #define F_CONTEXT_MAXIMIZE	(1L << 3)
 #define F_CONTEXT_ICONBOX	(1L << 4)
+#define F_CONTEXT_IFKEY		(1L << 7)
 #define F_CONTEXT_WINDOW	(F_CONTEXT_NORMAL|F_CONTEXT_MAXIMIZE)
 #define F_CONTEXT_ALL		(F_CONTEXT_ROOT|F_CONTEXT_ICON|F_CONTEXT_WINDOW)
 
 
 /*
- * context field mark for catching menu recursion
+ * context field mark for catching menu recursion 
  *   (tied to F_CONTEXT_... values):
  */
 
@@ -433,6 +439,7 @@ typedef struct _ButtonSpec
 #define FRAME_NBORDER		14
 #define FRAME_MATTE		15
 #define FRAME_MISC		FRAME_MATTE
+#define FRAME_TITLEBAR		17
 
 /* icon part contexts */
 #define ICON_PART_NONE		0
@@ -524,6 +531,7 @@ typedef struct _ClickData
 {
     Boolean	clickPending;
     Boolean	doubleClickPending;
+    Boolean	bReplayed;
     unsigned int button;
     unsigned int state;
     unsigned int releaseState;
@@ -569,6 +577,79 @@ typedef struct _Gadget_Rectangle
 #define F_GROUP_ALL		(F_GROUP_DEFAULT | F_GROUP_TRANSIENT)
 #define F_GROUP_GROUP		(1L << 3)
 
+/*************************************<->*************************************
+ *
+ *  Workspace data structures ...
+ *
+ ***************************************************************************/
+
+/*
+ * Specific data for workspacePresence dialog box
+ */
+
+typedef struct _WsPresenceData
+{
+    XmString		title;			/* resource */
+
+    Widget		shellW;
+    Widget		formW;
+    Widget		windowLabelW;
+    Widget		windowNameW;
+    Widget		workspaceLabelW;
+    Widget		workspaceScrolledListW;
+    Widget		workspaceListW;
+    Widget		allWsW;
+    Widget		sepW;
+    Widget		OkW;
+    Widget		CancelW;
+    Widget		HelpW;
+
+    struct _ClientData 	*pCDforClient;
+    Context 		contextForClient;
+
+    Boolean 		*ItemSelected;		/* workspaces in list */
+    XmStringTable 	ItemStrings;		/* workspace names */
+    int 		currentWsItem;
+    Boolean		onScreen;
+    Boolean             userDismissed;
+    int			numWorkspaces;
+
+} WsPresenceData;
+
+#define NUM_WSP_WIDGETS 	11
+
+typedef struct _WsPresenceData *PtrWsPresenceData;
+
+/*************************************<->*************************************
+ *
+ *  Session save/restore support data structures
+ *
+ *  Description:
+ *  -----------
+ *
+ *************************************<->***********************************/
+
+typedef struct _WmSessionItem
+{
+    Boolean                processed;
+    int                    clientState;
+    String                 workspaces;
+    String                 clientMachine;
+    String                 command;
+    int                    commandArgc;
+    char                   **commandArgv;
+    struct _SessionGeom    *sessionGeom;
+} WmSessionItem;
+
+typedef struct _SessionGeom
+{
+    int          flags;
+    int          clientX;
+    int          clientY;
+    int          clientWidth;
+    int          clientHeight;
+} SessionGeom;
+
 
 /*************************************<->*************************************
  *
@@ -585,18 +666,6 @@ typedef struct _Gadget_Rectangle
  *
  *************************************<->***********************************/
 
-/*
- * Used to denote where the separators belong in a pair of separators
- * used to surround a client command.
- */
-
-enum { TOP_SEPARATOR, BOTTOM_SEPARATOR };
-
-/*
- * Used to denote what kind of change to make to a client command.
- */
-typedef enum { ENABLE, DISABLE, REMOVE, RENAME } CmdModifier;
-
 typedef struct _MenuItem
 {
     int		 labelType;
@@ -610,12 +679,17 @@ typedef struct _MenuItem
     String	 wmFuncArgs;
     Context	 greyedContext;
     long         mgtMask;
-    String       clientCommandName; /* as specified by the user in
-				       his .mwmrc file. */
-    CARD32	 clientCommandID;
     struct _MenuItem *nextMenuItem;
 
 } MenuItem;
+
+/*
+ * We use the top part of mgtMask for workspace function bits.
+ * When OSF MWM outgrows the lower 16 bits, we'll have to
+ * change how we do things.
+ */
+#define MWM_MGT_MASK	0x0000FFFF
+#define WSM_MGT_MASK	0xFFFF0000
 
 typedef struct _MenuButton
 {
@@ -625,18 +699,13 @@ typedef struct _MenuButton
 
 } MenuButton;
 
-typedef struct _MenuExclusion
-{
-  String                 command_string;
-  struct _MenuExclusion *nextExclusion;
-} MenuExclusion;
-
 typedef struct _MenuSpec
 {
     String	  name;
     Context	  currentContext;
     Widget	  menuWidget;      /* RowColumn widget */
     unsigned int  whichButton;    /* tracks whichButton resource for top menu */
+	unsigned int  width;
     unsigned int  height;          /* height of top menu */
     MenuItem	 *menuItems;       /* linked list of MenuItem structures */
     MenuButton   *menuButtons;     /* array of MenuButton structures */
@@ -644,43 +713,9 @@ typedef struct _MenuSpec
     unsigned int  menuButtonCount; /* number of menuButtons elements in use */
     Context	  accelContext;    /* accelerator context */
     KeySpec	 *accelKeySpecs;   /* list of accelerator KeySpecs */
-
-    MenuExclusion *exclusions;      /* list of client commands to be
-				       excluded from this menu. */
-    Boolean        clientLocal;     /* this menu is owned by a client and not
-				       shared with any other clients */
-    CARD32         commandID;       /* if this is a client command, then this
-				       its id value - globally unique. */
-
     struct _MenuSpec *nextMenuSpec;
 
 } MenuSpec;
-
-/* The range to which a client command operation should apply. */
-typedef enum { SINGLE, ROOT, ALL } OpRange;
-
-typedef struct _CmdTree {
-  CARD32           commandID;   /* unique identifier for this command. */
-  CARD32           notifyWindow;/* window to receive InvokeCommand request. */
-  char            *name;        /* name of command refered to in .mwmrc. */
-  char            *defaultName; /* default label of menu. */
-  struct _CmdTree *subTrees;    /* list of child commands or command sets. */
-  struct _CmdTree *next;
-
-} CmdTree;
-
-
-typedef struct _matchlist {
-    MenuSpec          *menuspec;
-    MenuItem          *menuitem;
-    String             command_string;
-    CmdTree           *treenode;
-    WmFunction         function;
-    String             funcargs;
-    Context            greyed_context;
-    struct _matchlist *next;
-
-} MatchList;
 
 
 /*************************************<->*************************************
@@ -750,7 +785,7 @@ typedef struct _WmTimer
 #define TIMER_QUIT		1
 #define TIMER_RAISE		2
 
-
+
 /*************************************<->*************************************
  *
  *  Window manager frame component data structures
@@ -771,7 +806,7 @@ typedef struct _RList
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  Window manager component appearance data structure ...
@@ -780,16 +815,17 @@ typedef struct _RList
  *  Description:
  *  -----------
  *  This structure is used to hold component appearance data for client,
- *  icon, and feedback subparts.
- *
+ *  icon, and feedback subparts. 
+ * 
  *************************************<->***********************************/
 
 
 typedef struct _AppearanceData
 {
-    XmFontList	fontList;			/* resource */
-    XFontStruct	*font;
+	XmRenderTable renderTable;	/* resource */
+	unsigned int fontHeight;
     unsigned int	titleHeight;		/* title bar's height */
+
     Boolean	saveUnder;			/* resource */
     Pixel	background;			/* resource */
     Pixel	foreground;			/* resource */
@@ -824,7 +860,7 @@ typedef struct _AppearanceData
 
 typedef struct _AppearanceData *PtrAppearanceData;
 
-
+
 /*************************************<->*************************************
  *
  *  IconInfo
@@ -844,7 +880,7 @@ typedef struct _IconInfo
 typedef struct _IconInfo *PtrIconInfo;
 
 
-
+
 /*************************************<->*************************************
  *
  *  IconPlacement
@@ -869,10 +905,13 @@ typedef struct _IconPlacementData
     int		placeIconY;
     int		*placementRowY;
     int		*placementColX;
+	int      xiOrgX;
+	int      xiOrgY;
+	int      xiScreen;
 } IconPlacementData;
 
 
-
+
 /*************************************<->*************************************
  *
  *  IconBoxData
@@ -893,12 +932,13 @@ typedef struct _IconBoxData
     Widget	vScrollBar;
     Widget	hScrollBar;
     Widget      bBoardWidget;
-    Widget	clipWidget;
+    Widget	clipWidget; 
     int		numberOfIcons;
     int		currentRow;
     int		currentCol;
     int		lastRow;
     int		lastCol;
+    WorkspaceID		wsID;		/* workspace identifier */
     struct _ClientData	*pCD_iconBox;	/* ptr to its own clientdata */
     struct _IconBoxData *pNextIconBox;	/* ptr to next icon box */
     struct _IconPlacementData IPD;	/* icon placement data */
@@ -907,11 +947,11 @@ typedef struct _IconBoxData
 typedef struct _IconBoxData *PtrIconBoxData;
 
 #define IB_SPACING		0
-#define IB_MARGIN_HEIGHT	3
-#define IB_MARGIN_WIDTH		3
+#define IB_MARGIN_HEIGHT	3 
+#define IB_MARGIN_WIDTH		3 
 #define IB_HIGHLIGHT_BORDER	3
 
-
+
 /*************************************<->*************************************
  *
  *  Bitmap/Pixmap cache data
@@ -953,7 +993,7 @@ typedef struct _BitmapCache
 
 
 
-
+
 /******************************<->*************************************
  *
  *  Client window list entry data structure ...
@@ -964,7 +1004,7 @@ typedef struct _BitmapCache
  *  This structure provides the data for an entry in the client window list.
  *  The client window list has an entry for each non-transient client
  *  window and each non-iconbox icon.
- *
+ * 
  ******************************<->***********************************/
 
 typedef struct _ClientListEntry
@@ -977,7 +1017,7 @@ typedef struct _ClientListEntry
 } ClientListEntry;
 
 
-
+
 /*************************************<->*************************************
  *
  *  Frame information
@@ -985,9 +1025,9 @@ typedef struct _ClientListEntry
  *
  *  Description:
  *  -----------
- *  This structure contains geometry information for the window manager
+ *  This structure contains geometry information for the window manager 
  *  frame.
- *
+ * 
  *************************************<->***********************************/
 
 typedef struct _FrameInfo
@@ -1005,7 +1045,7 @@ typedef struct _FrameInfo
 } FrameInfo;
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmScreenData
@@ -1027,13 +1067,14 @@ typedef struct _WmScreenData
     Window	rootWindow;
     Widget	screenTopLevelW;
     Widget	screenTopLevelW1;       /* for internal WM components */
-    Widget	utmShell;		/* DrawingArea used for UTM */
     Widget      confirmboxW[4];
+    WsPresenceData	presence;	/* workspace presence dialog*/
     Window	wmWorkspaceWin;		/* holds wm properties */
     Window	feedbackWin;
     Window	activeIconTextWin;
     Window	activeLabelParent;
     String	displayString;		/* used for putenv in F_Exec */
+    int displayResolutionType;
 
     /* wm state info: */
 
@@ -1044,7 +1085,7 @@ typedef struct _WmScreenData
     Colormap	workspaceColormap;
     Colormap	lastInstalledColormap;
     struct _WmWorkspaceData	*pActiveWS;	/* for this screen */
-    CmdTree     *cciTree;               /* pointer to cci definitions */
+    struct _WmWorkspaceData	*pLastWS;	/* previously active WS */
 
     /* per screen caches */
     BitmapCache *bitmapCache;
@@ -1067,12 +1108,18 @@ typedef struct _WmScreenData
     GC		fadeIconGC;
     GC		fadeIconTextGC;
 
+    /* per screen configuration outline windows */
+    Window	woN;		/* North outline window */
+    Window	woS;		/* South outline window */
+    Window	woE;		/* East outline window */
+    Window	woW;		/* West outline window */
+
     /* per screen feedback data */
     unsigned long fbStyle;
     unsigned int fbWinWidth;
     unsigned int fbWinHeight;
-    char fbLocation[20];
-    char fbSize[20];
+    XmString fbLocation;
+    XmString fbSize;
     int fbLocX;
     int fbLocY;
     int fbSizeX;
@@ -1086,7 +1133,6 @@ typedef struct _WmScreenData
     int     actionNbr;
 
     /* resource description file data: */
-    String	rootMenu;			/* resource */
     String	buttonBindings;			/* resource */
     ButtonSpec	*buttonSpecs;
     String	keyBindings;			/* resource */
@@ -1106,7 +1152,6 @@ typedef struct _WmScreenData
     Boolean	decoupleTitleAppearance;	/* see clientTitleAppearance */
     int		frameBorderWidth;		/* resource */
     String	feedbackGeometry;		/* resource */
-    String	iconBoxGeometry;		/* resource */
     String	iconBoxName;			/* resource */
     String      iconBoxSBDisplayPolicy;         /* resource */
     int		iconBoxScheme;			/* resource - testing */
@@ -1119,8 +1164,20 @@ typedef struct _WmScreenData
     Boolean	resizeCursors;			/* resource */
     int		transientDecoration;		/* resource */
     int		transientFunctions;		/* resource */
+    int		utilityDecoration;	    /* resource */
+    int		utilityFunctions;       /* resource */
     Boolean	useIconBox;			/* resource */
-    Boolean     moveOpaque;                     /* move window not outlines */
+    Boolean moveOpaque;    /* move window not outlines */
+    Boolean titleLeft;
+
+    /* pixel set info (from color object) */
+    XmPixelSet	*pPixelData;		/* all pixel data */
+    XmPixelSet	*pActivePixelSet;	/* ptr into pPixelData */
+    XmPixelSet	*pInactivePixelSet;	/* ptr into pPixelData */
+    XmPixelSet	*pPrimaryPixelSet;	/* ptr into pPixelData */
+    XmPixelSet	*pSecondaryPixelSet;	/* ptr into pPixelData */
+    XmPixelSet	*pTextPixelSet;		/* ptr into pPixelData */
+    int		colorUse;		/* indication from color obj */
 
     /* client frame component appearance resources and data: */
 
@@ -1145,16 +1202,27 @@ typedef struct _WmScreenData
     ClientListEntry 	*clientList;
     ClientListEntry 	*lastClient;
 
-    /* workspace for this screen */
+    /* Session data for clients */
+    struct _WmSessionItem     *pSessionItems;
+    int                        totalSessionItems;
+    int                        remainingSessionItems;
 
+
+    /* workspace list for this screen */
+    String			initialWorkspace; /* private resource */
+    String			workspaceList;    /* resource */
+    int				numWorkspaces;
+    int				numWsDataAllocated;
     struct _WmWorkspaceData	*pWS;
+    Window			lastBackdropWin;
+    Boolean	bMarqueeSelectionInitialized;
 
 } WmScreenData;
 
 typedef struct _WmScreenData *PtrScreenData;
 
 
-/*
+/* 
  * Convenience macros for data access
  */
 #define ROOT_FOR_CLIENT(pcd) ((pcd)->pSD->rootWindow)
@@ -1180,12 +1248,54 @@ typedef struct _WmScreenData *PtrScreenData;
 #define FADE_ICON_GC(pcd) ((pcd)->pSD->fadeIconGC)
 #define FADE_ICON_TEXT_GC(pcd) ((pcd)->pSD->fadeIconTextGC)
 #define DEFAULT_PIXMAP(pcd) ((pcd)->pSD->defaultPixmap)
-#define ICON_PLACE(pcd) ((pcd)->iconPlace)
-#define ICON_X(pcd) ((pcd)->iconX)
-#define ICON_Y(pcd) ((pcd)->iconY)
-#define P_ICON_BOX(pcd) ((pcd)->pIconBox)
-#define ICON_FRAME_WIN(pcd) ((pcd)->iconFrameWin)
+#define ICON_PLACE(pcd) ((pcd)->pWsList[(pcd)->currentWsc].iconPlace)
+#define ICON_X(pcd) ((pcd)->pWsList[(pcd)->currentWsc].iconX)
+#define ICON_Y(pcd) ((pcd)->pWsList[(pcd)->currentWsc].iconY)
+#define P_ICON_BOX(pcd) ((pcd)->pWsList[(pcd)->currentWsc].pIconBox)
+#define ICON_FRAME_WIN(pcd) ((pcd)->pWsList[(pcd)->currentWsc].iconFrameWin)
 
+/*
+ * Definitions for Screen data
+ */
+#define MAX_WORKSPACE_COUNT	64
+
+
+/*************************************<->*************************************
+ *
+ *  BackdropData
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This structure hold information for the workspace background
+ * 
+ *************************************<->***********************************/
+
+typedef struct _WmBackdropData
+{
+    String		image;			/* resource */
+    Atom		nameAtom;
+    Pixmap		imagePixmap;
+    int			colorSet;		/* resource */
+    Pixel 		background;		/* resource */
+    Pixel 		foreground;		/* resource */
+	Pixel       defBackground;  /* resource */
+    unsigned int	flags;
+    Window		window;
+} BackdropData;
+
+
+/*
+ * bit definiton for "flags" member of BackdropData
+ */
+#define BACKDROP_NONE		0
+#define BACKDROP_CLIENT		(1L<<1)
+#define BACKDROP_BITMAP		(1L<<2)
+#define BACKDROP_IMAGE_ALLOCED	(1L<<3)	 /* image string can be freed */
+
+typedef struct _WmBackdropData *PtrBackdropData;
+
+#define DEFAULT_BACKDROP_DIR "/usr/share/backdrops"
 
 
 /*************************************<->*************************************
@@ -1195,29 +1305,36 @@ typedef struct _WmScreenData *PtrScreenData;
  *
  *  Description:
  *  -----------
- *  This is the structure for holding the workspace specific data.
- *  (This has been broken out in anticipation of possible future
+ *  This is the structure for holding the workspace specific data. 
+ *  (This has been broken out in anticipation of possible future 
  *  enhancements.)
- *
+ * 
  *************************************<->***********************************/
 
 typedef struct _WmWorkspaceData
 {
     int			dataType;
-
+    WorkspaceID		id;
+    int         	map_state;
+    BackdropData	backdrop;
+    Widget		buttonW;
+    XmString		title;		/* resource (visible name) */
+    String	        iconBoxGeometry;/* resource */
     String		name;		/* workspace name */
 					/* (used for resource fetching) */
 
     WmScreenData	*pSD;		/* screen data for this workspace */
     IconBoxData 	*pIconBox;	/* icon box data for this workspace */
-    IconPlacementData 	IPData;
+    IconPlacementData 	*IPData;
 
     Widget		workspaceTopLevelW;
 
     /* workspace state information */
-
-    struct _ClientData	*keyboardFocus;	/* ptr to client with the key focus */
-    struct _ClientData	*nextKeyboardFocus; /* next client to get focus */
+    struct _ClientData	*keyFocus;	/* ptr to client with the key focus */
+    struct _ClientData  *nextKeyFocus;
+    struct _ClientData **ppClients;	/* list of client data ptrs */
+    unsigned int	numClients; 	/* number of client in list */
+    unsigned int	sizeClientList;	/* size of client list */
 
 } WmWorkspaceData;
 
@@ -1244,15 +1361,11 @@ typedef struct _WmWorkspaceData *PtrWorkspaceData;
 #define NUM_RESIZE_TS_ELEMENTS(pcd) ((pcd)->pSD->Num_Resize_Ts_Elements)
 #define NUM_RESIZE_BS_ELEMENTS(pcd) ((pcd)->pSD->Num_Resize_Bs_Elements)
 #define ICON_APPEARANCE(pcd) ((pcd)->pSD->iconAppearance)
-
 #define ACTIVE_LABEL_PARENT(pcd) ((pcd)->pSD->activeLabelParent)
-
 #define ICON_BOX_GEOMETRY(pcd) ((pcd)->pSD->iconBoxGeometry)
 #define ICON_BOX_TITLE(pcd) ((pcd)->pSD->iconBoxTitle)
-
 #define TRANSIENT_DECORATION(pcd) ((pcd)->pSD->transientDecoration)
 #define TRANSIENT_FUNCTIONS(pcd) ((pcd)->pSD->transientFunctions)
-
 
 /*************************************<->*************************************
  *
@@ -1267,7 +1380,7 @@ typedef struct _WmWorkspaceData *PtrWorkspaceData;
  *
  *  ClientData is instantiated at the time a client window is intially
  *  managed and is destroyed when the client window is withdrawn from
- *  window management (the ClientData may not be destroyed when a
+ *  window management (the ClientData may not be destroyed when a 
  *  client window is withdrawn if frame/icons are cached).
  *
  *************************************<->***********************************/
@@ -1314,6 +1427,7 @@ typedef struct _ClientData
 #ifndef NO_OL_COMPAT
     Boolean	bPseudoTransient;		/* transientFor window group */
 #endif /* NO_OL_COMPAT */
+
     IconBoxData *pIconBox;			/* icon box for this win */
     IconBoxData *thisIconBox;			/* icon box data for self */
     						/*   if this is an icon box */
@@ -1323,6 +1437,8 @@ typedef struct _ClientData
     struct _ClientData *transientLeader;	/* trans leader of this win */
     struct _ClientData *transientChildren;	/* transients of this win */
     struct _ClientData *transientSiblings;	/* related transient win's */
+    int		primaryStackPosition;		/* stack pos'n of primary */
+    Boolean	secondariesOnTop;		/* resource */
     int		primaryModalCount;		/* primary modal win count */
     int		fullModalCount;			/* full modal win count */
 
@@ -1362,6 +1478,8 @@ typedef struct _ClientData
     MenuSpec	*systemMenuSpec;
     Boolean	useClientIcon;			/* resource */
     int		wmSaveHintFlags;		/* WMSAVE_HINT */
+	String  overrideGeometry;
+	String  occupyWorkspaces;
 
     /* client frame data: */
 
@@ -1392,8 +1510,7 @@ typedef struct _ClientData
     int		clientHeight;			/* normal window height */
     XPoint	clientOffset;			/* frame to client window */
     XmString	clientTitle;			/* WM_NAME field */
-    Dimension	clientTitleWidth;		/* cached width of clientTitle */
-    XmFontList	clientTitleWidthFont;		/* its font list, NULL if stale */
+    XmString	ewmhClientTitle;		/* _NET_WM_NAME */
     Window	clientFrameWin;			/* top-level, frame window */
     Window	clientStretchWin[STRETCH_COUNT];/* for resizing border */
     Window	clientTitleWin;			/* for title bar */
@@ -1401,6 +1518,15 @@ typedef struct _ClientData
     int		xBorderWidth;			/* original X border width */
     FrameInfo	frameInfo;			/* frame geometry data */
 
+	/* EWMH full screen data */
+	Boolean	fullScreen;
+	int		normalClientFunctions;
+	int		fullScreenX;
+	int		fullScreenY;
+	int		fullScreenWidth;
+	int		fullScreenHeight;
+	int		fullScreenXineramaIndices[4];
+	
     /* client window frame graphic data: */
 
     RList	*pclientTopShadows;		/* top shadow areas */
@@ -1430,25 +1556,35 @@ typedef struct _ClientData
 
     long	iconFlags;
     XmString	iconTitle;			/* WM_ICON_NAME field */
-    int		iconX;				/* WM_HINTS field */
-    int		iconY;				/* WM_HINTS field */
-    int		iconPlace;
-    Window	iconFrameWin;
+    XmString	ewmhIconTitle;		/* _NET_WM_ICON_NAME */
     Pixmap	iconPixmap;			/* WM_HINTS field */
     Pixmap	iconMask;			/* WM_HINTS field */
     Window	iconWindow;			/* WM_HINTS field */
+    Pixmap	ewmhIconPixmap;		/* _NET_WM_ICON */
 
     RList	*piconTopShadows;		/* these change to 	*/
     						/* to reflect the 	*/
     RList	*piconBottomShadows;		/* depressed icon image */
 
+    /* workspace data */
+    int		absentMapBehavior;              /* resource */
+    int		numInhabited;		/* number of WS's inhabited */
+    int		sizeWsList;		/* size of wsc data list */
+    struct _WsClientData *pWsList;	/* list of workspace-client data */
+    int		currentWsc;		/* index to current wsc data */
+    WorkspaceID	*pWorkspaceHints;	/* _MWM_WORKSPACE_HINTS */
+    int		numWorkspaceHints;	/* size of pWorkspaceHints */
+    Boolean	putInAll;		/* persistent window flag */
+    long	wsmFunctions;
+
+#ifndef NO_SHAPE
     short       wShaped;                /* this window has a bounding shape */
+#endif /* NO_SHAPE  */
 
     int		usePPosition;		/* indicate whether to use PPosition */
-
     long	window_status;			/* used for Tear-off Menus */
 
-} _ClientData;
+} ClientData;
 
 typedef struct _ClientData *PtrClientData;
 
@@ -1470,10 +1606,7 @@ typedef struct _ClientData *PtrClientData;
 #define NORMAL_STATE		1
 #define MINIMIZED_STATE		2
 #define MAXIMIZED_STATE		3
-
-# define NO_CHANGE              -1
-# define UNSET                   0
-# define SET                     1
+#define UNSEEN_STATE            8
 
 /* clientFlags field values: */
 #define CLIENT_HINTS_TITLE		(1L << 0)
@@ -1490,11 +1623,12 @@ typedef struct _ClientData *PtrClientData;
 #define ICON_BOX                        (1L << 11)  /* one of our icon boxes */
 #define CONFIRM_BOX                     (1L << 12)  /* a confirmation box */
 
+#define SM_LAUNCHED                     (1L << 17) /* launched by session manager */
 #define SM_X                     	(1L << 18) /* X from DB/dtsession */
 #define SM_Y                     	(1L << 19) /* Y from DB/dtsession */
-#define SM_WIDTH                     	(1L << 20) /* width fm DB/dtsession */
-#define SM_HEIGHT                    	(1L << 21) /* height fm DB/dtsession */
-#define SM_CLIENT_STATE                	(1L << 22) /* clientState fm DB/dtsession */
+#define SM_WIDTH                     	(1L << 20) /* width fm DB */
+#define SM_HEIGHT                    	(1L << 21) /* height fm DB */
+#define SM_CLIENT_STATE                	(1L << 22) /* clientState fm DB */
 #define SM_ICON_X                       (1L << 23) /* icon X from DB */
 #define SM_ICON_Y                       (1L << 24) /* icon Y from DB */
 
@@ -1521,7 +1655,6 @@ typedef struct _ClientData *PtrClientData;
 #define MAX_CLIENT_PROTOCOL_COUNT	40
 #define MAX_COLORMAP_WINDOWS_COUNT	40
 #define MAX_MWM_MESSAGES_COUNT		40
-#define MAX_SM_CLIENT_ID_LEN		256
 
 /* bevel width limits between window manager frame and client window */
 #define MIN_INTERNAL_BEVEL		0
@@ -1533,6 +1666,28 @@ typedef struct _ClientData *PtrClientData;
 
 #define PIXMAP_IS_VALID(pix) \
   ((pix) != XmUNSPECIFIED_PIXMAP && (pix) != None && (pix) != (Pixmap)NULL)
+  
+/*************************************<->*************************************
+ *
+ *  WsClientData
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This datum compartmentalizes client data that must be replicated 
+ *  on a per workspace basis.
+ * 
+ *************************************<->***********************************/
+typedef struct _WsClientData
+{
+    WorkspaceID	wsID;			/* workspace identifier */
+	IconPlacementData *IPData; /* for xinerama screen the icon is on */
+    int		iconPlace;		/* icon placment index */
+    int		iconX;
+    int		iconY;
+    Window	iconFrameWin;
+    IconBoxData *pIconBox;		/* icon box for this win */
+} WsClientData;
 
 /*
  * frame style types
@@ -1543,7 +1698,7 @@ typedef enum _FrameStyle
     WmSLAB
 } FrameStyle;
 
-
+
 /*************************************<->*************************************
  *
  *  WmGlobalData
@@ -1554,26 +1709,31 @@ typedef enum _FrameStyle
  *  This is the main data structure for holding the window manager's
  *  global data. There is one instantiation of the structure for
  *  the window manager.
- *
+ * 
  *************************************<->***********************************/
 
 typedef struct _WmGlobalData
 {
     int		dataType;
     char	**argv;			/* command line argument vector */
-    char	**environ;		/* environment vector */
+    char	**environ;		/* environment vector */	
     char	*mwmName;		/* name of our executable */
     Widget	topLevelW;
+    Widget	topLevelW1;             /* from which WM components hang */
     Boolean     confirmDialogMapped;    /* confirm dialog is mapped */
     XtAppContext	mwmAppContext;	/* application context for mwm */
     XContext	windowContextType;	/* window context for XSaveContext */
     XContext	screenContextType;	/* screen context for XSaveContext */
     XContext  cmapWindowContextType;  /* list of pCD's in WM_COLORMAP_WINDOWS                                              context for XSaveContext */
+    XContext	mwmWindowContextType;	/* mwm win context for XSaveContext */
+    Window      commandWindow;          /* WM_SAVE_YOURSELF win for dtwm */
 
     /* presentation resource id's: */
 
     String	displayString;		/* used for putenv in F_Exec */
     Display	*display;		/* display we are running to */
+    Display	*display1;		/* second display connection */
+    int         statusColorServer;      /* CSERVE_NORMAL, CSERVE_NOT_AVAILABLE */
     int		numScreens;		/* number of screens */
     unsigned char	**screenNames;	/* default names for screens */
     WmScreenData	*Screens;	/* array of screen info */
@@ -1584,7 +1744,7 @@ typedef struct _WmGlobalData
     Cursor	movePlacementCursor;
     Cursor	sizePlacementCursor;
 
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
     XmString okLabel;
     XmString cancelLabel;
     XmString helpLabel;
@@ -1656,37 +1816,21 @@ typedef struct _WmGlobalData
     Atom	xa_MWM_INFO;
     Atom	xa_MWM_OFFSET;
     Atom	xa_MWM_CLIENT_LIST;
-
-    Atom       *xa_WM;
-
-    Atom	xa_TARGETS;
-    Atom	xa_MULTIPLE;
-    Atom	xa_TIMESTAMP;
-
-    /* original set of query targets */
-    Atom	_MOTIF_WM_CLIENT_WINDOW;
-    Atom	_MOTIF_WM_POINTER_WINDOW;
-    Atom	_MOTIF_WM_ALL_CLIENTS	;
-
-    /* menu command interface support */
-    Atom	_MOTIF_WM_DEFINE_COMMAND;
-    Atom	_MOTIF_WM_INCLUDE_COMMAND;
-    Atom	_MOTIF_WM_REMOVE_COMMAND;
-    Atom	_MOTIF_WM_ENABLE_COMMAND;
-    Atom	_MOTIF_WM_DISABLE_COMMAND;
-    Atom	_MOTIF_WM_RENAME_COMMAND;
-    Atom	_MOTIF_WM_INVOKE_COMMAND;
-    Atom	_MOTIF_WM_REQUEST_COMMAND;
-    Atom	_MOTIF_WM_WINDOW_FLAGS;
-
-    /* automation support */
-    Atom        _MOTIF_WM_AUTOMATION;
-
     Atom	xa_MOTIF_BINDINGS;
     Atom	xa_COMPOUND_TEXT;
     Atom	xa_SM_CLIENT_ID;
     Atom	xa_WMSAVE_HINT;
+    Atom	xa_MWM_WM_REQUEST;
 
+
+    /* atoms used for workspace management: */
+
+    Atom	xa_MWM_WORKSPACE_HINTS;
+    Atom	xa_MWM_WORKSPACE_PRESENCE;
+    Atom	xa_MWM_WORKSPACE_INFO;
+    Atom	xa_MWM_WORKSPACE_LIST;
+    Atom	xa_MWM_WORKSPACE_CURRENT;
+    Atom	xa_ALL_WORKSPACES;
 
 #ifndef NO_OL_COMPAT
     Atom	xa_OL_WIN_ATTR;
@@ -1712,14 +1856,18 @@ typedef struct _WmGlobalData
     Boolean	autoKeyFocus;			/* resource */
     int		autoRaiseDelay;			/* resource */
     String	bitmapDirectory;		/* resource */
+    String	backdropDirs;			/* resource */
     Boolean	clientAutoPlace;		/* resource */
     int		colormapFocusPolicy;		/* resource */
     String	configFile;			/* resource */
+    String	cppCommand;			/* resource */
     Boolean	deiconifyKeyFocus;		/* resource */
     int		doubleClickTime;		/* resource */
     Boolean	enableWarp;			/* resource */
     Boolean	enforceKeyFocus;		/* resource */
-    Boolean	freezeOnConfig;			/* resource - testing */
+    Boolean	useWindowOutline;		/* resource */
+	Dimension outlineWidth;			/* resource */
+
     Boolean	iconAutoPlace;			/* resource */
     Boolean	iconClick;			/* resource */
     Boolean	interactivePlacement;		/* resource */
@@ -1729,19 +1877,28 @@ typedef struct _WmGlobalData
     Boolean     passButtonsCheck; /* used to override passButtons */
     Boolean	passButtons;			/* resource */
     Boolean	passSelectButton;		/* resource */
-    Boolean	positionIsFrame;		/* resource */
     Boolean	positionOnScreen;		/* resource */
     int		quitTimeout;			/* resource */
     Boolean     raiseKeyFocus;                  /* resource */
     Boolean     multiScreen;                  	/* resource */
     String	screenList;			/* resource */
     int		showFeedback;			/* resource */
+    Boolean	rootButtonClick;		/* resource */
+    Boolean	refreshByClearing;		/* resource */
     Boolean	startupKeyFocus;		/* resource */
     Boolean	systemButtonClick;		/* resource */
     Boolean	systemButtonClick2;		/* resource */
     Boolean	useLargeCursors;
+    Window	requestContextWin;		/* for WmRequest f.fcns */
     Boolean	waitForClicks;			/* resource */
     FrameStyle	frameStyle;			/* resource */
+    XButtonEvent evLastButton;			/* for detecting replayed button events */
+    Boolean	bReplayedButton;		/* true if button replayed */
+
+    Dimension	iconExternalShadowWidth;	/* resource */
+    Dimension	frameExternalShadowWidth;	/* resource */
+    int		marqueeSelectGranularity;	/* resource */
+    Boolean	bSuspendSecondaryRestack;	/* overrides transient stacking */
 
     XmString	clientDefaultTitle;
     XmString	iconDefaultTitle;
@@ -1749,27 +1906,36 @@ typedef struct _WmGlobalData
     Window	attributesWindow;
     XWindowAttributes	windowAttributes;
 
+#ifndef NO_SHAPE
     Boolean     hasShape;                /* server supports Shape extension */
     int         shapeEventBase, shapeErrorBase;
-    XSyncCounter serverTimeCounter;      /* SYNC SERVERTIME, or None */
+#endif /* NO_SHAPE */
     /* Need to replay enter notify events on windows with the
        pointer that used to be modalized.  This is for pointer focus. */
     int         replayEnterEvent;
     XEnterWindowEvent savedEnterEvent;
 
     unsigned int lockingModMask;	/* mask of locking modifier keys */
-    unsigned int *pLockMaskSequence;
+    unsigned int *pLockMaskSequence;	
 
     unsigned char tmpBuffer[MAXBUF];	/* replaces static buffers used */
 					/* for large return values */
 
     int numMouseButtons;		/* num of mouse buttons available */
     unsigned int bMenuButton;		/* BMenu binding (button/state) */
-
+    int primaryXineramaScreen;
+	int xineramaScreenFocus;
+	Boolean xineramaIconifyToPrimary;
+	
+	/* Extension info */
+    Boolean xrandr_present;
+    int xrandr_base_evt;
+    int xrandr_base_err;
 } WmGlobalData;
 
 /* quick references to global data: */
 #define DISPLAY		wmGD.display
+#define DISPLAY1	wmGD.display1
 #define ACTIVE_PSD	(wmGD.pActiveSD)
 #define ACTIVE_SCREEN	(wmGD.pActiveSD->screen)
 #define ACTIVE_WS	(wmGD.pActiveSD->pActiveWS)
@@ -1780,6 +1946,11 @@ typedef struct _WmGlobalData
 /* two-bit unsigned numeric value and report the state keyboard group */
 #define NOLOCKMOD(state)  ((state) & ~wmGD.lockingModMask & ~(3 << 13))
 
+/* absent map behavior policy values (absentMapBehavior): */
+#define AMAP_BEHAVIOR_ADD       0
+#define AMAP_BEHAVIOR_MOVE      1
+#define AMAP_BEHAVIOR_IGNORE    2 
+
 /* colormap focus policy values (colormapFocus): */
 #define CMAP_FOCUS_EXPLICIT	0
 #define CMAP_FOCUS_POINTER	1
@@ -1788,6 +1959,11 @@ typedef struct _WmGlobalData
 /* keyboard input focus policy values (keyboardFocus): */
 #define KEYBOARD_FOCUS_EXPLICIT	0
 #define KEYBOARD_FOCUS_POINTER	1
+
+/* xinerama screen focus policy (xineramaScreenFocus) */
+#define XRS_FOCUS_POINTER  0
+#define XRS_FOCUS_KEYBOARD 1
+#define XRS_FOCUS_PRIMARY  2
 
 /* icon appearance values (iconAppearance): */
 #define ICON_LABEL_PART			(1L << 0)
@@ -1831,6 +2007,7 @@ typedef struct _WmGlobalData
 #define MOVE_CLIENT			1
 #define RESIZE_CLIENT			2
 #define PLACE_CLIENT			3
+#define MARQUEE_SELECT			4
 
 /* Motif input bindings file name */
 #define MOTIF_BINDINGS_FILE		".motifbind"
@@ -1841,7 +2018,7 @@ typedef struct _WmGlobalData
 #define SCREEN_DATA_TYPE		1003
 #define WORKSPACE_DATA_TYPE		1004
 
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
 /*************************************<->*************************************
  *
  *  NlsStrings
@@ -1862,8 +2039,6 @@ typedef struct _NlsStrings
     char *builtinKeyBindings;
     char *defaultButtonBindings;
     char *defaultVersionTitle;
-    char *defaultDtwmHelpTitle;
-    char *defaultHelpTitle;
 } NlsStrings;
 
 
@@ -1892,32 +2067,27 @@ extern WmGlobalData	wmGD;
 extern char	defaultSystemMenuName[];
 extern char	defaultKeyBindings[];
 extern char	defaultKeyBindingsName[];
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
 extern char	*builtinSystemMenu;
 #else
 extern char	builtinSystemMenu[];
 #endif
 extern char	builtinKeyBindings[];
 
-extern Const char	_75_foreground[];
-extern Const char	_50_foreground[];
-extern Const char	_25_foreground[];
+extern const char	_75_foreground[];
+extern const char	_50_foreground[];
+extern const char	_25_foreground[];
 
-
-extern char *_DtGetMessage(char *filename, int set, int n, char *s);
+void PrintVersionInfo(void); /* in WmMain.c */
 
 /*
  * macro to get message catalog strings
  */
-#if XM_MSGCAT
-# ifdef __ultrix
-#  define _CLIENT_CAT_NAME "dtwm.cat"
-# else  /* __ultrix */
-#  define _CLIENT_CAT_NAME "dtwm"
-# endif /* __ultrix */
-#  define GETMESSAGE(set, number, string) (string)
+#ifndef NO_MESSAGE_CATALOG
+#define GETMESSAGE(set, number, string)\
+    catgets(_CLIENT_CAT, set, number, string)
 #else
-# define GETMESSAGE(set, number, string)\
-    string
+#define GETMESSAGE(set, number, string) (string)
 #endif
+
 #endif /* _WmGlobal_h */

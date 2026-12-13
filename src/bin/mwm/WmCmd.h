@@ -2,6 +2,7 @@
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -25,7 +26,7 @@
 #define _WM_CMD_
 
 #include <Xm/Xm.h>
-#include "wsm_proto.h"
+#include "WmWsmLib/wsm_proto.h"
 
 #define WINDOW_MASK 0x3fffffff
 #define ALL_WINDOWS 0x3fffffff
@@ -50,7 +51,7 @@ extern void    DeleteCommand       (long, CmdTree **);
 extern void    SendInvokeMessage   (CARD32, CARD32, Atom, Time);
 
 extern void
-GetAutomationData (XtPointer input, unsigned long inputLen, int inputFmt, Atom *outputType, XtPointer *output, unsigned long *outputLen, int *outputFmt);
+GetAutomationData (XtPointer input, Atom *outputType, XtPointer *output, unsigned long *outputLen, int *outputFmt);
 
 
 #endif /* _WM_CMD_ */

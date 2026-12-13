@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.1
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -32,6 +29,7 @@
 #include "WmGlobal.h"
 
 #include <X11/Xlocale.h>
+
 /*
  * include extern functions
  */
@@ -39,13 +37,15 @@
 #include "WmCEvent.h"
 #include "WmEvent.h"
 #include "WmInitWs.h"
+#include "WmBackdrop.h"
 
 
 /*
  * Function Declarations:
  */
 #define ManagedRoot(w) (!XFindContext (DISPLAY, (w), wmGD.screenContextType, \
-(char **)&pSD) ? (SetActiveScreen (pSD), True) : False)
+(char**)&pSD) ? (SetActiveScreen (pSD), True) : \
+(IsBackdropWindow (ACTIVE_PSD, (w))))
 
 WmScreenData *pSD;
 
@@ -54,12 +54,12 @@ WmScreenData *pSD;
  */
 
 WmGlobalData wmGD;
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
 NlsStrings wmNLS;
 #endif
 
 
-
+
 /*************************************<->*************************************
  *
  *  main (argc, argv, environ)
@@ -81,8 +81,7 @@ NlsStrings wmNLS;
  *
  *************************************<->***********************************/
 
-int
-main (int argc, char *argv [], char *environ [])
+int main (int argc, char *argv [], char *environ [])
 {
     XEvent	event;
     Boolean	dispatchEvent;
@@ -96,7 +95,7 @@ main (int argc, char *argv [], char *environ [])
      */
 
     InitWmGlobal (argc, argv, environ);
-
+    
     /*
      * MAIN EVENT HANDLING LOOP:
      */
@@ -114,6 +113,24 @@ main (int argc, char *argv [], char *environ [])
 	 */
 
 	wmGD.attributesWindow = 0L;
+
+
+	if ((event.type == ButtonPress) || 
+	    (event.type == ButtonRelease))
+	{
+	    if ((wmGD.evLastButton.button != 0) &&
+		ReplayedButtonEvent (&(wmGD.evLastButton), 
+				     &(event.xbutton)))
+	    {
+		wmGD.bReplayedButton = True;
+	    }
+	    else
+	    {
+		/* save this button for next comparison */
+		memcpy (&wmGD.evLastButton, &event, sizeof (XButtonEvent));
+		wmGD.bReplayedButton = False;
+	    }
+	}
 
 	dispatchEvent = True;
 	if (wmGD.menuActive)
@@ -153,3 +170,10 @@ main (int argc, char *argv [], char *environ [])
 
 } /* END OF FUNCTION main */
 
+
+void PrintVersionInfo(void)
+{
+	fprintf(stdout, "%s - Version %d.%d (Motif %d.%d.%d)\n\n",
+		MWM_NAME, MWM_VERSION, MWM_REVISION,
+		XmVERSION, XmREVISION, XmUPDATE_LEVEL);
+}

@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.1
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -38,7 +35,7 @@
 
 
 
-/*
+/* 
  * Definitions
  */
 
@@ -52,7 +49,13 @@
 #include "WmIconBox.h"
 #include "WmMenu.h"
 #include "WmWinInfo.h"
+#include "WmXinerama.h"
 
+static Boolean ConstructFrame(ClientData *pcd);
+static void GenerateFrameDisplayLists(ClientData *pcd);
+static void CreateStretcherWindows(ClientData *pcd);
+static Boolean AllocateGadgetRectangles(ClientData *pcd);
+static void ComputeGadgetRectangles(ClientData *pcd);
 
 /*
  * Global Variables:
@@ -68,13 +71,13 @@ typedef struct {
     Single_Bevel_Count bottom;
 } Bevel_Count;
 
-/*
- * "Worst case" bevel counts for frame pieces: this structure is
+/* 
+ * "Worst case" bevel counts for frame pieces: this structure is 
  * indexed by definitions in WmGlobal.h. Edit if they change!
  *
  * These counts are multiplied by the internal, external,
  * and join bevel resources to determine the sizes of dynamic
- * data structures to allocate.
+ * data structures to allocate. 
  *
  */
 static Bevel_Count Bevels[] =
@@ -99,7 +102,7 @@ static Bevel_Count Bevels[] =
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  FrameWindow (pcd)
@@ -107,7 +110,7 @@ static Bevel_Count Bevels[] =
  *
  *  Description:
  *  -----------
- *  Build a decorated frame for a client window and reparent the client
+ *  Build a decorated frame for a client window and reparent the client 
  *  window to the frame.
  *
  *
@@ -126,17 +129,17 @@ static Bevel_Count Bevels[] =
  *		  clientWidth
  *		  clientHeight
  *		  fields from WM_NAME property
- *
- *
+ * 
+ * 
  *  Outputs:
  *  -------
  *
- *
+ * 
  *  Comments:
  *  --------
- *  This will create a top level shell (frame), fill in the appropriate
+ *  This will create a top level shell (frame), fill in the appropriate 
  *  decoration, and reparent the window (in *pcd) to the frame.
- *
+ * 
  *************************************<->***********************************/
 
 Boolean FrameWindow (ClientData *pcd)
@@ -150,18 +153,20 @@ Boolean FrameWindow (ClientData *pcd)
 
     AdoptClient(pcd);			/* reparent the window */
 
+#ifndef NO_SHAPE
     /* shape the frame */
     if (wmGD.hasShape && pcd->wShaped)
     {
         SetFrameShape (pcd);
     }
+#endif /* NO_SHAPE */
 
     return(TRUE);
 
 } /* END OF FUNCTION FrameWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FrameExposureProc (pcd)
@@ -176,7 +181,7 @@ Boolean FrameWindow (ClientData *pcd)
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  none
@@ -185,7 +190,7 @@ Boolean FrameWindow (ClientData *pcd)
  *  --------
  *  Assumes that the display lists for the frame graphics are already
  *  set up.
- *
+ * 
  *************************************<->***********************************/
 
 void FrameExposureProc (ClientData *pcd)
@@ -193,6 +198,11 @@ void FrameExposureProc (ClientData *pcd)
     GC topGC, botGC;
     Window win = pcd->clientFrameWin;
 
+    if(pcd->fullScreen) {
+		XClearWindow(DISPLAY,win);
+		return;
+    }
+    
     /* use "active" GCs if we have keyboard focus */
 
     if (pcd == wmGD.keyboardFocus) {
@@ -207,14 +217,14 @@ void FrameExposureProc (ClientData *pcd)
     /* draw the frame decoration */
 
     if (pcd->pclientTopShadows)  {
-	XFillRectangles (DISPLAY,
-			 win,
+	XFillRectangles (DISPLAY, 
+			 win, 
 			 topGC,
 			 pcd->pclientTopShadows->prect,
 			 pcd->pclientTopShadows->used);
     }
 
-    if (pcd->pclientBottomShadows) {
+    if (pcd->pclientBottomShadows) { 
 	XFillRectangles (DISPLAY,
 			 win,
 			 botGC,
@@ -222,7 +232,7 @@ void FrameExposureProc (ClientData *pcd)
 			 pcd->pclientBottomShadows->used);
     }
 
-    if (DECOUPLE_TITLE_APPEARANCE(pcd) &&
+    if (DECOUPLE_TITLE_APPEARANCE(pcd) && 
 	(pcd->decor & MWM_DECOR_TITLE))
     {
 	if (pcd == wmGD.keyboardFocus) {
@@ -235,14 +245,14 @@ void FrameExposureProc (ClientData *pcd)
 	}
 
 	if (pcd->pclientTitleTopShadows)  {
-		XFillRectangles (DISPLAY,
-			     pcd->clientTitleWin,
+		XFillRectangles (DISPLAY, 
+			     pcd->clientTitleWin, 
 			     topGC,
 			     pcd->pclientTitleTopShadows->prect,
 			     pcd->pclientTitleTopShadows->used);
 	}
 
-	if (pcd->pclientTitleBottomShadows) {
+	if (pcd->pclientTitleBottomShadows) { 
 	    XFillRectangles (DISPLAY,
 			     pcd->clientTitleWin,
 			     botGC,
@@ -256,7 +266,7 @@ void FrameExposureProc (ClientData *pcd)
 }
 
 
-
+
 /*************************************<->*************************************
  *
  *  BaseWinExposureProc (pcd)
@@ -271,7 +281,7 @@ void FrameExposureProc (ClientData *pcd)
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  none
@@ -280,7 +290,7 @@ void FrameExposureProc (ClientData *pcd)
  *  --------
  *  Assumes that the display lists for the matte graphics are already
  *  set up.
- *
+ * 
  *************************************<->***********************************/
 
 void BaseWinExposureProc (ClientData *pcd)
@@ -307,8 +317,26 @@ void BaseWinExposureProc (ClientData *pcd)
     }
 }
 
+/*
+ * Update client frame according to decor and functions in pcd
+ */
+Boolean UpdateClientDecorations(ClientData *pcd)
+{
+	SetClientOffset(pcd);
 
+	if(!ConstructFrame(pcd)) return False;
 
+	RegenerateClientFrame(pcd);
+
+	if(pcd == wmGD.keyboardFocus)
+		ShowActiveClientFrame(pcd);
+	else
+		ShowInactiveClientFrame(pcd);
+
+	return True;
+}
+
+
 /*************************************<->*************************************
  *
  *  ConstructFrame (pcd)
@@ -322,7 +350,7 @@ void BaseWinExposureProc (ClientData *pcd)
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data record
- *
+ * 
  *  Outputs:
  *  -------
  *  pcd		- modified
@@ -330,10 +358,10 @@ void BaseWinExposureProc (ClientData *pcd)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-Boolean ConstructFrame (ClientData *pcd)
+static Boolean ConstructFrame (ClientData *pcd)
 {
     unsigned long 	 decoration = pcd->decor;
     unsigned int 	 wclass;		/* window class */
@@ -345,128 +373,143 @@ Boolean ConstructFrame (ClientData *pcd)
     SetFrameInfo (pcd);
 
     /* allocate space */
-    if (!AllocateFrameDisplayLists(pcd)) {
-	return(FALSE);
-    }
+    if (!AllocateFrameDisplayLists(pcd)) return(FALSE);
 
     /* create frame window  */
+	if(!pcd->clientFrameWin) {
+    	attr_mask =  CWEventMask;
+    	window_attribs.event_mask = (ButtonPressMask | ButtonReleaseMask |
+					 SELECT_BUTTON_MOTION_MASK | 
+					 DMANIP_BUTTON_MOTION_MASK |
+					 ExposureMask);
 
-    attr_mask =  CWEventMask;
-    window_attribs.event_mask = (ButtonPressMask | ButtonReleaseMask |
-				 SELECT_BUTTON_MOTION_MASK |
-				 DMANIP_BUTTON_MOTION_MASK |
-				 ExposureMask);
+    	if ((wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_POINTER) ||
+		(wmGD.colormapFocusPolicy == CMAP_FOCUS_POINTER))
+    	{
+		window_attribs.event_mask |= EnterWindowMask | LeaveWindowMask;
+    	}
 
-    if ((wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_POINTER) ||
-	(wmGD.colormapFocusPolicy == CMAP_FOCUS_POINTER))
-    {
-	window_attribs.event_mask |= EnterWindowMask | LeaveWindowMask;
-    }
+    	/* 
+    	 * Use background pixmap if one is specified, otherwise set the
+    	 * appropriate background color. 
+    	 */
 
-    /*
-     * Use background pixmap if one is specified, otherwise set the
-     * appropriate background color.
-     */
+    	if (CLIENT_APPEARANCE(pcd).backgroundPixmap)
+    	{
+		attr_mask |= CWBackPixmap;
+		window_attribs.background_pixmap =
+			CLIENT_APPEARANCE(pcd).backgroundPixmap;
+    	}
+    	else
+    	{
+		attr_mask |= CWBackPixel;
+		window_attribs.background_pixel = CLIENT_APPEARANCE(pcd).background;
+    	}
 
-    if (CLIENT_APPEARANCE(pcd).backgroundPixmap)
-    {
-	attr_mask |= CWBackPixmap;
-	window_attribs.background_pixmap =
-		CLIENT_APPEARANCE(pcd).backgroundPixmap;
-    }
-    else
-    {
-	attr_mask |= CWBackPixel;
-	window_attribs.background_pixel = CLIENT_APPEARANCE(pcd).background;
-    }
+    	attr_mask |= CWCursor;
+    	window_attribs.cursor = wmGD.workspaceCursor;
 
-    attr_mask |= CWCursor;
-    window_attribs.cursor = wmGD.workspaceCursor;
+    	frmY = pcd->frameInfo.y;
+    	frmX = pcd->frameInfo.x;
 
-    frmY = pcd->frameInfo.y;
-    frmX = pcd->frameInfo.x;
+    	if (CLIENT_APPEARANCE(pcd).saveUnder &&
+		WmGetWindowAttributes (pcd->client) &&
+		wmGD.windowAttributes.save_under)
+    	{
+		attr_mask |= CWSaveUnder;
+		window_attribs.save_under = True;
+    	}
 
-    if (CLIENT_APPEARANCE(pcd).saveUnder &&
-	WmGetWindowAttributes (pcd->client) &&
-	wmGD.windowAttributes.save_under)
-    {
-	attr_mask |= CWSaveUnder;
-	window_attribs.save_under = True;
-    }
-
-	    pcd->clientFrameWin = XCreateWindow(DISPLAY,
-				RootWindow (DISPLAY,
-				    SCREEN_FOR_CLIENT(pcd)),
-				frmX,
-				frmY,
-				pcd->frameInfo.width,
-			pcd->frameInfo.height, 0,
+	    pcd->clientFrameWin = XCreateWindow(DISPLAY, 
+			RootWindow (DISPLAY,
+		    SCREEN_FOR_CLIENT(pcd)),
+			frmX, 
+			frmY, 
+			pcd->frameInfo.width, 
+			pcd->frameInfo.height, 0, 
 			CopyFromParent,InputOutput,CopyFromParent,
 			attr_mask, &window_attribs);
+	} else {
+		XMoveResizeWindow(DISPLAY, pcd->clientFrameWin,
+			pcd->frameInfo.x, pcd->frameInfo.y,
+			pcd->frameInfo.width, pcd->frameInfo.height);
+	}
 
     /* create resizing windows with cursors*/
     if (SHOW_RESIZE_CURSORS(pcd) && (decoration & MWM_DECOR_RESIZEH)) {
-	CreateStretcherWindows (pcd);
-    }
+		if(!pcd->clientStretchWin[0])
+			CreateStretcherWindows (pcd);
+    } else if(pcd->clientStretchWin[0]) {
+		int i;
+		
+		for(i = 0; i < STRETCH_COUNT; i++) {
+			XDestroyWindow(DISPLAY, pcd->clientStretchWin[i]);
+			pcd->clientStretchWin[i] = None;
+		}
+	}
 
-    /*
+    /* 
      * Create title bar window. If the title bar has its own appearance,
      * or if there is no border around the client area,
      * then we need to create an input/output window to draw in. Otherwise
      * we can use an input-only window (to clip the corner resize windows).
      */
-    if (decoration & MWM_DECOR_TITLE) {
+    if ((decoration & MWM_DECOR_TITLE) && !pcd->clientTitleWin) {
 
-	attr_mask = CWCursor;
-	window_attribs.cursor = wmGD.workspaceCursor;
+		attr_mask = CWCursor;
+		window_attribs.cursor = wmGD.workspaceCursor;
 
-	if (DECOUPLE_TITLE_APPEARANCE(pcd))
-	{
-	    /* title bar has a different appearance than rest of frame */
-	    wclass = InputOutput;
+		if (DECOUPLE_TITLE_APPEARANCE(pcd)) 
+		{
+	    	/* title bar has a different appearance than rest of frame */
+	    	wclass = InputOutput;
 
-	    /* need to handle exposure events */
-	    attr_mask |= CWEventMask;
-	    window_attribs.event_mask = ExposureMask;
+	    	/* need to handle exposure events */
+	    	attr_mask |= CWEventMask;
+	    	window_attribs.event_mask = ExposureMask;
 
-	    /*
-	     * Use background pixmap if one is specified, otherwise set the
-	     * appropriate background color.
-	     */
+	    	/* 
+	    	 * Use background pixmap if one is specified, otherwise set the
+	    	 * appropriate background color. 
+	    	 */
 
-	    if (CLIENT_TITLE_APPEARANCE(pcd).backgroundPixmap)
-	    {
-		attr_mask |= CWBackPixmap;
-		window_attribs.background_pixmap =
-			    CLIENT_TITLE_APPEARANCE(pcd).backgroundPixmap;
-	    }
-	    else
-	    {
-		attr_mask |= CWBackPixel;
-		window_attribs.background_pixel =
-			    CLIENT_TITLE_APPEARANCE(pcd).background;
-	    }
+	    	if (CLIENT_TITLE_APPEARANCE(pcd).backgroundPixmap)
+	    	{
+			attr_mask |= CWBackPixmap;
+			window_attribs.background_pixmap =
+			    	CLIENT_TITLE_APPEARANCE(pcd).backgroundPixmap;
+	    	}
+	    	else
+	    	{
+			attr_mask |= CWBackPixel;
+			window_attribs.background_pixel = 
+			    	CLIENT_TITLE_APPEARANCE(pcd).background;
+	    	}
+		}
+		else 
+		{
+	    	/* title bar has same appearance as rest of frame */
+	    	wclass = InputOnly;
+		}
+
+		pcd->clientTitleWin = XCreateWindow(DISPLAY, pcd->clientFrameWin,
+					(int) pcd->frameInfo.upperBorderWidth, 
+					(int) pcd->frameInfo.upperBorderWidth, 
+					pcd->frameInfo.width - 
+				    	2*pcd->frameInfo.upperBorderWidth, 
+					pcd->frameInfo.titleBarHeight, 
+					0, 
+					CopyFromParent,wclass,CopyFromParent,
+					attr_mask, &window_attribs);
+    } else if(!(decoration & MWM_DECOR_TITLE) && pcd->clientTitleWin) {
+		XDestroyWindow(DISPLAY, pcd->clientTitleWin);
+		pcd->clientTitleWin = None;
+	} else if(pcd->clientTitleWin) {
+		XRaiseWindow(DISPLAY, pcd->clientTitleWin);
 	}
-	else
-	{
-	    /* title bar has same appearance as rest of frame */
-	    wclass = InputOnly;
-	}
-
-	pcd->clientTitleWin = XCreateWindow(DISPLAY, pcd->clientFrameWin,
-				(int) pcd->frameInfo.upperBorderWidth,
-				(int) pcd->frameInfo.upperBorderWidth,
-				pcd->frameInfo.width -
-				    2*pcd->frameInfo.upperBorderWidth,
-				pcd->frameInfo.titleBarHeight,
-				0,
-				CopyFromParent,wclass,CopyFromParent,
-				attr_mask, &window_attribs);
-    }
 
     /* generate gadget position search structure */
-    if (!AllocateGadgetRectangles (pcd))
-	return(FALSE);
+    if (!AllocateGadgetRectangles (pcd)) return(FALSE);
     ComputeGadgetRectangles (pcd);
 
 
@@ -474,41 +517,46 @@ Boolean ConstructFrame (ClientData *pcd)
      * Create base window for reparenting. Save rectangle data for use
      * in event dispatching.
      */
+	if(pcd->clientBaseWin == None) {
+    	window_attribs.event_mask = (SubstructureRedirectMask |
+					 SubstructureNotifyMask | FocusChangeMask);
+    	if (pcd->matteWidth > 0)
+    	{
+			window_attribs.event_mask |= ExposureMask;
+			window_attribs.background_pixel = pcd->matteBackground;
+    	}
+    	else
+    	{
+			window_attribs.background_pixel = 
+	    		CLIENT_TITLE_APPEARANCE(pcd).background;
+    	}
 
-    window_attribs.event_mask = (SubstructureRedirectMask |
-				 SubstructureNotifyMask |
-				 FocusChangeMask);
-    if (pcd->matteWidth > 0)
-    {
-	window_attribs.event_mask |= ExposureMask;
-	window_attribs.background_pixel = pcd->matteBackground;
-    }
-    else
-    {
-	window_attribs.background_pixel =
-	    CLIENT_TITLE_APPEARANCE(pcd).background;
-    }
-
-    attr_mask = CWBackPixel | CWEventMask;
+    	attr_mask = CWBackPixel | CWEventMask;
 
     	pcd->clientBaseWin = XCreateWindow(DISPLAY, pcd->clientFrameWin,
-				BaseWindowX (pcd),
-				BaseWindowY (pcd),
-				BaseWindowWidth (pcd),
-				BaseWindowHeight (pcd),
-				0,
-				CopyFromParent,InputOutput,CopyFromParent,
-				attr_mask, &window_attribs);
+			BaseWindowX (pcd),
+			BaseWindowY (pcd),
+			BaseWindowWidth (pcd),
+			BaseWindowHeight (pcd),
+			0, 
+			CopyFromParent,InputOutput,CopyFromParent,
+			attr_mask, &window_attribs);
+	} else {
+		XRaiseWindow(DISPLAY, pcd->clientBaseWin);
+		XMoveResizeWindow(DISPLAY, pcd->clientBaseWin,
+			BaseWindowX (pcd), BaseWindowY (pcd),
+			BaseWindowWidth (pcd), BaseWindowHeight (pcd));
+	}
 
     /* map all subwindows of client frame */
 
-    XMapSubwindows(DISPLAY, pcd->clientFrameWin);
+	XMapSubwindows(DISPLAY, pcd->clientFrameWin);
     return(TRUE);
 }
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  GenerateFrameDisplayLists (pcd)
@@ -523,7 +571,7 @@ Boolean ConstructFrame (ClientData *pcd)
  *  ------
  *  pcd		- pointer to client data record
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pcd		- modified
@@ -535,18 +583,18 @@ Boolean ConstructFrame (ClientData *pcd)
  *    for the rectangles has been allocated.
  *  o If cnum values for StretcherCorner change, also change
  *    StretcherCorner() in WmGraphics.c
- *  o The variable internalBevel sets the depth of shadowing from the
+ *  o The variable internalBevel sets the depth of shadowing from the 
  *    frame to the client area.
  *  o The variable insideBevel is used to decide how deep the bevel is
  *    immediately inside the frame. This may not be internalBevel if
  *    there's a matte, for example.
  *  o The variable diffBevel stores the difference between insideBevel
- *    and what's needed so the bottom of the title bar is correctly
+ *    and what's needed so the bottom of the title bar is correctly 
  *    beveled down to the client.
- *
+ * 
  *************************************<->***********************************/
 
-void GenerateFrameDisplayLists (ClientData *pcd)
+static void GenerateFrameDisplayLists (ClientData *pcd)
 {
     unsigned long decoration   = pcd->decor;
     int           matte_width  = pcd->matteWidth;
@@ -560,9 +608,8 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 
     int jX, jY;
     unsigned int jW, jH;
-
+ 
     /* zero out part counts */
-
     if (pcd->pclientTopShadows)
 	pcd->pclientTopShadows->used = 0;
     if (pcd->pclientBottomShadows)
@@ -586,7 +633,7 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 
     diffBevel = insideBevel - 1;
 
-    if (decoration & MWM_DECOR_RESIZEH)
+    if (decoration & MWM_DECOR_RESIZEH) 
     {
 	/* adjust part width/heights if no title bar */
 	if ((pcd->internalBevel > 1) && !(decoration & MWM_DECOR_TITLE))
@@ -604,80 +651,80 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 	 */
 	GetFramePartInfo (pcd, FRAME_RESIZE_NW, &x, &y, &width, &height);
 	StretcherCorner (pcd->pclientTopShadows,	/* NW */
-		    pcd->pclientBottomShadows,
-		    x, y,
-		    STRETCH_NORTH_WEST,
-		    pcd->frameInfo.upperBorderWidth - inset,
+		    pcd->pclientBottomShadows, 
+		    x, y, 
+		    STRETCH_NORTH_WEST, 
+		    pcd->frameInfo.upperBorderWidth - inset, 
 		    width, height);
 
 	GetFramePartInfo (pcd, FRAME_RESIZE_N, &x, &y, &width, &height);
 	if ((int)width > 0)
 	    BevelRectangle (pcd->pclientTopShadows, 	/* N */
-		    pcd->pclientBottomShadows,
-		    x, y,
+		    pcd->pclientBottomShadows, 
+		    x, y, 
 		    width, height - inset,
 		    2, 1, ((wmGD.frameStyle == WmSLAB) ? 0 : 1), 1);
 
 	GetFramePartInfo (pcd, FRAME_RESIZE_NE, &x, &y, &width, &height);
-	StretcherCorner (pcd->pclientTopShadows,
-		    pcd->pclientBottomShadows,
+	StretcherCorner (pcd->pclientTopShadows, 
+		    pcd->pclientBottomShadows, 
 		    x, y,
-		    STRETCH_NORTH_EAST,
+		    STRETCH_NORTH_EAST, 
 		    pcd->frameInfo.upperBorderWidth - inset, width, height);
-
+  
 	GetFramePartInfo (pcd, FRAME_RESIZE_E, &x, &y, &width, &height);
-	if ((int)height > 0)
+	if ((int)height > 0) 
 	    BevelRectangle (pcd->pclientTopShadows, 	/* E */
-		    pcd->pclientBottomShadows,
-		    x+diffBevel, y,
+		    pcd->pclientBottomShadows, 
+		    x+diffBevel, y, 
 		    width-diffBevel, height,
 		    1, 2, 1, ((wmGD.frameStyle == WmSLAB) ? 0 : 1));
 
 	GetFramePartInfo (pcd, FRAME_RESIZE_SE, &x, &y, &width, &height);
 	StretcherCorner (pcd->pclientTopShadows, 	/* SE */
-                    pcd->pclientBottomShadows,
-		    x, y,
-		    STRETCH_SOUTH_EAST,
+                    pcd->pclientBottomShadows, 
+		    x, y, 
+		    STRETCH_SOUTH_EAST, 
 		    pcd->frameInfo.upperBorderWidth-inset, width, height);
 
 	GetFramePartInfo (pcd, FRAME_RESIZE_S, &x, &y, &width, &height);
 	if ((int) width > 0)
 	    BevelRectangle (pcd->pclientTopShadows, 	/* S */
-                    pcd->pclientBottomShadows,
-		    x, y+diffBevel,
+                    pcd->pclientBottomShadows, 
+		    x, y+diffBevel, 
 		    width, height-diffBevel,
 		    ((wmGD.frameStyle == WmSLAB) ? 0 : 1), 1, 2, 1);
 
 	GetFramePartInfo (pcd, FRAME_RESIZE_SW, &x, &y, &width, &height);
 	StretcherCorner (pcd->pclientTopShadows, 	/* SW */
-		    pcd->pclientBottomShadows,
-		    x, y,
-		    STRETCH_SOUTH_WEST,
+		    pcd->pclientBottomShadows, 
+		    x, y, 
+		    STRETCH_SOUTH_WEST, 
 		    pcd->frameInfo.upperBorderWidth-inset, width, height);
-
+  
 	GetFramePartInfo (pcd, FRAME_RESIZE_W, &x, &y, &width, &height);
 	if ((int) height > 0)
 	    BevelRectangle (pcd->pclientTopShadows, 	/* W */
-		    pcd->pclientBottomShadows,
-		    x, y,
+		    pcd->pclientBottomShadows, 
+		    x, y, 
 		    width-diffBevel, height,
 		    1, ((wmGD.frameStyle == WmSLAB) ? 0 : 1), 1, 2);
 
 	if (diffBevel)
 	{
 	    /*
-	     * Draw second inside bevel level. This goes just around the
+	     * Draw second inside bevel level. This goes just around the 
 	     * client area under the title bar.
 	     */
 	    BevelRectangle (pcd->pclientBottomShadows, 	/* inside */
-			    pcd->pclientTopShadows,
-			    (int) (pcd->frameInfo.lowerBorderWidth-diffBevel),
+			    pcd->pclientTopShadows, 
+			    (int) (pcd->frameInfo.lowerBorderWidth-diffBevel), 
 			    (int) (pcd->clientOffset.y - diffBevel),
-			    pcd->frameInfo.width -
-				2*pcd->frameInfo.lowerBorderWidth +
-				2*diffBevel,
-			    pcd->frameInfo.height - pcd->clientOffset.y -
-			        pcd->frameInfo.lowerBorderWidth +
+			    pcd->frameInfo.width - 
+				2*pcd->frameInfo.lowerBorderWidth + 
+				2*diffBevel, 
+			    pcd->frameInfo.height - pcd->clientOffset.y - 
+			        pcd->frameInfo.lowerBorderWidth + 
 			        2*diffBevel,
 			    (unsigned int) diffBevel, (unsigned int) diffBevel,
 			    (unsigned int) diffBevel, (unsigned int) diffBevel);
@@ -689,58 +736,61 @@ void GenerateFrameDisplayLists (ClientData *pcd)
     /* produce default border with no resizing functions */
 
 	BevelRectangle (pcd->pclientTopShadows, 	/* outside */
-		    pcd->pclientBottomShadows,
-		    0, 0,
+		    pcd->pclientBottomShadows, 
+		    0, 0, 
 		    pcd->frameInfo.width, pcd->frameInfo.height,
-		    2, 2, 2, 2);
+		    FRAME_EXTERNAL_SHADOW_WIDTH,
+		    FRAME_EXTERNAL_SHADOW_WIDTH,
+		    FRAME_EXTERNAL_SHADOW_WIDTH,
+		    FRAME_EXTERNAL_SHADOW_WIDTH);
 
 	if ((pcd->internalBevel > 1) &&
-	    !matte_width &&
+	    !matte_width && 
 	    (decoration & MWM_DECOR_TITLE)) {
 	    /*
-	     * Need to do special beveling around the inside of the
+	     * Need to do special beveling around the inside of the 
 	     * client area separately from around title area.
 	     */
 	    GetFramePartInfo (pcd, FRAME_TITLE, &x, &y, &width, &height);
-	    inset = 1 + (pcd->frameInfo.lowerBorderWidth -
+	    inset = 1 + (pcd->frameInfo.lowerBorderWidth - 
 		         pcd->frameInfo.upperBorderWidth);
 	    BevelRectangle (pcd->pclientBottomShadows,
-			    pcd->pclientTopShadows,
-			    (int) (pcd->frameInfo.lowerBorderWidth-inset),
-			    (int) (pcd->frameInfo.lowerBorderWidth-inset),
-			    pcd->frameInfo.width -
-				2*pcd->frameInfo.lowerBorderWidth + 2*inset,
-			    pcd->frameInfo.height -
+			    pcd->pclientTopShadows, 
+			    (int) (pcd->frameInfo.lowerBorderWidth-inset), 
+			    (int) (pcd->frameInfo.lowerBorderWidth-inset), 
+			    pcd->frameInfo.width - 
+				2*pcd->frameInfo.lowerBorderWidth + 2*inset, 
+			    pcd->frameInfo.height - 
 				2*pcd->frameInfo.lowerBorderWidth + 2*inset,
 			    1, 1, 1, 1);
 
 	    BevelRectangle (pcd->pclientBottomShadows, 	/* inside */
-			    pcd->pclientTopShadows,
-			    (int) (pcd->frameInfo.lowerBorderWidth-diffBevel),
+			    pcd->pclientTopShadows, 
+			    (int) (pcd->frameInfo.lowerBorderWidth-diffBevel), 
 			    pcd->clientOffset.y - diffBevel,
-			    pcd->frameInfo.width -
-				2*pcd->frameInfo.lowerBorderWidth +
-				2*diffBevel,
-			    pcd->frameInfo.height - pcd->clientOffset.y -
+			    pcd->frameInfo.width - 
+				2*pcd->frameInfo.lowerBorderWidth + 
+				2*diffBevel, 
+			    pcd->frameInfo.height - pcd->clientOffset.y - 
 				pcd->frameInfo.lowerBorderWidth + 2*diffBevel,
 			    (unsigned int)diffBevel, (unsigned int)diffBevel,
 			    (unsigned int)diffBevel, (unsigned int)diffBevel);
 	}
-	else
+	else 
 	{
 	    BevelRectangle (pcd->pclientBottomShadows, 	/* inside */
-			    pcd->pclientTopShadows,
-			    (int)(pcd->frameInfo.lowerBorderWidth-insideBevel),
-			    (int)(pcd->frameInfo.lowerBorderWidth-insideBevel),
-			    pcd->frameInfo.width -
-				2*pcd->frameInfo.lowerBorderWidth +
+			    pcd->pclientTopShadows, 
+			    (int)(pcd->frameInfo.lowerBorderWidth-insideBevel), 
+			    (int)(pcd->frameInfo.lowerBorderWidth-insideBevel), 
+			    pcd->frameInfo.width - 
+				2*pcd->frameInfo.lowerBorderWidth + 
+				2*insideBevel, 
+			    pcd->frameInfo.height - 
+				2*pcd->frameInfo.lowerBorderWidth + 
 				2*insideBevel,
-			    pcd->frameInfo.height -
-				2*pcd->frameInfo.lowerBorderWidth +
-				2*insideBevel,
+			    (unsigned int)insideBevel, 
 			    (unsigned int)insideBevel,
-			    (unsigned int)insideBevel,
-			    (unsigned int)insideBevel,
+			    (unsigned int)insideBevel, 
 			    (unsigned int)insideBevel);
 	}
     }
@@ -748,8 +798,8 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 
     /* draw title bar */
 
-    /*
-     * set bevels for title bar and parts
+    /* 
+     * set bevels for title bar and parts 
      */
     if (decoration & (MWM_DECOR_RESIZEH | MWM_DECOR_BORDER))
     {
@@ -766,14 +816,14 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 	wTitleBevel = JOIN_BEVEL(pcd);	/* west side of title */
 	meTitleBevel = JOIN_BEVEL(pcd);	/* btw Minimize, Maximize */
     }
-    else
+    else 
     {
 	/* borderless window */
 
 	nTitleBevel = EXTERNAL_BEVEL(pcd);
         if (wmGD.frameStyle == WmSLAB)
 	{
-	    sTitleBevel = (matte_width > 0) ? JOIN_BEVEL(pcd) :
+	    sTitleBevel = (matte_width > 0) ? JOIN_BEVEL(pcd) : 
 						EXTERNAL_BEVEL(pcd);
 	}
 	else
@@ -791,13 +841,13 @@ void GenerateFrameDisplayLists (ClientData *pcd)
     }
 
 
-    if (decoration & MWM_DECOR_TITLE)
+    if (decoration & MWM_DECOR_TITLE) 
     {
 	/*
 	 * Use a different set of rectangles if title appearance
 	 * is different from the rest of the frame.
 	 */
-	if (DECOUPLE_TITLE_APPEARANCE(pcd))
+	if (DECOUPLE_TITLE_APPEARANCE(pcd)) 
 	{
 	    prlTop = pcd->pclientTitleTopShadows;
 	    prlBot = pcd->pclientTitleBottomShadows;
@@ -814,18 +864,18 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 	GetFramePartInfo (pcd, FRAME_TITLE, &x, &y, &width, &height);
 	if (pcd->decorFlags & TITLE_DEPRESSED) {
 	    /* show depressed title gadget */
-	    GetDepressInfo (pcd, FRAME_TITLE, &jX, &jY, &jW, &jH,
+	    GetDepressInfo (pcd, FRAME_TITLE, &jX, &jY, &jW, &jH, 
 			    &inWidth);
-	    BevelDepressedRectangle (prlTop, prlBot,
+	    BevelDepressedRectangle (prlTop, prlBot, 
 			x-xAdj, y-yAdj, width, height,
-			nTitleBevel, eTitleBevel,
+			nTitleBevel, eTitleBevel, 
 			sTitleBevel, wTitleBevel, inWidth);
 	}
 	else {
 	    /* show normal title gadget */
-	    BevelRectangle (prlTop, prlBot,
+	    BevelRectangle (prlTop, prlBot, 
 			x-xAdj, y-yAdj, width, height,
-			nTitleBevel, eTitleBevel,
+			nTitleBevel, eTitleBevel, 
 			sTitleBevel, wTitleBevel);
 	}
     }
@@ -835,51 +885,51 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 	GetFramePartInfo (pcd, FRAME_SYSTEM, &x, &y, &width, &height);
 	if (pcd->decorFlags & SYSTEM_DEPRESSED) {
 	    /* show depressed system gadget */
-	    GetDepressInfo (pcd, FRAME_SYSTEM, &jX, &jY, &jW, &jH,
+	    GetDepressInfo (pcd, FRAME_SYSTEM, &jX, &jY, &jW, &jH, 
 			    &inWidth);
-	    BevelDepressedRectangle (prlTop, prlBot,
+	    BevelDepressedRectangle (prlTop, prlBot, 
 			    x-xAdj, y-yAdj, width, height,
-			    nTitleBevel, wTitleBevel,
+			    nTitleBevel, wTitleBevel, 
 			    sTitleBevel, nTitleBevel, inWidth);
 	}
 	else
 	{
 	    /* show normal system gadget */
-	    BevelRectangle (prlTop, prlBot,
+	    BevelRectangle (prlTop, prlBot, 
 			    x-xAdj, y-yAdj, width, height,
-			    nTitleBevel, wTitleBevel,
+			    nTitleBevel, wTitleBevel, 
 			    sTitleBevel, nTitleBevel);
 	}
 
 
 	/* system icon */
-	BevelSystemButton (prlTop, prlBot,
+	BevelSystemButton (prlTop, prlBot, 
 			   x-xAdj, y-yAdj, width, height);
     }
-
-    if (decoration & MWM_DECOR_MINIMIZE) {
+		    
+    if (decoration & MWM_DECOR_MINIMIZE) { 
 	GetFramePartInfo (pcd, FRAME_MINIMIZE, &x, &y, &width, &height);
 
 	if (pcd->decorFlags & MINIMIZE_DEPRESSED) {
 	    /* show depressed minimize gadget */
-	    GetDepressInfo (pcd, FRAME_MINIMIZE, &jX, &jY, &jW, &jH,
+	    GetDepressInfo (pcd, FRAME_MINIMIZE, &jX, &jY, &jW, &jH, 
 			    &inWidth);
-	    BevelDepressedRectangle (prlTop, prlBot,
+	    BevelDepressedRectangle (prlTop, prlBot, 
 			    x-xAdj, y-yAdj, width, height,
-			    nTitleBevel, meTitleBevel,
+			    nTitleBevel, meTitleBevel, 
 			    sTitleBevel, eTitleBevel, inWidth);
 	}
 	else {
 	    /* show normal minimize gadget */
-	    BevelRectangle (prlTop, prlBot,
+	    BevelRectangle (prlTop, prlBot, 
 			    x-xAdj, y-yAdj, width, height,
-			    nTitleBevel, meTitleBevel,
+			    nTitleBevel, meTitleBevel, 
 			    sTitleBevel, eTitleBevel);
 	}
 
 
 	BevelMinimizeButton(prlTop, 	/* minimize icon */
-			    prlBot,
+			    prlBot, 
 			    x-xAdj, y-yAdj, height);
     }
 
@@ -889,33 +939,33 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 
 	if (pcd->decorFlags & MAXIMIZE_DEPRESSED) {
 	    /* show depressed maximize gadget */
-	    GetDepressInfo (pcd, FRAME_MAXIMIZE, &jX, &jY, &jW, &jH,
+	    GetDepressInfo (pcd, FRAME_MAXIMIZE, &jX, &jY, &jW, &jH, 
 			    &inWidth);
-	    BevelDepressedRectangle (prlTop, prlBot,
+	    BevelDepressedRectangle (prlTop, prlBot, 
 			    x-xAdj, y-yAdj, width, height,
-			    nTitleBevel, nTitleBevel,
+			    nTitleBevel, nTitleBevel, 
 			    sTitleBevel, eTitleBevel, inWidth);
 	}
 	else {
 	    /* show normal maximize gadget */
-	    BevelRectangle (prlTop, prlBot,
+	    BevelRectangle (prlTop, prlBot, 
 			    x-xAdj, y-yAdj, width, height,
-			    nTitleBevel, nTitleBevel,
+			    nTitleBevel, nTitleBevel, 
 			    sTitleBevel, eTitleBevel);
 	}
 
 	/* maximize icon - in or out depending on client state */
 	if (pcd->maxConfig) {
-	    BevelMaximizeButton(prlBot,
+	    BevelMaximizeButton(prlBot, 
 				prlTop,
 				x-xAdj, y-yAdj, height);
 	}
 	else {
 	    BevelMaximizeButton(prlTop,
-				prlBot,
+				prlBot, 
 				x-xAdj, y-yAdj, height);
 	}
-
+	
     }
 
     /* draw the client matte (this is in the base window!!!) */
@@ -931,7 +981,7 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 	    exMatteBevel = JOIN_BEVEL(pcd);
 	    tMatteBevel = JOIN_BEVEL(pcd);
 	}
-	else
+	else 
 	{
 	    exMatteBevel = EXTERNAL_BEVEL(pcd);
 	    tMatteBevel = (decoration & MWM_DECOR_TITLE) ?
@@ -942,29 +992,29 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 
 	BevelRectangle (pcd->pclientMatteTopShadows,
 		    pcd->pclientMatteBottomShadows,
-		    0,
+		    0, 
 		    0,
 		    mWidth,
 		    mHeight,
-		    tMatteBevel, exMatteBevel,
+		    tMatteBevel, exMatteBevel, 
 		    exMatteBevel, exMatteBevel);
 
 	/* reversed beveling on inside rectange ! */
 
 	BevelRectangle ( pcd->pclientMatteBottomShadows,
 		    pcd->pclientMatteTopShadows,
+		    matte_width - pcd->internalBevel, 
 		    matte_width - pcd->internalBevel,
-		    matte_width - pcd->internalBevel,
-		    mWidth - 2*matte_width + 2*pcd->internalBevel,
+		    mWidth - 2*matte_width + 2*pcd->internalBevel, 
 		    mHeight - 2*matte_width + 2*pcd->internalBevel,
-		    (unsigned int) pcd->internalBevel,
-		    (unsigned int) pcd->internalBevel,
-		    (unsigned int) pcd->internalBevel,
+		    (unsigned int) pcd->internalBevel, 
+		    (unsigned int) pcd->internalBevel, 
+		    (unsigned int) pcd->internalBevel, 
 		    (unsigned int) pcd->internalBevel);
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  AdoptClient (pcd)
@@ -979,7 +1029,7 @@ void GenerateFrameDisplayLists (ClientData *pcd)
  *  ------
  *  pcd		- pointer to client data record
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  None
@@ -987,7 +1037,7 @@ void GenerateFrameDisplayLists (ClientData *pcd)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void AdoptClient (ClientData *pcd)
@@ -1004,7 +1054,7 @@ void AdoptClient (ClientData *pcd)
     }
 
     /*
-     * set window geometry to be consistent with what we believe
+     * set window geometry to be consistent with what we believe 
      */
     mask = CWWidth | CWHeight;
     windowChanges.width = pcd->clientWidth;
@@ -1023,58 +1073,32 @@ void AdoptClient (ClientData *pcd)
 
     XConfigureWindow (DISPLAY, pcd->client, mask, &windowChanges);
 
+#ifndef NO_SHAPE
     /* shape our frame to match that of the client's window */
     if (wmGD.hasShape)
     {
 	int xws, yws, xbs, ybs;
 	unsigned wws, hws, wbs, hbs;
 	int boundingShaped, clipShaped;
-
+	
 	XShapeSelectInput (DISPLAY, pcd->client, ShapeNotifyMask);
 	XShapeQueryExtents (DISPLAY, pcd->client,
 			    &boundingShaped, &xws, &yws, &wws, &hws,
 			    &clipShaped, &xbs, &ybs, &wbs, &hbs);
 	pcd->wShaped = boundingShaped;
     }
+#endif /* NO_SHAPE  */
     /* reparent the window to the base window */
 
-    XReparentWindow (DISPLAY, pcd->client, pcd->clientBaseWin,
-			pcd->matteWidth,
+    XReparentWindow (DISPLAY, pcd->client, pcd->clientBaseWin, 
+			pcd->matteWidth, 
 			pcd->matteWidth);
     pcd->clientFlags |= CLIENT_REPARENTED;
 
 } /* END OF FUNCTION AdoptClient */
 
 
-
-/*************************************<->*************************************
- *
- *  GetClientTitleWidth (pcd, fontList)
- *
- *
- *  Description:
- *  -----------
- *  Returns the width of the client's title in fontList.  The value is
- *  cached in the client data since the title is redrawn far more often
- *  (focus changes, exposures, resizes) than it changes.  Code that sets
- *  pcd->clientTitle must reset pcd->clientTitleWidthFont to NULL.
- *
- *************************************<->***********************************/
-
-Dimension GetClientTitleWidth (ClientData *pcd, XmFontList fontList)
-{
-    if ((fontList == NULL) || (pcd->clientTitleWidthFont != fontList))
-    {
-	pcd->clientTitleWidth = XmStringWidth (fontList, pcd->clientTitle);
-	pcd->clientTitleWidthFont = fontList;
-    }
-
-    return (pcd->clientTitleWidth);
-
-} /* END OF FUNCTION GetClientTitleWidth */
-
-
-
+
 /*************************************<->*************************************
  *
  *  GetTextBox (pcd, pBox)
@@ -1089,20 +1113,20 @@ Dimension GetClientTitleWidth (ClientData *pcd, XmFontList fontList)
  *  ------
  *  pcd		- pointer to client data
  *  pBox	- pointer to an XRectangle structure that gets return data
- *
+ * 
  *  Outputs:
  *  -------
  *  pBox	- data is returned here
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void GetTextBox (ClientData *pcd, XRectangle *pBox)
 {
-    int x,y;
-    unsigned int width,height;
+    int x, y;
+    unsigned int width, height;
 
     /* get size of title area */
 
@@ -1133,9 +1157,7 @@ void GetTextBox (ClientData *pcd, XRectangle *pBox)
 
 }
 
-
-
-
+
 /*************************************<->*************************************
  *
  *  DrawWindowTitle (pcd, eraseFirst)
@@ -1143,7 +1165,7 @@ void GetTextBox (ClientData *pcd, XRectangle *pBox)
  *
  *  Description:
  *  -----------
- *  Overwrites or replaces the client's title text in the
+ *  Overwrites or replaces the client's title text in the 
  *  title bar of the frame.
  *
  *
@@ -1151,7 +1173,7 @@ void GetTextBox (ClientData *pcd, XRectangle *pBox)
  *  ------
  *  pcd		- pointer to client data
  *  eraseFirst	- if true, then the old title is erased first
- *
+ * 
  *  Outputs:
  *  -------
  *  none
@@ -1159,8 +1181,8 @@ void GetTextBox (ClientData *pcd, XRectangle *pBox)
  *  Comments:
  *  --------
  *  o Assumes 8-bit text for now.
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
@@ -1169,7 +1191,7 @@ void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
     unsigned long decoration = pcd->decor;
     XRectangle textBox;
     Window win;
-    XmFontList  fontList;
+    XmRenderTable  renderTable;
 
     /* make sure there is a title bar first */
     if (!(decoration & MWM_DECOR_TITLE))
@@ -1193,9 +1215,9 @@ void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
 	textBox.y -= (short) pcd->frameInfo.upperBorderWidth;
 
 	win = pcd->clientTitleWin;
-	fontList = CLIENT_TITLE_APPEARANCE(pcd).fontList;
+	renderTable = CLIENT_TITLE_APPEARANCE(pcd).renderTable;
     }
-    else
+    else 
     {
 	/* use "active" GC if we have keyboard focus */
 	if (pcd == wmGD.keyboardFocus) {
@@ -1208,26 +1230,31 @@ void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
 	/* get the area that the text must fit in */
 	GetTextBox (pcd, &textBox);
 	win = pcd->clientFrameWin;
-	fontList = CLIENT_APPEARANCE(pcd).fontList;
+	renderTable = CLIENT_APPEARANCE(pcd).renderTable;
     }
 
     if (eraseFirst)
     {
-	XClearArea (DISPLAY, win, textBox.x, textBox.y,
-		(unsigned int) textBox.width, (unsigned int) textBox.height,
+	XClearArea (DISPLAY, win, textBox.x, textBox.y, 
+		(unsigned int) textBox.width, (unsigned int) textBox.height, 
 		FALSE);
     }
 
-    WmDrawXmStringWidth(DISPLAY, win, fontList, pcd->clientTitle,
-		   GetClientTitleWidth(pcd, fontList), clientGC,
-		   textBox.x, textBox.y, textBox.width, &textBox);
+	if(pcd->pSD->titleLeft) {
+		int padding = CLIENT_TITLE_APPEARANCE(pcd).fontHeight / 3;
+		textBox.x += padding;
+		textBox.width -= padding;
+	}
 
-
+    WmDrawXmString(DISPLAY, win, renderTable,
+		pcd->ewmhClientTitle ? pcd->ewmhClientTitle : pcd->clientTitle,
+		clientGC, textBox.x, textBox.y, textBox.width, &textBox,
+		pcd->pSD->titleLeft ? False : True);
 
 } /* END OF FUNCTION DrawWindowTitle */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CreateStretcherWindows (pcd)
@@ -1242,7 +1269,7 @@ void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
  *  ------
  *  pcd 	- pointer to client data.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pcd		- modified
@@ -1253,14 +1280,14 @@ void DrawWindowTitle (ClientData *pcd, Boolean eraseFirst)
  *  Comments:
  *  --------
  *  o The windows are sized based upon resizeBorderWidth
- *  o This should be called before creating the title bar,
- *    and reparenting window. Later windows should obscure parts of the
+ *  o This should be called before creating the title bar, 
+ *    and reparenting window. Later windows should obscure parts of the 
  *    stretchers.
  *  o The stretchers are given special cursors.
- *
+ * 
  *************************************<->***********************************/
 
-void CreateStretcherWindows (ClientData *pcd)
+static void CreateStretcherWindows (ClientData *pcd)
 {
     int iWin;
     int x, y;
@@ -1271,42 +1298,42 @@ void CreateStretcherWindows (ClientData *pcd)
     for (iWin = 0; iWin < STRETCH_COUNT; iWin++) {
 	switch (iWin) {
 	    case STRETCH_NORTH_WEST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_NW,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_NW, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_NORTH:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_N,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_N, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_NORTH_EAST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_NE,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_NE, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_EAST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_E,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_E, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_SOUTH_EAST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_SE,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_SE, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_SOUTH:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_S,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_S, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_SOUTH_WEST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_SW,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_SW, 
 				      &x, &y, &width, &height);
 		    break;
 
 	    case STRETCH_WEST:
-		    GetFramePartInfo (pcd, FRAME_RESIZE_W,
+		    GetFramePartInfo (pcd, FRAME_RESIZE_W, 
 				      &x, &y, &width, &height);
 		    break;
 	}
@@ -1314,7 +1341,7 @@ void CreateStretcherWindows (ClientData *pcd)
 	attr_mask = CWCursor;
 	win_attribs.cursor = wmGD.stretchCursors[iWin];
 
-	pcd->clientStretchWin[iWin] =
+	pcd->clientStretchWin[iWin] = 
 		    XCreateWindow(DISPLAY, pcd->clientFrameWin,
 		    x, y, width, height, 0, CopyFromParent,
 		    InputOnly, CopyFromParent, attr_mask, &win_attribs);
@@ -1322,7 +1349,7 @@ void CreateStretcherWindows (ClientData *pcd)
 } /* END OF FUNCTION  CreateStretcherWindows  */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CountFrameRectangles (pSD)
@@ -1336,14 +1363,14 @@ void CreateStretcherWindows (ClientData *pcd)
  *  Inputs:
  *  ------
  *  pWS		- pointer to workspace data
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void CountFrameRectangles (WmScreenData *pSD)
@@ -1355,7 +1382,7 @@ void CountFrameRectangles (WmScreenData *pSD)
     /* count up rectangles for title bar */
     for (i = FRAME_SYSTEM; i <= FRAME_MAXIMIZE; i++)
     {
-	pSD->Num_Title_Ts_Elements += ((Bevels[i].top.external *
+	pSD->Num_Title_Ts_Elements += ((Bevels[i].top.external * 
 				 pSD->externalBevel) +
 			  (Bevels[i].top.internal * MAX_INTERNAL_BEVEL) +
 			  (Bevels[i].top.join * pSD->joinBevel));
@@ -1371,7 +1398,7 @@ void CountFrameRectangles (WmScreenData *pSD)
     /* count up rectangles for resize handles*/
     for (i = FRAME_RESIZE_NW; i <= FRAME_RESIZE_W; i++)
     {
-	pSD->Num_Resize_Ts_Elements += ((Bevels[i].top.external *
+	pSD->Num_Resize_Ts_Elements += ((Bevels[i].top.external * 
 				   pSD->externalBevel) +
 			  (Bevels[i].top.internal * MAX_INTERNAL_BEVEL) +
 			  (Bevels[i].top.join * pSD->joinBevel));
@@ -1384,7 +1411,7 @@ void CountFrameRectangles (WmScreenData *pSD)
 } /* END OF FUNCTION  CountFrameRectangles  */
 
 
-
+
 /*************************************<->*************************************
  *
  *  AllocateFrameDisplayLists (pcd)
@@ -1399,7 +1426,7 @@ void CountFrameRectangles (WmScreenData *pSD)
  *  ------
  *  pcd 	- pointer to the client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pcd		- fields modified
@@ -1409,8 +1436,9 @@ void CountFrameRectangles (WmScreenData *pSD)
  *
  *  Comments:
  *  --------
- *
- *
+ *  Successive calls to this function will allocate additional list if needed
+ *  according to current frame config, or leave them unchanged otherwise.
+ * 
  *************************************<->***********************************/
 
 Boolean AllocateFrameDisplayLists (ClientData *pcd)
@@ -1419,14 +1447,14 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
 
     /*
      *	If the title bar has it's own appearance, then allocate
-     *  separate display lists for it.
+     *  separate display lists for it. 
      */
-    if (DECOUPLE_TITLE_APPEARANCE(pcd) &&
-	(pcd->decor & MWM_DECOR_TITLE))
+    if (DECOUPLE_TITLE_APPEARANCE(pcd) && (pcd->decor & MWM_DECOR_TITLE) &&
+		(pcd->pclientTitleTopShadows == NULL))
     {
-	if (((pcd->pclientTitleTopShadows =
+	if (((pcd->pclientTitleTopShadows = 
 	      AllocateRList ((unsigned)NUM_TITLE_TS_ELEMENTS(pcd))) == NULL) ||
-	    ((pcd->pclientTitleBottomShadows =
+	    ((pcd->pclientTitleBottomShadows = 
 	      AllocateRList ((unsigned)NUM_TITLE_BS_ELEMENTS(pcd))) == NULL))
 	{
 	    /* out of memory! */
@@ -1439,17 +1467,17 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
     }
     else
     {
-	frame_top_count = NUM_RESIZE_TS_ELEMENTS(pcd) +
+	frame_top_count = NUM_RESIZE_TS_ELEMENTS(pcd) + 
 	                  NUM_TITLE_TS_ELEMENTS(pcd);
-	frame_bottom_count = NUM_RESIZE_BS_ELEMENTS(pcd) +
+	frame_bottom_count = NUM_RESIZE_BS_ELEMENTS(pcd) + 
 			     NUM_RESIZE_BS_ELEMENTS(pcd);
     }
 
-    /*
+    /* 
      * Allocate the primary lists for the frame
      */
     if ( (pcd->pclientTopShadows == NULL) &&
-	 ((pcd->pclientTopShadows =
+	 ((pcd->pclientTopShadows = 
 		 AllocateRList ((unsigned)frame_top_count)) == NULL) )
     {
 	/* out of memory! */
@@ -1458,7 +1486,7 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
     }
 
     if ( (pcd->pclientBottomShadows == NULL) &&
-	 ((pcd->pclientBottomShadows =
+	 ((pcd->pclientBottomShadows = 
 		 AllocateRList ((unsigned)frame_bottom_count)) == NULL) )
     {
 	/* out of memory! */
@@ -1471,7 +1499,7 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
      */
     if ( (pcd->matteWidth) &&
 	 (pcd->pclientMatteTopShadows == NULL) &&
-	 ((pcd->pclientMatteTopShadows =
+	 ((pcd->pclientMatteTopShadows = 
 	     AllocateRList ((unsigned)NUM_MATTE_TS_RECTS)) == NULL))
     {
 	/* out of memory! */
@@ -1481,8 +1509,8 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
 
     if ( (pcd->matteWidth) &&
 	 (pcd->pclientMatteBottomShadows == NULL) &&
-	 ((pcd->pclientMatteBottomShadows =
-		 AllocateRList ((unsigned)NUM_MATTE_BS_RECTS)) == NULL))
+	 ((pcd->pclientMatteBottomShadows = 
+		 AllocateRList ((unsigned)NUM_MATTE_BS_RECTS)) == NULL)) 
     {
 	/* out of memory! */
 	Warning (((char *)GETMESSAGE(8, 5, "Insufficient memory for client window framing")));
@@ -1492,7 +1520,7 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
     return(TRUE);
 } /* END OF FUNCTION  AllocateFrameDisplayLists  */
 
-
+
 /*************************************<->*************************************
  *
  *  InitClientDecoration (pSD)
@@ -1506,7 +1534,7 @@ Boolean AllocateFrameDisplayLists (ClientData *pcd)
  *  Inputs:
  *  ------
  *  pSD		- pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -1522,7 +1550,7 @@ void InitClientDecoration (WmScreenData *pSD)
 } /* END OF FUNCTION   InitClientDecoration */
 
 
-
+
 /*************************************<->*************************************
  *
  *  AllocateGadgetRectangles (pcd)
@@ -1536,7 +1564,7 @@ void InitClientDecoration (WmScreenData *pSD)
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data structure
- *
+ * 
  *  Outputs:
  *  -------
  *  pcd		- modified
@@ -1544,63 +1572,56 @@ void InitClientDecoration (WmScreenData *pSD)
  *
  *  Comments:
  *  --------
- *
+ *  Successive calls to this function will allocate additional gadgets if
+ *  needed according to current frame config, or make no changes otherwise.
  *************************************<->***********************************/
 
-Boolean AllocateGadgetRectangles (ClientData *pcd)
+static Boolean AllocateGadgetRectangles (ClientData *pcd)
 {
-    int num_rects;
     unsigned long decor = pcd->decor;
     GadgetRectangle *pgr;
-
+    
     if (decor & MWM_DECOR_TITLE) {
+		/* allocate memory if no memory is allocated */
+		if ( pcd->pTitleGadgets == NULL) {
+			/* allocate memory for these guys */
+			pgr = (GadgetRectangle *) 
+			   XtMalloc (NUM_TITLE_GADGET_RECTS * sizeof(GadgetRectangle));
+			if (pgr == NULL)
+			{
+			/* out of memory! */
+				Warning (((char *)GETMESSAGE(8, 6, "Insufficient memory for client window framing")));
+			return (FALSE);
+			}
 
-	/* count how many rectangles to allocate for titlebar */
-	num_rects = 1;
-	if (decor & MWM_DECOR_MENU)	num_rects += 1;
-	if (decor & MWM_DECOR_MINIMIZE)	num_rects += 1;
-	if (decor & MWM_DECOR_MAXIMIZE)	num_rects += 1;
-
-	/* allocate memory if no memory is allocated */
-	if ( pcd->pTitleGadgets == NULL) {
-	    /* allocate memory for these guys */
-	    pgr = (GadgetRectangle *)
-		   XtMalloc (num_rects * sizeof(GadgetRectangle));
-	    if (pgr == NULL)
-	    {
-		/* out of memory! */
-	        Warning (((char *)GETMESSAGE(8, 6, "Insufficient memory for client window framing")));
-		return (FALSE);
-	    }
-
-	    /* update client data */
-	    pcd->pTitleGadgets = pgr;
-	    pcd->cTitleGadgets = 0;
+			/* update client data */
+			pcd->pTitleGadgets = pgr;
+			pcd->cTitleGadgets = 0;
+		}
 	}
-    }
 
     if (decor & MWM_DECOR_RESIZEH) {
 
 	/* allocate memory if no memory is allocated */
 	if ( pcd->pResizeGadgets == NULL) {
-	    /* allocate memory for these guys */
-	    pgr = (GadgetRectangle *)
-		  XtMalloc (STRETCH_COUNT * sizeof(GadgetRectangle));
-	    if (pgr == NULL)
-	    {
+		/* allocate memory for these guys */
+		pgr = (GadgetRectangle *) 
+			XtMalloc (STRETCH_COUNT * sizeof(GadgetRectangle));
+		if (pgr == NULL) 
+		{
 		/* out of memory! */
-	        Warning (((char *)GETMESSAGE(8, 7, "Insufficient memory for client window framing")));
+	    	Warning (((char *)GETMESSAGE(8, 7, "Insufficient memory for client window framing")));
 		return (FALSE);
-	    }
+		}
 
-	    /* update client data */
-	    pcd->pResizeGadgets = pgr;
+		/* update client data */
+		pcd->pResizeGadgets = pgr;
 	}
-    }
+	}
     return(TRUE);
 } /* END OF FUNCTION  AllocateGadgetRectangles  */
 
-
+
 /*************************************<->*************************************
  *
  *  ComputeGadgetRectangles (pcd)
@@ -1615,7 +1636,7 @@ Boolean AllocateGadgetRectangles (ClientData *pcd)
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data structure
- *
+ * 
  *  Outputs:
  *  -------
  *  pcd		- modified
@@ -1624,10 +1645,10 @@ Boolean AllocateGadgetRectangles (ClientData *pcd)
  *  Comments:
  *  --------
  *  o assumes gadget rectangles are already allocated.
- *
+ * 
  *************************************<->***********************************/
 
-void ComputeGadgetRectangles (ClientData *pcd)
+static void ComputeGadgetRectangles (ClientData *pcd)
 {
     unsigned long decor = pcd->decor;
     GadgetRectangle *pgr;
@@ -1635,7 +1656,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
     unsigned int fpWidth, fpHeight;
     int igr;
     int clientWidth = (pcd->maxConfig) ? pcd->maxWidth : pcd->clientWidth;
-
+    
 
     /* title bar */
 
@@ -1672,7 +1693,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 
 	if (decor & MWM_DECOR_MENU) {
 	    pgr[igr].id = FRAME_SYSTEM;
-	    GetFramePartInfo (pcd, FRAME_SYSTEM, &fpX, &fpY, &fpWidth,
+	    GetFramePartInfo (pcd, FRAME_SYSTEM, &fpX, &fpY, &fpWidth, 
 			      &fpHeight);
 
 	    /* copy in and convert to shorts */
@@ -1685,7 +1706,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 
 	if (decor & MWM_DECOR_MINIMIZE) {
 	    pgr[igr].id = FRAME_MINIMIZE;
-	    GetFramePartInfo (pcd, FRAME_MINIMIZE,
+	    GetFramePartInfo (pcd, FRAME_MINIMIZE, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    /* copy in and convert to shorts */
 	    pgr[igr].rect.x = fpX;
@@ -1697,7 +1718,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 
 	if (decor & MWM_DECOR_MAXIMIZE) {
 	    pgr[igr].id = FRAME_MAXIMIZE;
-	    GetFramePartInfo (pcd, FRAME_MAXIMIZE,
+	    GetFramePartInfo (pcd, FRAME_MAXIMIZE, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    /* copy in and convert to shorts */
 	    pgr[igr].rect.x = fpX;
@@ -1717,21 +1738,21 @@ void ComputeGadgetRectangles (ClientData *pcd)
     if (decor & (MWM_DECOR_RESIZEH | MWM_DECOR_BORDER))
     {
 	pcd->matteRectangle.x = pcd->frameInfo.lowerBorderWidth;
-	pcd->matteRectangle.y = pcd->frameInfo.upperBorderWidth +
+	pcd->matteRectangle.y = pcd->frameInfo.upperBorderWidth + 
 				    pcd->frameInfo.titleBarHeight;
-	pcd->matteRectangle.width = pcd->frameInfo.width -
+	pcd->matteRectangle.width = pcd->frameInfo.width - 
 				        (2 * pcd->frameInfo.lowerBorderWidth);
-	pcd->matteRectangle.height = pcd->frameInfo.height -
-					 pcd->frameInfo.upperBorderWidth -
-					 pcd->frameInfo.lowerBorderWidth -
+	pcd->matteRectangle.height = pcd->frameInfo.height - 
+					 pcd->frameInfo.upperBorderWidth - 
+					 pcd->frameInfo.lowerBorderWidth - 
 					 pcd->frameInfo.titleBarHeight;
     }
-    else
+    else 
     {
 	pcd->matteRectangle.x = 0;
 	pcd->matteRectangle.y = pcd->frameInfo.titleBarHeight;
 	pcd->matteRectangle.width = pcd->frameInfo.width;
-	pcd->matteRectangle.height = pcd->frameInfo.height -
+	pcd->matteRectangle.height = pcd->frameInfo.height - 
 					 pcd->frameInfo.titleBarHeight;
     }
 
@@ -1743,10 +1764,10 @@ void ComputeGadgetRectangles (ClientData *pcd)
 
 	/* fill in resize rectangles */
 	igr = 0;
-	if (decor & MWM_DECOR_RESIZEH) {
+	if (decor & MWM_DECOR_RESIZEH) { 
 
 	    pgr[igr].id = FRAME_RESIZE_NW;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_NW,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_NW, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    /* copy in and convert to shorts */
 	    pgr[igr].rect.x = fpX;
@@ -1756,7 +1777,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    igr += 1;
 
 	    pgr[igr].id = FRAME_RESIZE_N;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_N,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_N, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    if ((int) fpWidth > 0)  {
 		/* copy in and convert to shorts */
@@ -1768,7 +1789,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    }
 
 	    pgr[igr].id = FRAME_RESIZE_NE;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_NE,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_NE, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    /* copy in and convert to shorts */
 	    pgr[igr].rect.x = fpX;
@@ -1778,7 +1799,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    igr += 1;
 
 	    pgr[igr].id = FRAME_RESIZE_W;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_W,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_W, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    if ((int)fpHeight > 0) {
 		/* copy in and convert to shorts */
@@ -1790,7 +1811,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    }
 
 	    pgr[igr].id = FRAME_RESIZE_E;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_E,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_E, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    if ((int) fpHeight > 0) {
 		/* copy in and convert to shorts */
@@ -1802,7 +1823,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    }
 
 	    pgr[igr].id = FRAME_RESIZE_SW;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_SW,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_SW, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    /* copy in and convert to shorts */
 	    pgr[igr].rect.x = fpX;
@@ -1812,7 +1833,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    igr += 1;
 
 	    pgr[igr].id = FRAME_RESIZE_S;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_S,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_S, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    if ((int) fpWidth > 0) {
 		/* copy in and convert to shorts */
@@ -1824,7 +1845,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 	    }
 
 	    pgr[igr].id = FRAME_RESIZE_SE;
-	    GetFramePartInfo (pcd, FRAME_RESIZE_SE,
+	    GetFramePartInfo (pcd, FRAME_RESIZE_SE, 
 	                      &fpX, &fpY, &fpWidth, &fpHeight);
 	    /* copy in and convert to shorts */
 	    pgr[igr].rect.x = fpX;
@@ -1840,7 +1861,7 @@ void ComputeGadgetRectangles (ClientData *pcd)
 } /* END OF FUNCTION  ComputeGadgetRectangles   */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetSystemMenuPosition (pcd, px, py, height, context)
@@ -1861,6 +1882,8 @@ void ComputeGadgetRectangles (ClientData *pcd)
  *
  *  py = pointer to y location
  *
+ *  width = width of the system menu
+ *
  *  height = height of the system menu
  *
  *  context =  context that the menu is to be posted under.
@@ -1876,15 +1899,21 @@ void ComputeGadgetRectangles (ClientData *pcd)
  *
  *************************************<->***********************************/
 
-void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
-			    unsigned int height, Context context)
+void GetSystemMenuPosition (ClientData *pcd, int *px, int *py, 
+			    unsigned int width, unsigned int height, Context context)
 {
+	XineramaScreenInfo xsi = {
+		.x_org = 0,
+		.y_org = 0,
+		.width = XDisplayWidth(DISPLAY, pcd->pSD->screen),
+		.height = XDisplayHeight(DISPLAY, pcd->pSD->screen)
+	};
 
     if ((pcd->clientState == MINIMIZED_STATE) ||
         ((pcd->clientState != MINIMIZED_STATE) &&
          (context == F_SUBCONTEXT_IB_WICON)))
     {
-	/*
+	/* 
 	 * Try to put the menu directly above the icon.
 	 * If it would hit the top of the screen then try to put it below
 	 *   the icon and label.
@@ -1893,9 +1922,11 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
 	 */
 
 
-	if (pcd->pSD->useIconBox && P_ICON_BOX(pcd))
+		if (pcd->pSD->useIconBox && P_ICON_BOX(pcd))
         {
             GetIconBoxIconRootXY (pcd, px, py);
+
+			GetXineramaScreenFromLocation(*px, *py, &xsi);
 
             wmGD.hotspotRectangle.x = *px;
             wmGD.hotspotRectangle.y = *py;
@@ -1905,31 +1936,34 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
             if (*py < 0)
             {
                 *py += height + ICON_HEIGHT(pcd);
-                if (*py + (int)height >= DisplayHeight (DISPLAY,
-						   SCREEN_FOR_CLIENT(pcd)))
+                if (*py + height >= (xsi.y_org + xsi.height))
                 {
                     wmGD.checkHotspot = FALSE;
                 }
             }
         }
-	else
+		else
         {
 	    *px = ICON_X(pcd);
 	    *py = ICON_Y(pcd) - height;
 
+		GetXineramaScreenFromLocation(*px, *py, &xsi);
+	    
 	    if (*py < 0)
 	    {
 		*py = ICON_Y(pcd) + ICON_HEIGHT(pcd);
-		if (*py + (int)height >= DisplayHeight (DISPLAY,
-						   SCREEN_FOR_CLIENT(pcd)))
+		if (*py + height >= (xsi.y_org + xsi.height))
 		{
 		    wmGD.checkHotspot = FALSE;
 		}
 	    }
-
+	    
 	    wmGD.hotspotRectangle.x = ICON_X(pcd);
 	    wmGD.hotspotRectangle.y = ICON_Y(pcd);
-	}
+		}
+		if(*px + width > (xsi.x_org + xsi.width)) {
+			*px -= (*px + width - (xsi.x_org + xsi.width));
+		}
 
 	/* setup the hotspot rectangle data */
 
@@ -1938,29 +1972,35 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
     }
     else
     {
-	/*
-	 * Try to put the menu directly below the SW corner of the
+	
+	GetXineramaScreenFromLocation(pcd->clientX, pcd->clientY, &xsi);
+	/* 
+	 * Try to put the menu directly below the SW corner of the 
 	 *   titlebar/border.
 	 * If it would hit the bottom of the screen then try to put it directly
 	 *   above the NW corner of the titlebar/border.
 	 * If it would then hit the top of the screen turn of the hotspot
 	 *   processing.
 	 */
-
-	if ((pcd->decor & MWM_DECOR_TITLE) &&
+	
+	if(pcd->fullScreen)
+	{
+		*px = pcd->fullScreenX;
+		*py = pcd->fullScreenY;
+	} 
+	else if ((pcd->decor & MWM_DECOR_TITLE) &&
 	    !(pcd->decor & (MWM_DECOR_RESIZEH | MWM_DECOR_BORDER)))
 	{
 	    *px = pcd->frameInfo.x;
 	    *py = pcd->frameInfo.y + pcd->frameInfo.titleBarHeight;
 	}
-	else
+	else 
 	{
 	    *px = pcd->frameInfo.x + pcd->frameInfo.lowerBorderWidth;
-	    *py = pcd->frameInfo.y + pcd->frameInfo.upperBorderWidth +
+	    *py = pcd->frameInfo.y + pcd->frameInfo.upperBorderWidth + 
 		  pcd->frameInfo.titleBarHeight;
 	}
-	if (*py + (int)height >= DisplayHeight (DISPLAY,
-		  SCREEN_FOR_CLIENT(pcd)))
+	if (*py + height >= (xsi.y_org + xsi.height))
 	{
 	    if ((pcd->decor & MWM_DECOR_TITLE) &&
 		!(pcd->decor & (MWM_DECOR_RESIZEH | MWM_DECOR_BORDER)))
@@ -1969,21 +2009,22 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
 	    }
 	    else
 	    {
-		*py = pcd->frameInfo.y + pcd->frameInfo.upperBorderWidth -
-		    height;
+		*py = pcd->frameInfo.y + pcd->frameInfo.upperBorderWidth - height;
 	    }
 	    if (*py < 0)
 	    {
 		wmGD.checkHotspot = FALSE;
 	    }
 	}
+	if(*px + width > (xsi.x_org + xsi.width)) {
+		*px -= (*px + width - (xsi.x_org + xsi.width));
+	}
 
 	/* setup the hotspot rectangle data */
-
-	wmGD.hotspotRectangle.x = pcd->frameInfo.x +
-				  pcd->frameInfo.lowerBorderWidth;
-	wmGD.hotspotRectangle.y = pcd->frameInfo.y +
-	                          pcd->frameInfo.upperBorderWidth;
+	wmGD.hotspotRectangle.x = pcd->frameInfo.x + 
+		pcd->frameInfo.lowerBorderWidth;
+	wmGD.hotspotRectangle.y = pcd->frameInfo.y + 
+		pcd->frameInfo.upperBorderWidth;
 
 	    /* assume square button */
 	wmGD.hotspotRectangle.width = pcd->frameInfo.titleBarHeight;
@@ -1993,7 +2034,7 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
 } /* END OF FUNCTION GetSystemMenuPosition */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ShowActiveClientFrame (pcd)
@@ -2008,7 +2049,7 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -2017,23 +2058,23 @@ void GetSystemMenuPosition (ClientData *pcd, int *px, int *py,
  *  --------
  *  o This calls the frame exposure procedure, which gets some GCs based
  *    on the current keyboard focus. Thus, wmGD.keyboardFocus == pcd
- *    must be TRUE when this is called for the correct highlighting to
+ *    must be TRUE when this is called for the correct highlighting to 
  *    occur.
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ShowActiveClientFrame (ClientData *pcd)
 {
     unsigned long attr_mask = 0;
     XSetWindowAttributes window_attribs;
 
-    if (DECOUPLE_TITLE_APPEARANCE(pcd) &&
+    if (DECOUPLE_TITLE_APPEARANCE(pcd) && 
 	 (pcd->decor & MWM_DECOR_TITLE))
     {
-	/*
+	/* 
 	 * Use background pixmap if one is specified, otherwise set the
-	 * appropriate background color.
+	 * appropriate background color. 
 	 */
 
 	if (CLIENT_TITLE_APPEARANCE(pcd).activeBackgroundPixmap)
@@ -2045,21 +2086,21 @@ ShowActiveClientFrame (ClientData *pcd)
 	else
 	{
 	    attr_mask |= CWBackPixel;
-	    window_attribs.background_pixel =
+	    window_attribs.background_pixel = 
 		CLIENT_TITLE_APPEARANCE(pcd).activeBackground;
 	}
 
 
-	XChangeWindowAttributes (DISPLAY, pcd->clientTitleWin, attr_mask,
+	XChangeWindowAttributes (DISPLAY, pcd->clientTitleWin, attr_mask, 
 				 &window_attribs);
 
 	/* clear the frame to the right background */
 	XClearWindow (DISPLAY, pcd->clientTitleWin);
     }
 
-    /*
+    /* 
      * Use background pixmap if one is specified, otherwise set the
-     * appropriate background color.
+     * appropriate background color. 
      */
 
     if (CLIENT_APPEARANCE(pcd).activeBackgroundPixmap)
@@ -2071,12 +2112,12 @@ ShowActiveClientFrame (ClientData *pcd)
     else
     {
 	attr_mask |= CWBackPixel;
-	window_attribs.background_pixel =
+	window_attribs.background_pixel = 
 		CLIENT_APPEARANCE(pcd).activeBackground;
     }
 
 
-    XChangeWindowAttributes (DISPLAY, pcd->clientFrameWin, attr_mask,
+    XChangeWindowAttributes (DISPLAY, pcd->clientFrameWin, attr_mask, 
 			     &window_attribs);
 
     /* clear the frame to the right background */
@@ -2089,7 +2130,7 @@ ShowActiveClientFrame (ClientData *pcd)
 } /* END OF FUNCTION ShowActiveClient */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ShowInactiveClientFrame (pcd)
@@ -2104,7 +2145,7 @@ ShowActiveClientFrame (ClientData *pcd)
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -2113,24 +2154,24 @@ ShowActiveClientFrame (ClientData *pcd)
  *  --------
  *  o This calls the frame exposure procedure, which gets some GCs based
  *    on the current keyboard focus. Thus, wmGD.keyboardFocus == pcd
- *    must be FALSE when this is called for the correct highlighting to
+ *    must be FALSE when this is called for the correct highlighting to 
  *    occur.
- *
- *
+ *  
+ * 
  ******************************<->***********************************/
 
-void
+void 
 ShowInactiveClientFrame (ClientData *pcd)
 {
     unsigned long attr_mask = 0;
     XSetWindowAttributes window_attribs;
 
-    if (DECOUPLE_TITLE_APPEARANCE(pcd) &&
+    if (DECOUPLE_TITLE_APPEARANCE(pcd) && 
 	(pcd->decor & MWM_DECOR_TITLE))
     {
-	/*
+	/* 
 	 * Use background pixmap if one is specified, otherwise set the
-	 * appropriate background color.
+	 * appropriate background color. 
 	 */
 
 	if (CLIENT_TITLE_APPEARANCE(pcd).backgroundPixmap)
@@ -2142,27 +2183,27 @@ ShowInactiveClientFrame (ClientData *pcd)
 	else
 	{
 	    attr_mask |= CWBackPixel;
-	    window_attribs.background_pixel =
+	    window_attribs.background_pixel = 
 		    CLIENT_TITLE_APPEARANCE(pcd).background;
 	}
 
 
-	XChangeWindowAttributes (DISPLAY, pcd->clientTitleWin, attr_mask,
+	XChangeWindowAttributes (DISPLAY, pcd->clientTitleWin, attr_mask, 
 				 &window_attribs);
 
 	/* clear the frame to the right background */
 	XClearWindow (DISPLAY, pcd->clientTitleWin);
-
+  
         /*
          * attr_mask must be cleared because it is set if
          * DECOUPLE_TITLE_APPEARANCE(pcd) is true.
          */
         attr_mask = 0;
-
+  
     }
-    /*
+    /* 
      * Use background pixmap if one is specified, otherwise set the
-     * appropriate background color.
+     * appropriate background color. 
      */
 
     if (CLIENT_APPEARANCE(pcd).backgroundPixmap)
@@ -2174,13 +2215,13 @@ ShowInactiveClientFrame (ClientData *pcd)
     else
     {
 	attr_mask |= CWBackPixel;
-	window_attribs.background_pixel =
+	window_attribs.background_pixel = 
 		    CLIENT_APPEARANCE(pcd).background;
     }
 
 
     /* change window attribs so clear does the right thing */
-    XChangeWindowAttributes (DISPLAY, pcd->clientFrameWin, attr_mask,
+    XChangeWindowAttributes (DISPLAY, pcd->clientFrameWin, attr_mask, 
 			     &window_attribs);
 
     /* clear the frame to the right background */
@@ -2192,7 +2233,7 @@ ShowInactiveClientFrame (ClientData *pcd)
 } /* END OF FUNCTION ShowInactiveClientFrame */
 
 
-
+
 /*************************************<->*************************************
  *
  *  RegenerateClientFrame (pcd)
@@ -2207,14 +2248,14 @@ ShowInactiveClientFrame (ClientData *pcd)
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void RegenerateClientFrame (ClientData *pcd)
@@ -2225,68 +2266,70 @@ void RegenerateClientFrame (ClientData *pcd)
     SetFrameInfo (pcd);
 
     /* move & resize frame window */
-    XMoveResizeWindow (DISPLAY, pcd->clientFrameWin, pcd->frameInfo.x,
+    XMoveResizeWindow (DISPLAY, pcd->clientFrameWin, pcd->frameInfo.x, 
 	   pcd->frameInfo.y, pcd->frameInfo.width, pcd->frameInfo.height);
 
 
-    /* resize title bar window */
-    if (decor & MWM_DECOR_TITLE)
-    {
-	XResizeWindow (DISPLAY, pcd->clientTitleWin,
-	   pcd->frameInfo.width - 2*pcd->frameInfo.upperBorderWidth,
-	   pcd->frameInfo.titleBarHeight);
-    }
+	/* resize title bar window */
+	if (decor & MWM_DECOR_TITLE)
+	{
+		XMoveResizeWindow (DISPLAY, pcd->clientTitleWin, 
+			pcd->frameInfo.upperBorderWidth,
+			pcd->frameInfo.upperBorderWidth,
+			pcd->frameInfo.width - 2*pcd->frameInfo.upperBorderWidth, 
+			pcd->frameInfo.titleBarHeight);
+	}
 
     /* resize base window */
     XResizeWindow (DISPLAY, pcd->clientBaseWin, BaseWindowWidth (pcd),
 	   BaseWindowHeight (pcd));
-
+    
     /* resize the stretcher windows */
     if (SHOW_RESIZE_CURSORS(pcd) && (decor & MWM_DECOR_RESIZEH)) {
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_NORTH_WEST],
-	    0, 0, pcd->frameInfo.cornerWidth,
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_NORTH_WEST], 
+	    0, 0, pcd->frameInfo.cornerWidth, 
 	    pcd->frameInfo.cornerHeight);
 
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_NORTH],
-	    (int) pcd->frameInfo.cornerWidth, 0,
-	    pcd->frameInfo.width - 2*pcd->frameInfo.cornerWidth,
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_NORTH], 
+	    (int) pcd->frameInfo.cornerWidth, 0, 
+	    pcd->frameInfo.width - 2*pcd->frameInfo.cornerWidth, 
 	    pcd->frameInfo.upperBorderWidth);
 
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_NORTH_EAST],
-	    (int) (pcd->frameInfo.width - pcd->frameInfo.cornerWidth), 0,
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_NORTH_EAST], 
+	    (int) (pcd->frameInfo.width - pcd->frameInfo.cornerWidth), 0, 
 	    pcd->frameInfo.cornerWidth, pcd->frameInfo.cornerHeight);
 
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_EAST],
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_EAST], 
 	    (int) (pcd->frameInfo.width - pcd->frameInfo.lowerBorderWidth),
-	    (int) (pcd->frameInfo.cornerHeight),
-	    pcd->frameInfo.lowerBorderWidth,
+	    (int) (pcd->frameInfo.cornerHeight), 
+	    pcd->frameInfo.lowerBorderWidth, 
 	    pcd->frameInfo.height - 2*pcd->frameInfo.cornerHeight);
 
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_SOUTH_EAST],
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_SOUTH_EAST], 
 	    (int) (pcd->frameInfo.width - pcd->frameInfo.cornerWidth),
-	    (int) (pcd->frameInfo.height - pcd->frameInfo.cornerHeight),
+	    (int) (pcd->frameInfo.height - pcd->frameInfo.cornerHeight), 
 	    pcd->frameInfo.cornerWidth, pcd->frameInfo.cornerHeight);
-
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_SOUTH],
+	
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_SOUTH], 
 	    (int) pcd->frameInfo.cornerWidth,
-	    (int) (pcd->frameInfo.height - pcd->frameInfo.lowerBorderWidth),
+	    (int) (pcd->frameInfo.height - pcd->frameInfo.lowerBorderWidth), 
 	    pcd->frameInfo.width - 2*pcd->frameInfo.cornerWidth,
 	    pcd->frameInfo.lowerBorderWidth);
 
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_SOUTH_WEST],
-	    0, (int) (pcd->frameInfo.height - pcd->frameInfo.cornerHeight),
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_SOUTH_WEST], 
+	    0, (int) (pcd->frameInfo.height - pcd->frameInfo.cornerHeight), 
 	    pcd->frameInfo.cornerWidth, pcd->frameInfo.cornerHeight);
 
-	XMoveResizeWindow (DISPLAY,
-	    pcd->clientStretchWin[STRETCH_WEST],
-	    0, (int) pcd->frameInfo.cornerHeight,
+	XMoveResizeWindow (DISPLAY, 
+	    pcd->clientStretchWin[STRETCH_WEST], 
+	    0, (int) pcd->frameInfo.cornerHeight, 
 	    pcd->frameInfo.lowerBorderWidth,
 	    pcd->frameInfo.height - 2*pcd->frameInfo.cornerHeight);
     }
@@ -2297,13 +2340,18 @@ void RegenerateClientFrame (ClientData *pcd)
     /* regenerate the graphics */
     GenerateFrameDisplayLists (pcd);
 
+#ifndef NO_SHAPE
     if (wmGD.hasShape && pcd->wShaped)
     {
         SetFrameShape (pcd);
     }
+#endif /*  NO_SHAPE  */
+
 } /* END OF FUNCTION  RegenerateClientFrame  */
 
 
+
+
 /*************************************<->*************************************
  *
  *  BevelSystemButton (prTop, prBot, x, y, width, height)
@@ -2323,7 +2371,7 @@ void RegenerateClientFrame (ClientData *pcd)
  *  width	- width of maximize gadget
  *  height	- height of maximize gadget
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -2334,7 +2382,7 @@ void RegenerateClientFrame (ClientData *pcd)
  *    Assumptions: the enclosing box is square (width == height)
  *************************************<->***********************************/
 
-void BevelSystemButton (RList *prTop, RList *prBot, int x, int y,
+void BevelSystemButton (RList *prTop, RList *prBot, int x, int y, 
 			unsigned int width, unsigned int height)
 {
     int offset1, offset2;
@@ -2352,7 +2400,7 @@ void BevelSystemButton (RList *prTop, RList *prBot, int x, int y,
 	    dim1 = 3;
 	    dim2 = 2;
 	    break;
-
+	
 	case 8:
 	case 9:
 	    offset1 = 2;
@@ -2396,7 +2444,7 @@ void BevelSystemButton (RList *prTop, RList *prBot, int x, int y,
 } /* END OF FUNCTION  BevelSystemButton   */
 
 
-
+
 /*************************************<->*************************************
  *
  *  BevelMinimizeButton (prTop, prBot, x, y, height)
@@ -2415,17 +2463,17 @@ void BevelSystemButton (RList *prTop, RList *prBot, int x, int y,
  *  y 		- y coord of maximize gadget
  *  height	- height of maximize gadget
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void BevelMinimizeButton (RList *prTop, RList *prBot, int x, int y,
+void BevelMinimizeButton (RList *prTop, RList *prBot, int x, int y, 
 			  unsigned int height)
 {
     int offset1, offset2;
@@ -2462,7 +2510,7 @@ void BevelMinimizeButton (RList *prTop, RList *prBot, int x, int y,
 } /* END OF FUNCTION  BevelMinimizeButton   */
 
 
-
+
 /*************************************<->*************************************
  *
  *  BevelMaximizeButton (prTop, prBot, x, y, height)
@@ -2481,17 +2529,17 @@ void BevelMinimizeButton (RList *prTop, RList *prBot, int x, int y,
  *  y 		- y coord of maximize gadget
  *  height	- height of maximize gadget
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void BevelMaximizeButton (RList *prTop, RList *prBot, int x, int y,
+void BevelMaximizeButton (RList *prTop, RList *prBot, int x, int y, 
 			  unsigned int height)
 {
     int offset1, offset2;
@@ -2530,7 +2578,7 @@ void BevelMaximizeButton (RList *prTop, RList *prBot, int x, int y,
 		    1, 1, 1, 1);
 } /* END OF FUNCTION  BevelMaximizeButton   */
 
-
+
 /*************************************<->*************************************
  *
  *  DepressGadget (pcd, gadget, depressed)
@@ -2548,7 +2596,7 @@ void BevelMaximizeButton (RList *prTop, RList *prBot, int x, int y,
  *  depressed	- if True, then gadget is shown depressed, if False it is
  *		  shown not depressed
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  return	- true if sucessful
@@ -2558,15 +2606,15 @@ void BevelMaximizeButton (RList *prTop, RList *prBot, int x, int y,
  *  --------
  *  o This assumes there is a one-pixel bevel around the gadget.
  *  o This only works on title bar gadgets.
- *
+ * 
  *************************************<->***********************************/
 
 Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
 {
-    int x, y;
+    int x, y; 
     unsigned int width, height, invertWidth;
-    static RList *pTopRect = NULL;
-    static RList *pBotRect = NULL;
+    static RList *pTopRect = NULL; 
+    static RList *pBotRect = NULL; 
     GC topGC, botGC;
     Window win;
 
@@ -2577,17 +2625,17 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
 	case FRAME_SYSTEM:
 	case FRAME_MINIMIZE:
 	case FRAME_MAXIMIZE:
-	    if (!GetDepressInfo (pcd, gadget, &x, &y, &width,
+	    if (!GetDepressInfo (pcd, gadget, &x, &y, &width, 
 				 &height, &invertWidth))
 		return(FALSE);
-
+	    
 	    break;
 
 	default:
 	    return(FALSE);	/* do nothing on non-title bar gagdets */
     }
 
-    if (DECOUPLE_TITLE_APPEARANCE(pcd) &&
+    if (DECOUPLE_TITLE_APPEARANCE(pcd) && 
 	 (pcd->decor & MWM_DECOR_TITLE))
     {
 	/* adjust position to be relative to titlebar window, not frame */
@@ -2601,14 +2649,14 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
 	}
 	else {
 	    topGC = CLIENT_TITLE_APPEARANCE(pcd).inactiveTopShadowGC;
-	    botGC =
+	    botGC = 
 		CLIENT_TITLE_APPEARANCE(pcd).inactiveBottomShadowGC;
 	}
 
 	/* draw into title bar window */
 	win = pcd->clientTitleWin;
     }
-    else
+    else 
     {
 	/* use "active" GCs if we have keyboard focus */
 	if (pcd == wmGD.keyboardFocus) {
@@ -2624,8 +2672,8 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
 	win = pcd->clientFrameWin;
     }
 
-    /*
-     * Bevel a rectangle for the desired button effect
+    /* 
+     * Bevel a rectangle for the desired button effect 
      * Allocate the rectangles if necessary.
      */
     if ( (pTopRect && pBotRect) ||
@@ -2634,9 +2682,9 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
     {
 	pTopRect->used = 0;
 	pBotRect->used = 0;
-	BevelRectangle (pTopRect, pBotRect,
-		    x, y, width, height,
-		    invertWidth, invertWidth,
+	BevelRectangle (pTopRect, pBotRect, 
+		    x, y, width, height, 
+		    invertWidth, invertWidth, 
 		    invertWidth, invertWidth);
     }
 
@@ -2653,7 +2701,7 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
     return(TRUE);
 } /* END OF FUNCTION  DepressGadget   */
 
-
+
 /*************************************<->*************************************
  *
  *  PushGadgetIn (pcd, gadget)
@@ -2668,13 +2716,13 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
  *  ------
  *  pcd		- pointer to client data
  *  gadget	- gadget id
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void PushGadgetIn (ClientData *pcd, int gadget)
@@ -2705,7 +2753,7 @@ void PushGadgetIn (ClientData *pcd, int gadget)
     wmGD.gadgetDepressed =  gadget;
 } /* END OF FUNCTION  PushGadgetIn   */
 
-
+
 /*************************************<->*************************************
  *
  *  PopGadgetOut (pcd, gadget)
@@ -2720,13 +2768,13 @@ void PushGadgetIn (ClientData *pcd, int gadget)
  *  ------
  *  pcd		- pointer to client data
  *  gadget	- gadget id
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void PopGadgetOut (ClientData *pcd, int gadget)
@@ -2757,6 +2805,8 @@ void PopGadgetOut (ClientData *pcd, int gadget)
     wmGD.gadgetDepressed = 0;
 } /* END OF FUNCTION  PopGadgetOut   */
 
+#ifndef NO_SHAPE
+
 /*************************************<->*************************************
  *
  *  SetFrameShape (pcd)
@@ -2771,14 +2821,14 @@ void PopGadgetOut (ClientData *pcd, int gadget)
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
  *  o currently punt on resize handle around the frame.
- *
+ *  
  *************************************<->***********************************/
 void SetFrameShape (ClientData *pcd)
 {
@@ -2829,17 +2879,21 @@ void SetFrameShape (ClientData *pcd)
     }
     else
     {
-	 (void) XShapeCombineMask (DISPLAY, pcd->clientFrameWin,
+	 (void) XShapeCombineMask (DISPLAY, pcd->clientFrameWin, 
 				   ShapeBounding, 0, 0,
 				   None, ShapeSet);
-	 (void) XShapeCombineMask (DISPLAY, pcd->clientFrameWin,
+	 (void) XShapeCombineMask (DISPLAY, pcd->clientFrameWin, 
 				   ShapeClip, 0, 0,
 				   None, ShapeSet);
-	 (void) XShapeCombineMask (DISPLAY, pcd->clientBaseWin,
+	 (void) XShapeCombineMask (DISPLAY, pcd->clientBaseWin, 
 				   ShapeBounding, 0, 0,
 				   None, ShapeSet);
-	 (void) XShapeCombineMask (DISPLAY, pcd->clientBaseWin,
+	 (void) XShapeCombineMask (DISPLAY, pcd->clientBaseWin, 
 				   ShapeClip, 0, 0,
 				   None, ShapeSet);
     }
 } /* END OF FUNCTION  SetFrameShape  */
+#endif /* NO_SHAPE */
+
+
+

@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,10 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2
-*/
+*/ 
 
 /*
  * Included Files:
@@ -32,6 +30,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <signal.h>
+#include <unistd.h>
 
 
 /*
@@ -46,7 +45,7 @@
  * Function Declarations:
  */
 
-#include "WmSignal.h"
+#include "WmSignal.h" 
 
 
 /*
@@ -54,18 +53,94 @@
  */
 
 
+/*************************************<->*************************************
+ *
+ *  AbortWmSignalHandler ()
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function is called on receipt of a fatal signal. We reset
+ *  the keyboard focus to pointer root before aborting.
+ *
+ *************************************<->***********************************/
+static void
+AbortWmSignalHandler (int sig)
+{
+    struct sigaction sa;
 
-/*
- * The termination signals are only noted in the signal handler; the
- * work (a confirmation dialog or the shutdown) is done by
- * QuitWmSignalCallback from the event loop, because Xlib and Xt are
- * not async-signal-safe.
- */
-static XtSignalId quitSignalId;
+    /*
+     * Set input focus back to pointer root
+     */
+    XSetInputFocus(DISPLAY, PointerRoot, RevertToPointerRoot, CurrentTime);
+    XSync (DISPLAY, False);
+    XCloseDisplay (DISPLAY);
 
-static void QuitWmSignalCallback (XtPointer client_data, XtSignalId *id);
+    /*
+     * Invoke the default handler
+     */
+    (void) sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sa.sa_handler = SIG_DFL;
+    (void) sigaction (sig, &sa, (struct sigaction *) 0);
+
+    kill (getpid(), sig);
+
+} /* END OF FUNCTION AbortSignalHandler */
+
+
+/*************************************<->*************************************
+ *
+ *  RestoreDefaultSignalHandlers ()
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the signal handlers for the window manager.
+ *
+ *************************************<->***********************************/
+
+void
+RestoreDefaultSignalHandlers (void)
+{
+    struct sigaction sa;
+    struct sigaction osa;
+
+    /*
+     * Restore default action for signals we're interested in.
+     */
+
+    (void) sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sa.sa_handler = SIG_DFL;
+
+    if ((sigaction (SIGINT, (struct sigaction *) 0, &osa) != 0) ||
+	(osa.sa_handler != SIG_IGN))
+    {
+	(void) sigaction (SIGINT, &sa, (struct sigaction *) 0);
+    }
+
+    if ((sigaction (SIGHUP, (struct sigaction *) 0, &osa) != 0) ||
+	(osa.sa_handler != SIG_IGN))
+    {
+	(void) sigaction (SIGHUP, &sa, (struct sigaction *) 0);
+    }
+
+    (void) sigaction (SIGQUIT, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGTERM, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGPIPE, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGCHLD, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGILL, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGFPE, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGBUS, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGSEGV, &sa, (struct sigaction *) 0);
+#ifdef SIGSYS
+    (void) sigaction (SIGSYS, &sa, (struct sigaction *) 0);
+#endif
+}
 
 
+
 /*************************************<->*************************************
  *
  *  SetupWmSignalHandlers ()
@@ -74,40 +149,67 @@ static void QuitWmSignalCallback (XtPointer client_data, XtSignalId *id);
  *  Description:
  *  -----------
  *  This function sets up the signal handlers for the window manager.
- *  It must be called after wmGD.mwmAppContext has been created.
  *
  *************************************<->***********************************/
 
 void SetupWmSignalHandlers (int dummy)
 {
-    void (*signalHandler) (int);
+    struct sigaction 	sa;
+    struct sigaction 	osa;
 
-    quitSignalId = XtAppAddSignal (wmGD.mwmAppContext, QuitWmSignalCallback,
-				   NULL);
+    /*
+     * Catch software signals that we ask the user about
+     * before quitting.
+     */
+    (void) sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sa.sa_handler = QuitWmSignalHandler;
 
-
-    signalHandler = signal (SIGINT, SIG_IGN);
-    if (signalHandler != SIG_IGN)
+    if ((sigaction (SIGINT, (struct sigaction *) 0, &osa) != 0) ||
+	(osa.sa_handler != SIG_IGN))
     {
-	signal (SIGINT, QuitWmSignalHandler);
+	(void) sigaction (SIGINT, &sa, (struct sigaction *) 0);
     }
 
-    signalHandler = signal (SIGHUP, SIG_IGN);
-    if (signalHandler != SIG_IGN)
+    if ((sigaction (SIGHUP, (struct sigaction *) 0, &osa) != 0) ||
+	(osa.sa_handler != SIG_IGN))
     {
-	signal (SIGHUP, QuitWmSignalHandler);
+	(void) sigaction (SIGHUP, &sa, (struct sigaction *) 0);
     }
 
-    signal (SIGQUIT, QuitWmSignalHandler);
+    (void) sigaction (SIGQUIT, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGTERM, &sa, (struct sigaction *) 0);
 
-    signal (SIGTERM, QuitWmSignalHandler);
+    /*
+     * Ignore child death
+     */
 
-    signal (SIGCHLD, ChildProcSignalHandler);
+#ifdef SA_NOCLDWAIT
+    sa.sa_flags = SA_NOCLDWAIT;  /* Don't create zombies */
+#else
+    sa.sa_flags = 0;
+#endif
+    sa.sa_handler = SIG_IGN;
+    (void) sigaction (SIGCHLD, &sa, (struct sigaction *) 0);
+    sa.sa_flags = 0;
 
+    /* 
+     * Catch other fatal signals so we can reset the 
+     * keyboard focus to pointer root before aborting
+     */
+    sa.sa_handler = AbortWmSignalHandler;
+
+    (void) sigaction (SIGILL, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGFPE, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGBUS, &sa, (struct sigaction *) 0);
+    (void) sigaction (SIGSEGV, &sa, (struct sigaction *) 0);
+#ifdef SIGSYS
+    (void) sigaction (SIGSYS, &sa, (struct sigaction *) 0);
+#endif
 
 } /* END OF FUNCTION SetupWmSignalHandlers */
 
-
+
 /*************************************<->*************************************
  *
  *  QuitWmSignalHandler ()
@@ -116,33 +218,11 @@ void SetupWmSignalHandlers (int dummy)
  *  Description:
  *  -----------
  *  This function is called on receipt of a signal that is to terminate the
- *  window manager.  It only tells Xt about the signal (XtNoticeSignal is
- *  the one Xt function that may be called from a signal handler); the
- *  event loop then calls QuitWmSignalCallback.
+ *  window manager.
  *
  *************************************<->***********************************/
 
 void QuitWmSignalHandler (int dummy)
-{
-    XtNoticeSignal (quitSignalId);
-
-} /* END OF FUNCTION QuitWmSignalHandler */
-
-
-/*************************************<->*************************************
- *
- *  QuitWmSignalCallback ()
- *
- *
- *  Description:
- *  -----------
- *  Called from the event loop after a signal that is to terminate the
- *  window manager: asks for confirmation if the "kill" feedback is on,
- *  otherwise quits.
- *
- *************************************<->***********************************/
-
-static void QuitWmSignalCallback (XtPointer client_data, XtSignalId *id)
 {
     if (wmGD.showFeedback & WM_SHOW_FB_KILL)
     {
@@ -154,7 +234,7 @@ static void QuitWmSignalCallback (XtPointer client_data, XtSignalId *id)
 	Do_Quit_Mwm(False);
     }
 
-} /* END OF FUNCTION QuitWmSignalCallback */
+} /* END OF FUNCTION QuitWmSignalHandler */
 
 
 /*************************************<->*************************************
@@ -164,7 +244,7 @@ static void QuitWmSignalCallback (XtPointer client_data, XtSignalId *id)
  *
  *  Description:
  *  -----------
- *  This function is called on receipt of a signal that the child of the
+ *  This function is called on receipt of a signal that the child of the 
  *  window manager has terminated.
  *  This child signal handler is primarily used to wait() for child
  *  processes that were inherited from the user's .xsession if the last
@@ -180,12 +260,12 @@ void ChildProcSignalHandler (int dummy)
    int status;
    void (*intStat) (int);
    void (*quitStat) (int);
-
-   intStat = signal (SIGINT, SIG_IGN);
-   quitStat = signal (SIGQUIT, SIG_IGN);
+   
+   intStat = (void (*)(int))signal (SIGINT, SIG_IGN);
+   quitStat = (void (*)(int))signal (SIGQUIT, SIG_IGN);
 
    wait(&status);
-   signal(SIGCHLD, ChildProcSignalHandler);
+   signal(SIGCHLD, ChildProcSignalHandler); 
 
    signal (SIGINT, intStat);
    signal (SIGQUIT, quitStat);

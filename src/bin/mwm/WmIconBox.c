@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -76,12 +73,13 @@
 #include "WmResParse.h"
 #include "WmResource.h"
 #include "WmWinInfo.h"
+#include "WmWrkspace.h"
 
 #ifndef MAX
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #endif
 
-
+void DestroyIconBox (WmWorkspaceData *pWS);
 
 /*
  * Global Variables:
@@ -95,10 +93,10 @@ int frameShadowThickness;
 int firstTime = 1;
 Cardinal insertPosition = 0;
 #define    DEFAULT_ICON_BOX_TITLE "Icons"
-Const char *szhorizontal = "horizontal";
-Const char *szvertical = "vertical";
+const char *szhorizontal = "horizontal";
+const char *szvertical = "vertical";
 
-
+
 /*************************************<->*************************************
  *
  *  InitIconBox (pSD)
@@ -113,13 +111,21 @@ Const char *szvertical = "vertical";
 void InitIconBox (WmScreenData *pSD)
 
 {
+    int iws;
     /*
      * Start the process of making the icon boxes
      */
 
 
 
-    ManageWindow (pSD, None, MANAGEW_ICON_BOX);
+    /*
+     * Manage a separate icon box in every workspace
+     * on this screen.
+     */
+    for (iws = 0; iws < pSD->numWorkspaces; iws++)
+    {
+	AddIconBoxForWorkspace (&pSD->pWS[iws]);
+    }
 
     if (pSD->fadeNormalIcon)
     {
@@ -132,12 +138,35 @@ void InitIconBox (WmScreenData *pSD)
 
 /*************************************<->*************************************
  *
+ *  AddIconBoxForWorkspace (pWS)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function adds an iconbox to a workspace
+ *
+ *
+ *************************************<->***********************************/
+void AddIconBoxForWorkspace (WmWorkspaceData *pWS)
+
+{
+    extern WmWorkspaceData *pIconBoxInitialWS;
+
+    pIconBoxInitialWS = pWS;
+    ManageWindow (pWS->pSD, None, MANAGEW_ICON_BOX);
+
+} /* END OF FUNCTION AddIconBoxForWorkspace */
+
+
+
+/*************************************<->*************************************
+ *
  *  MakeIconBox (pWS, pCD);
  *
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -145,17 +174,17 @@ void InitIconBox (WmScreenData *pSD)
  *  pWS     = pointer to workspace data
  *  pCD     =  a pointer to ClientData
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *  Return =  (Boolean) True iff successful.
  *
  *
  *  Comments:
  *  --------
  *  If fails, frees the ClientData structure pointed to by pCD.
- *
+ * 
  *************************************<->***********************************/
 
 Boolean MakeIconBox (WmWorkspaceData *pWS, ClientData *pCD)
@@ -163,7 +192,7 @@ Boolean MakeIconBox (WmWorkspaceData *pWS, ClientData *pCD)
     IconBoxData *pIBD;
 
 
-    /*
+    /* 
      * Make an icon box and return the pCD
      */
 
@@ -175,26 +204,26 @@ Boolean MakeIconBox (WmWorkspaceData *pWS, ClientData *pCD)
 	     * We need a pointer to icon box data to add to the
 	     * list of icon boxes linked to pWS->pIconBox. If
 	     * we can't allocate space we need to free the space
-	     * allocated for the ClientData structure
+	     * allocated for the ClientData structure 
 	     */
 
 	    Warning (((char *)GETMESSAGE(36, 1, "Insufficient memory to create icon box data")));
-            XtFree ((char *)pCD);
-	    return (FALSE);
+            XtFree ((char *)pCD);  
+	    return (FALSE);  
 	}
 
 	InitializeIconBoxData (pWS, pIBD);
 	InitializeClientData (pCD, pIBD);
 
-        if (!(pIBD->IPD.placeList =
+        if (!(pIBD->IPD.placeList = 
 	    (IconInfo *)XtMalloc (pIBD->IPD.totalPlaces * sizeof (IconInfo))))
 	{
 	    Warning (((char *)GETMESSAGE(36, 2, "Insufficient memory to create icon box data")));
 	    XtFree ((char *)pIBD);
-            XtFree ((char *)pCD);
-	    return (FALSE);
+            XtFree ((char *)pCD);  
+	    return (FALSE);  
 	}
-	memset (pIBD->IPD.placeList, 0,
+	memset (pIBD->IPD.placeList, 0, 
 	    pIBD->IPD.totalPlaces * sizeof (IconInfo));
 
         /*
@@ -224,12 +253,57 @@ Boolean MakeIconBox (WmWorkspaceData *pWS, ClientData *pCD)
 	 */
 	AddNewBox (pWS, pIBD);
     }
-
-    return (TRUE);
+    
+    return (TRUE);  
 
 } /* END OF FUNCTION MakeIconBox */
 
 
+/*************************************<->*************************************
+ *
+ *  DestroyIconBox (pWS)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Destroys an icon box 
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pWS     = pointer to workspace data
+ *
+ * 
+ *  Outputs:
+ *  -------
+ *  
+ *  Return =  none
+ *
+ *
+ *  Comments:
+ *  --------
+ *  Used when deleting a workspace
+ *  Should be called AFTER all clients have been removed from the 
+ *  workspace -- there should be no icons in the icon box.
+ * 
+ *************************************<->***********************************/
+
+void DestroyIconBox (WmWorkspaceData *pWS)
+{
+    IconBoxData *pIBD;
+
+    pIBD = pWS->pIconBox;
+
+    XtDestroyWidget (pIBD->shellWidget);
+
+    UnManageWindow (pIBD->pCD_iconBox);
+
+    XtFree ((char *) pIBD);
+   
+} /* END OF FUNCTION DestroyIconBox */
+
+
+
 /*************************************<->*************************************
  *
  *  MakeShell (pWS, pIBD)
@@ -237,7 +311,7 @@ Boolean MakeIconBox (WmWorkspaceData *pWS, ClientData *pCD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -248,17 +322,17 @@ Boolean MakeIconBox (WmWorkspaceData *pWS, ClientData *pCD)
  *
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
- *  pIBD->shellWidget
+ *  
+ *  pIBD->shellWidget 
  *
  *
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void MakeShell (WmWorkspaceData *pWS, IconBoxData *pIBD)
@@ -266,6 +340,7 @@ void MakeShell (WmWorkspaceData *pWS, IconBoxData *pIBD)
 
     Arg setArgs[20];
     int i;
+    char *pchIBTitle = NULL;
 
     /*
      * Create top level application shell for icon box
@@ -273,35 +348,36 @@ void MakeShell (WmWorkspaceData *pWS, IconBoxData *pIBD)
 
     i=0;
 
-    XtSetArg (setArgs[i], XmNallowShellResize, (XtArgVal)True); i++;
-
-    XtSetArg (setArgs[i], XmNborderWidth, (XtArgVal)0); i++;
+    XtSetArg (setArgs[i], XmNallowShellResize, (XtArgVal)True); i++; 
+    
+    XtSetArg (setArgs[i], XmNborderWidth, (XtArgVal)0); i++; 
 
     XtSetArg (setArgs[i], XmNkeyboardFocusPolicy, (XtArgVal)XmEXPLICIT); i++;
 
-    if (!(Monochrome (XtScreen (pWS->pSD->screenTopLevelW))))
+    if (pWS->pSD->iconBoxTitle)
     {
-	XtSetArg (setArgs[i], XmNbackground,
-		  (XtArgVal) pWS->pSD->clientAppearance.background ); i++;
-	XtSetArg (setArgs[i], XmNforeground,
-		  (XtArgVal) pWS->pSD->clientAppearance.foreground ); i++;
+		pchIBTitle = WmXmStringToString (pWS->pSD->iconBoxTitle);
+		XtSetArg (setArgs[i], XmNtitle, (XtArgVal)pchIBTitle); i++;
+		XtSetArg (setArgs[i], XmNiconName, (XtArgVal)pchIBTitle); i++;
     }
+	
     XtSetArg (setArgs[i], XmNmappedWhenManaged, (XtArgVal)False); i++;
     XtSetArg (setArgs[i], XmNdialogStyle, (XtArgVal)XmDIALOG_MODELESS); i++;
-    XtSetArg (setArgs[i], XmNdepth,
+    XtSetArg (setArgs[i], XmNdepth, 
 	(XtArgVal) DefaultDepth (DISPLAY, pWS->pSD->screen)); i++;
-    XtSetArg (setArgs[i], XmNscreen,
+    XtSetArg (setArgs[i], XmNscreen, 
 	(XtArgVal) ScreenOfDisplay (DISPLAY, pWS->pSD->screen)); i++;
 
-    pIBD->shellWidget = (Widget) XtCreatePopupShell (WmNiconBox,
+    pIBD->shellWidget = (Widget) XtCreatePopupShell (WmNiconBox, 
 					topLevelShellWidgetClass,
                                         pWS->workspaceTopLevelW,
 				        (ArgList)setArgs, i);
 
+    if (pchIBTitle != NULL) XtFree (pchIBTitle);
 } /* END OF FUNCTION MakeShell */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeScrolledWindow (pWS, pIBD)
@@ -309,7 +385,7 @@ void MakeShell (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -318,53 +394,44 @@ void MakeShell (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *  pIBD  = pointer to IconBoxData
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *  Return =  pIBD with the  pIBD->scrolledWidget set
  *
  *
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void MakeScrolledWindow (WmWorkspaceData *pWS, IconBoxData *pIBD)
 {
 
-    Arg setArgs[20];
+    Arg setArgs[20]; 
     int i;
 
     /*
-     * Create frame widget to give the scrolled window
+     * Create frame widget to give the scrolled window 
      * an external bevel
      */
 
     i=0;
-/*
-    if (!(Monochrome (XtScreen (pWS->pSD->screenTopLevelW))))
-    {
-	XtSetArg (setArgs[i], XmNbackground,
-		  (XtArgVal) pWS->pSD->clientAppearance.background ); i++;
-	XtSetArg (setArgs[i], XmNforeground,
-		  (XtArgVal) pWS->pSD->clientAppearance.foreground ); i++;
-    }
-*/
     XtSetArg (setArgs[i], XmNborderWidth,  (XtArgVal) 0 ); i++;
     XtSetArg (setArgs[i], XmNmarginWidth,  (XtArgVal) 0 ); i++;
     XtSetArg (setArgs[i], XmNmarginHeight, (XtArgVal) 0 ); i++;
     XtSetArg (setArgs[i], XmNshadowType, (XtArgVal) XmSHADOW_OUT); i++;
     XtSetArg (setArgs[i], XmNshadowThickness,
 			(XtArgVal) frameShadowThickness); i++;
-    pIBD->frameWidget = XtCreateManagedWidget ("IBframe",
-					xmFrameWidgetClass,
+    pIBD->frameWidget = XtCreateManagedWidget ("IBframe", 
+					xmFrameWidgetClass, 
 					pIBD->shellWidget,
 					(ArgList)setArgs, i);
 
     /*
-     * Create scrolled window to hold row column manager
+     * Create scrolled window to hold row column manager 
      */
 
     i=0;
@@ -373,14 +440,6 @@ void MakeScrolledWindow (WmWorkspaceData *pWS, IconBoxData *pIBD)
 
     XtSetArg (setArgs[i], XmNborderWidth , (XtArgVal) 0 ); i++;
     XtSetArg (setArgs[i], XmNspacing , (XtArgVal) IB_MARGIN_WIDTH ); i++;
-
-    if (!(Monochrome (XtScreen (pWS->pSD->screenTopLevelW))))
-    {
-	XtSetArg (setArgs[i], XmNbackground,
-		  (XtArgVal) pWS->pSD->clientAppearance.background ); i++;
-	XtSetArg (setArgs[i], XmNforeground,
-		  (XtArgVal) pWS->pSD->clientAppearance.foreground ); i++;
-    }
     /*
      * do we want to get these from a resource or set it here
      * to control the appearance of the iconBox
@@ -394,18 +453,20 @@ void MakeScrolledWindow (WmWorkspaceData *pWS, IconBoxData *pIBD)
     XtSetArg (setArgs[i], XmNscrollBarDisplayPolicy,(XtArgVal) XmSTATIC ); i++;
     XtSetArg (setArgs[i], XmNvisualPolicy, (XtArgVal) XmVARIABLE ); i++;
 
-    pIBD->scrolledWidget = XtCreateManagedWidget ("IBsWindow",
-					xmScrolledWindowWidgetClass,
+    pIBD->scrolledWidget = XtCreateManagedWidget ("IBsWindow", 
+					xmScrolledWindowWidgetClass, 
 					pIBD->frameWidget,
 					(ArgList)setArgs, i);
 
+#ifndef MOTIF_ONE_DOT_ONE
     XtAddCallback(pIBD->scrolledWidget, XmNtraverseObscuredCallback,
 		  (XtCallbackProc) IconScrollVisibleCallback, (XtPointer)NULL);
+#endif
 
-    XtAddEventHandler(pIBD->scrolledWidget,
-			StructureNotifyMask,
-			False,
-			(XtEventHandler)UpdateIncrements,
+    XtAddEventHandler(pIBD->scrolledWidget, 
+			StructureNotifyMask, 
+			False, 
+			(XtEventHandler)UpdateIncrements, 
 			(XtPointer) pIBD);
 
 
@@ -413,7 +474,7 @@ void MakeScrolledWindow (WmWorkspaceData *pWS, IconBoxData *pIBD)
 } /* END OF FUNCTION MakeScrolledWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeBulletinBoard (pWS, pIBD)
@@ -421,7 +482,7 @@ void MakeScrolledWindow (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -431,17 +492,17 @@ void MakeScrolledWindow (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *  Return =  pIBD with the  pIBD->bBoardWidget
  *
  *
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void MakeBulletinBoard (WmWorkspaceData *pWS, IconBoxData *pIBD)
@@ -455,20 +516,14 @@ void MakeBulletinBoard (WmWorkspaceData *pWS, IconBoxData *pIBD)
      */
 
     i=0;
-    XtSetArg (setArgs[i], XmNborderWidth , 0); i++;
-
+#ifdef DEBUG_ICON_BOX
+    XtSetArg (setArgs[i], XmNborderWidth , 1); i++; 
+#else
+    XtSetArg (setArgs[i], XmNborderWidth , 0); i++; 
+#endif /* DEBUG_ICON_BOX */
+    
     XtSetArg (setArgs[i], XmNshadowThickness,(XtArgVal) 0); i++;
-    if (!(Monochrome (XtScreen (pWS->pSD->screenTopLevelW))))
-    {
-	XtSetArg (setArgs[i], XmNforeground,
-		  (XtArgVal) pWS->pSD->clientAppearance.background ); i++;
-	XtSetArg (setArgs[i], XmNbottomShadowColor,
-		(XtArgVal) pWS->pSD->clientAppearance.bottomShadowColor ); i++;
-	XtSetArg (setArgs[i], XmNtopShadowColor,
-		  (XtArgVal) pWS->pSD->clientAppearance.topShadowColor ); i++;
-    }
-
-    XtSetArg (setArgs[i], XmNspacing , 0); i++;
+    XtSetArg (setArgs[i], XmNspacing , 0); i++; 
     XtSetArg (setArgs[i], XmNmarginHeight , 0); i++;
     XtSetArg (setArgs[i], XmNmarginWidth ,  0); i++;
 
@@ -479,7 +534,7 @@ void MakeBulletinBoard (WmWorkspaceData *pWS, IconBoxData *pIBD)
 
     XtSetArg (setArgs[i], XtNinsertPosition , InsertPosition); i++;
 
-    pIBD->bBoardWidget = XtCreateManagedWidget ("IBbBoard",
+    pIBD->bBoardWidget = XtCreateManagedWidget ("IBbBoard", 
 					xmBulletinBoardWidgetClass,
 					pIBD->scrolledWidget,
 					(ArgList)setArgs, i);
@@ -487,7 +542,7 @@ void MakeBulletinBoard (WmWorkspaceData *pWS, IconBoxData *pIBD)
 } /* END OF FUNCTION MakeBulletinBoard */
 
 
-
+
 /*************************************<->*************************************
  *
  *  RealizeIconBox (pWS, pIBD, pCD)
@@ -495,21 +550,21 @@ void MakeBulletinBoard (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
  *  ------
- *  pWS = pointer to workspace data
+ *  pWS = pointer to workspace data 
  *
  *  pIBD  = pointer to IconBoxData
  *
  *  pCD   = pointer to ClientData
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
 
  *  Return =  pIBD with the  pIBD->shellWin set
  *  Return =  pIBD with the  pIBD->scrolledWin set
@@ -522,19 +577,19 @@ void MakeBulletinBoard (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void RealizeIconBox (WmWorkspaceData *pWS, IconBoxData *pIBD, ClientData *pCD)
 {
 
     int i;
-    Arg getArgs[10];
-    Arg setArgs[2];
+    Arg getArgs[10]; 
+    Arg setArgs[2]; 
     Widget clipWidget;
     Pixmap  bgPixmap;
     Pixmap defaultImage;
-
+    
 
     XtRealizeWidget (pIBD->shellWidget);
 
@@ -547,11 +602,11 @@ void RealizeIconBox (WmWorkspaceData *pWS, IconBoxData *pIBD, ClientData *pCD)
     SetGeometry (pWS, pCD, pIBD);
 
     /*
-     * Point to the iconBox
+     * Point to the iconBox 
      */
 
     pIBD->pCD_iconBox = pCD;
-    pCD->thisIconBox = pIBD;
+    pCD->thisIconBox = pIBD;    
     /*
      * get the background color of the bulletin board for
      * greyed icon work
@@ -559,7 +614,7 @@ void RealizeIconBox (WmWorkspaceData *pWS, IconBoxData *pIBD, ClientData *pCD)
 
     i=0;
     XtSetArg (setArgs[i], XmNbackground, (XtArgVal) select_color ); i++;
-    XtSetValues (pIBD->bBoardWidget, (ArgList) setArgs, i);
+    XtSetValues (pIBD->bBoardWidget, (ArgList) setArgs, i); 
 
 
     i=0;
@@ -571,44 +626,44 @@ void RealizeIconBox (WmWorkspaceData *pWS, IconBoxData *pIBD, ClientData *pCD)
     XtGetValues (pIBD->scrolledWidget, getArgs, i);
 
     /*
-     * Set the background of the clip window for the scrolled
+     * Set the background of the clip window for the scrolled 
      * window so the default widget background doesn't flash
      */
 
     i = 0;
     XtSetArg(setArgs[i], XmNbackground,	(XtArgVal) select_color); i++;
-    XtSetValues (clipWidget, (ArgList) setArgs, i);
+    XtSetValues (clipWidget, (ArgList) setArgs, i); 
 
 
     /*
      * Save the clipWidget id to use in constraining icon moves in box
      */
 
-    pIBD->clipWidget = clipWidget;
+    pIBD->clipWidget = clipWidget; 
 
     MakeShrinkWrapIconsGC (pWS->pSD, bgPixmap);
 
-
+    
     if (pWS->pSD->iconDecoration & ICON_IMAGE_PART)
     {
         /*
          * Make a pixmap to use when iconWindows are unmapped
          */
         defaultImage = XCreateBitmapFromData (DISPLAY, pWS->pSD->rootWindow,
-					      (char*)iImage_bits, iImage_width,
+					      (char*)iImage_bits, iImage_width, 
 					      iImage_height);
-
+	
         pWS->pSD->defaultPixmap = MakeIconPixmap (pCD,
                                                   defaultImage,
                                                   None, iImage_width,
                                                   iImage_height, 1);
     }
-
-
+    
+    
 } /* END OF FUNCTION RealizeIconBox */
 
 
-
+
 /*************************************<->*************************************
  *
  *  AddNewBox (pWS, pIBD)
@@ -616,7 +671,7 @@ void RealizeIconBox (WmWorkspaceData *pWS, IconBoxData *pIBD, ClientData *pCD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -625,21 +680,21 @@ void RealizeIconBox (WmWorkspaceData *pWS, IconBoxData *pIBD, ClientData *pCD)
  *
  *  pIBD  = pointer to IconBoxData
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *
  *  Comments:
  *  --------
  *  Finds the last iconbox on the list starting at pWS->pIconBox and
  *  adds the new icon box to the end of the list.
- *
+ * 
  *************************************<->***********************************/
 
 void AddNewBox (WmWorkspaceData *pWS, IconBoxData *pIBD)
 {
-
+ 
     IconBoxData *pibd;
 
     if (pWS->pIconBox)
@@ -658,11 +713,11 @@ void AddNewBox (WmWorkspaceData *pWS, IconBoxData *pIBD)
 	pWS->pIconBox = pIBD;
     }
 
-
+  
 } /* END OF FUNCTION AddNewBox */
 
 
-
+
 /*************************************<->*************************************
  *
  *  InitializeIconBoxData (pWS, pIBD)
@@ -670,7 +725,7 @@ void AddNewBox (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -679,15 +734,15 @@ void AddNewBox (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *
  *  pIBD  = pointer to IconBoxData
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *
  *  Comments:
  *  --------
  *  Initializes all pIBD fields to NULL
- *
+ * 
  *************************************<->***********************************/
 
 void InitializeIconBoxData (WmWorkspaceData *pWS, IconBoxData *pIBD)
@@ -710,10 +765,11 @@ void InitializeIconBoxData (WmWorkspaceData *pWS, IconBoxData *pIBD)
 
     pIBD->scrolledWidget = NULL;
     pIBD->bBoardWidget = NULL;
-    pIBD->clipWidget = NULL;
+    pIBD->clipWidget = NULL; 
+    pIBD->wsID = pWS->id;
 
     ToLower ((unsigned char *) pWS->pSD->iconBoxSBDisplayPolicy);
-
+    
     if (!((!strcmp(pWS->pSD->iconBoxSBDisplayPolicy , "all"))      ||
 	  (!strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical)) ||
 	  (!strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szhorizontal))))
@@ -721,62 +777,61 @@ void InitializeIconBoxData (WmWorkspaceData *pWS, IconBoxData *pIBD)
 	strcpy(pWS->pSD->iconBoxSBDisplayPolicy, "all");
     }
 
-
+	
 
     /*
      * this will be set by the iconPlacement resource if
      * iconBoxGeometry width and height are not specified
      */
 
-    if (pWS->pSD->iconBoxGeometry == NULL) /* not set by user */
+    if (pWS->iconBoxGeometry == NULL) /* not set by user */
     {
 	/*
-	 * Use the iconPlacement resource
+	 * Use the iconPlacement resource 
 	 */
-
-	if (pWS->pSD->iconPlacement &
+	
+	if (pWS->pSD->iconPlacement & 
 	    (ICON_PLACE_TOP_PRIMARY | ICON_PLACE_BOTTOM_PRIMARY))
 	{
 	    pIBD->IPD.iconPlacement = ICON_PLACE_TOP_PRIMARY;
-	    pIBD->IPD.placementCols = 1;
+	    pIBD->IPD.placementCols = 1;  
 	    pIBD->IPD.placementRows = 6;
 	}
 	else
 	{
 	    pIBD->IPD.iconPlacement = ICON_PLACE_LEFT_PRIMARY;
-	    pIBD->IPD.placementCols = 6;
+	    pIBD->IPD.placementCols = 6;  
 	    pIBD->IPD.placementRows = 1;
 	}
 
     }
     else
     {
-	mask = XParseGeometry(pWS->pSD->iconBoxGeometry, &X, &Y,
+	mask = XParseGeometry(pWS->iconBoxGeometry, &X, &Y, 
 			      &width, &height);
-
 	if ((mask & WidthValue) && (width > 0))
 	{
-	    pIBD->IPD.placementCols = (int)width;
+	    pIBD->IPD.placementCols = (int)width; 
 	}
 	else
 	{
-	    pIBD->IPD.placementCols = 6;
+	    pIBD->IPD.placementCols = 6;   
 	}
 
 	if ((mask & HeightValue) && (height > 0))
 	{
-	    pIBD->IPD.placementRows = (int)height;
+	    pIBD->IPD.placementRows = (int)height; 
 	}
 	else
 	{
-	    pIBD->IPD.placementRows = 1;
+	    pIBD->IPD.placementRows = 1; 
 	}
 
 	/*
-	 * Set orientation
+	 * Set orientation 
 	 */
 
-	if (pIBD->IPD.placementRows <= pIBD->IPD.placementCols)
+	if (pIBD->IPD.placementRows <= pIBD->IPD.placementCols) 
 	{
 	    pIBD->IPD.iconPlacement = ICON_PLACE_LEFT_PRIMARY;
 	}
@@ -792,20 +847,20 @@ void InitializeIconBoxData (WmWorkspaceData *pWS, IconBoxData *pIBD)
      * horizontal or vertical
      */
 
-    if (!(strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical)))
+    if (!(strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical)))  
     {
-	pIBD->IPD.iconPlacement = ICON_PLACE_LEFT_PRIMARY;
+	pIBD->IPD.iconPlacement = ICON_PLACE_LEFT_PRIMARY;	    
     }
     else if (!(strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szhorizontal)))
     {
 	pIBD->IPD.iconPlacement = ICON_PLACE_TOP_PRIMARY;
     }
+	
 
+    
 
-
-
-    /*
-     * set initial size of placement space to size of screen
+    /* 
+     * set initial size of placement space to size of screen 
      */
 
     sW = DisplayWidth (DISPLAY, pWS->pSD->screen) / pWS->pSD->iconWidth;
@@ -820,12 +875,12 @@ void InitializeIconBoxData (WmWorkspaceData *pWS, IconBoxData *pIBD)
      */
 
     pIBD->pNextIconBox =NULL;
+    
+
+} /* END OF FUNCTION InitializeIconBoxData */   
 
 
-} /* END OF FUNCTION InitializeIconBoxData */
-
-
-
+
 /*************************************<->*************************************
  *
  *  SetIconBoxInfo (pWS, pCD)
@@ -838,22 +893,22 @@ void InitializeIconBoxData (WmWorkspaceData *pWS, IconBoxData *pIBD)
  *  ------
  *  pCD
  *
- *
+ * 
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void SetIconBoxInfo (WmWorkspaceData *pWS, ClientData *pCD)
 {
     pCD->clientClass = WmCIconBox;
     pCD->clientName = pWS->pSD->iconBoxName;
-    ProcessClientResources (pCD);
+    ProcessClientResources (pCD); 
 
 } /* END OF FUNCTION SetIconBoxInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  InitializeClientData (pCD)
@@ -861,27 +916,27 @@ void SetIconBoxInfo (WmWorkspaceData *pWS, ClientData *pCD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
  *  ------
  *  pCD
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *
  *  Comments:
  *  --------
- *  Initializes geometry, etc. fields
- *
+ *  Initializes geometry, etc. fields 
+ * 
  *************************************<->***********************************/
 
 void InitializeClientData (ClientData *pCD, IconBoxData *pIBD)
 {
-    pCD->internalBevel = (wmGD.frameStyle == WmSLAB) ? 0 :
+    pCD->internalBevel = (wmGD.frameStyle == WmSLAB) ? 0 : 
 					    FRAME_INTERNAL_SHADOW_WIDTH;
 
     pCD->clientX = 0;
@@ -889,36 +944,35 @@ void InitializeClientData (ClientData *pCD, IconBoxData *pIBD)
 
     pCD->clientFlags |= ICON_BOX ;
 
-    pCD->widthInc = pIBD->IPD.iPlaceW = ICON_WIDTH(pCD)
-	+ IB_SPACING
-	+ (2 * IB_MARGIN_WIDTH);
+    pCD->widthInc = pIBD->IPD.iPlaceW = ICON_WIDTH(pCD)   
+	+ IB_SPACING 
+	+ (2 * IB_MARGIN_WIDTH); 
 
-    pCD->heightInc = pIBD->IPD.iPlaceH = ICON_HEIGHT(pCD)
-	+ IB_SPACING
+    pCD->heightInc = pIBD->IPD.iPlaceH = ICON_HEIGHT(pCD) 
+	+ IB_SPACING  
 	+ (2 * IB_MARGIN_HEIGHT);
 
     pCD->clientWidth = pIBD->IPD.placementCols * pCD->widthInc;
     pCD->clientHeight = pIBD->IPD.placementRows * pCD->heightInc;
-
+    
     if (!(pCD->pSD->iconBoxTitle))
     {
-#if XM_MSGCAT
-	pCD->pSD->iconBoxTitle =
+#ifndef NO_MESSAGE_CATALOG
+	pCD->pSD->iconBoxTitle = 
 	    XmStringCreateLocalized(wmNLS.default_icon_box_title);
 #else
-	pCD->pSD->iconBoxTitle =
+	pCD->pSD->iconBoxTitle = 
 	    XmStringCreateLocalized(DEFAULT_ICON_BOX_TITLE);
 #endif
     }
 
     pCD->clientTitle = pCD->pSD->iconBoxTitle;
-    pCD->clientTitleWidthFont = NULL;
     pCD->iconTitle   = pCD->pSD->iconBoxTitle;
+    
+} /* END OF FUNCTION InitializeClientData */   
 
-} /* END OF FUNCTION InitializeClientData */
 
-
-
+
 /*************************************<->*************************************
  *
  *  MakeShrinkWrapIconsGC (pSD, bgPixmap)
@@ -933,26 +987,26 @@ void InitializeClientData (ClientData *pCD, IconBoxData *pIBD)
  *  Inputs:
  *  ------
  *  pSD		- pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *  Modifies global data
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void MakeShrinkWrapIconsGC (WmScreenData *pSD, Pixmap bgPixmap)
 {
 
     XtGCMask  copyMask;
-
+   
 
     if (!pSD->shrinkWrapGC)
     {
-	pSD->shrinkWrapGC = XCreateGC (DISPLAY, pSD->rootWindow, 0,
+	pSD->shrinkWrapGC = XCreateGC (DISPLAY, pSD->rootWindow, 0, 
 		(XGCValues *) NULL);
 
 	copyMask = ~0L;
@@ -962,7 +1016,7 @@ void MakeShrinkWrapIconsGC (WmScreenData *pSD, Pixmap bgPixmap)
 
 	if (bgPixmap != XmUNSPECIFIED_PIXMAP)
 	{
-	    XSetTile (DISPLAY, pSD->shrinkWrapGC,  bgPixmap);
+	    XSetTile (DISPLAY, pSD->shrinkWrapGC,  bgPixmap); 
 	    XSetFillStyle (DISPLAY, pSD->shrinkWrapGC, FillTiled);
 	    XSetBackground (DISPLAY, pSD->shrinkWrapGC, select_color);
 	}
@@ -975,7 +1029,7 @@ void MakeShrinkWrapIconsGC (WmScreenData *pSD, Pixmap bgPixmap)
 } /* END OF FUNCTION MakeShrinkWrapIconsGC */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeFadeIconGC (pSD)
@@ -990,15 +1044,15 @@ void MakeShrinkWrapIconsGC (WmScreenData *pSD, Pixmap bgPixmap)
  *  Inputs:
  *  ------
  *  pSD = pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *  Modifies global data
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void MakeFadeIconGC (WmScreenData *pSD)
@@ -1006,11 +1060,11 @@ void MakeFadeIconGC (WmScreenData *pSD)
 
     XtGCMask  copyMask;
     static    Pixmap tmpFontClipMask;
+   
 
-
-    pSD->fadeIconGC = XCreateGC (DISPLAY, pSD->rootWindow, 0,
+    pSD->fadeIconGC = XCreateGC (DISPLAY, pSD->rootWindow, 0, 
 				(XGCValues *) NULL);
-    pSD->fadeIconTextGC = XCreateGC (DISPLAY, pSD->rootWindow, 0,
+    pSD->fadeIconTextGC = XCreateGC (DISPLAY, pSD->rootWindow, 0, 
 				(XGCValues *) NULL);
 
     copyMask = ~0L;
@@ -1027,17 +1081,17 @@ void MakeFadeIconGC (WmScreenData *pSD)
     greyedPixmap = XCreateBitmapFromData (DISPLAY, pSD->rootWindow,
                         (char*)slant2_bits, slant2_width, slant2_height);
 
-    XSetStipple (DISPLAY, pSD->fadeIconTextGC,  tmpFontClipMask);
+    XSetStipple (DISPLAY, pSD->fadeIconTextGC,  tmpFontClipMask); 
     XSetFillStyle (DISPLAY, pSD->fadeIconTextGC, FillStippled);
 
-    XSetStipple (DISPLAY, pSD->fadeIconGC,  greyedPixmap);
+    XSetStipple (DISPLAY, pSD->fadeIconGC,  greyedPixmap); 
     XSetFillStyle (DISPLAY, pSD->fadeIconGC, FillStippled);
     XSetForeground (DISPLAY, pSD->fadeIconGC, select_color);
 
 } /* END OF FUNCTION MakeFadeIconGC */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetGeometry (pWS, pCD, pIBD)
@@ -1045,7 +1099,7 @@ void MakeFadeIconGC (WmScreenData *pSD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -1054,17 +1108,17 @@ void MakeFadeIconGC (WmScreenData *pSD)
  *  pCD   = pointer to ClientData
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
- *
+ *  
+ *  
  *
  *
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
@@ -1092,13 +1146,13 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
      * Set the initial width and height of the icon box bulletin board
      */
 
-    i=0;
+    i=0; 
     XtSetArg (setArgs[i], XmNwidth, (XtArgVal) pCD->clientWidth); i++;
     XtSetArg (setArgs[i], XmNheight, (XtArgVal) pCD->clientHeight); i++;
-    XtSetValues (pIBD->bBoardWidget, (ArgList) setArgs, i);
+    XtSetValues (pIBD->bBoardWidget, (ArgList) setArgs, i); 
 
     /*
-     * Adjust icon box window height for height of
+     * Adjust icon box window height for height of 
      * horizontal scroll bar etc.
      */
 
@@ -1106,7 +1160,7 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     pCD->oldMaxHeight = pCD->maxHeight = pCD->clientHeight;
 
     /*
-     * Adjust iconbox window width for width of
+     * Adjust iconbox window width for width of 
      * vertical scroll bar etc.
      */
 
@@ -1114,7 +1168,7 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     pCD->oldMaxWidth = pCD->maxWidth = pCD->clientWidth;
 
 
-    /*
+    /* 
      * Check that minWidth is large enough to disallow overlap
      * of title bar gadgets
      */
@@ -1133,13 +1187,13 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
         tmpMin = 0;
     }
 
-    /* Make:
+    /* Make: 
      *   minWidth >= tmpMin
      *   minWidth >= max (baseWidth, widthInc) > 0
      *     & an integral number of widthInc from baseWidth.
      */
 
-    if (pCD->minWidth < (int)tmpMin)
+    if (pCD->minWidth < tmpMin)
     {
         if ((diff = ((tmpMin - pCD->baseWidth)%pCD->widthInc)) != 0)
         {
@@ -1200,28 +1254,28 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
      * Set the initial width and height of the icon box bulletin board
      */
 
-    i=0;
-    XtSetArg (setArgs[i], XmNwidth, (XtArgVal) pCD->clientWidth
+    i=0; 
+    XtSetArg (setArgs[i], XmNwidth, (XtArgVal) pCD->clientWidth 
 	      - pCD->baseWidth ); i++;
-    XtSetArg (setArgs[i], XmNheight, (XtArgVal) pCD->clientHeight
+    XtSetArg (setArgs[i], XmNheight, (XtArgVal) pCD->clientHeight 
 	      - pCD->baseHeight ); i++;
-    XtSetValues (pIBD->bBoardWidget, (ArgList) setArgs, i);
+    XtSetValues (pIBD->bBoardWidget, (ArgList) setArgs, i); 
 
 
     /*
      * Set the initial width and height of the icon box scrolled Window
      */
 
-    i=0;
-    XtSetArg (setArgs[i], XmNwidth, (XtArgVal)
+    i=0; 
+    XtSetArg (setArgs[i], XmNwidth, (XtArgVal) 
 		(pCD->clientWidth - (2 * frameShadowThickness))); i++;
-    XtSetArg (setArgs[i], XmNheight, (XtArgVal)
+    XtSetArg (setArgs[i], XmNheight, (XtArgVal) 
 		(pCD->clientHeight - (2 * frameShadowThickness))); i++;
 
-    XtSetValues (pIBD->scrolledWidget, (ArgList) setArgs, i);
+    XtSetValues (pIBD->scrolledWidget, (ArgList) setArgs, i); 
 
 
-
+	     
     /*
      * Call SetFrameInfo with fake X and Y so we can get clientOffset
      */
@@ -1233,20 +1287,19 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     /*
      * Set initial placement of icon box
      */
-
-    mask = XParseGeometry(pCD->pSD->iconBoxGeometry,
-			  &X, &Y, &width, &height);
+    mask = XParseGeometry(pWS->iconBoxGeometry, &X, &Y, 
+			      &width, &height);
 
     if (mask & XValue)
     {
 	if (mask & XNegative)
 	{
-	    pCD->clientX = X
-	    		   + DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pCD))
+	    pCD->clientX = X 
+	    		   + DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pCD)) 
 			   - pCD->clientWidth
 			   - pCD->clientOffset.x;
 	}
-	else
+	else 
 	{
 	    pCD->clientX = X + pCD->clientOffset.x;
 	}
@@ -1260,8 +1313,8 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     {
 	if (mask & YNegative)
 	{
-	    pCD->clientY = Y
-			   + DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pCD))
+	    pCD->clientY = Y 
+			   + DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pCD)) 
 			   - pCD->clientHeight
 			   - pCD->clientOffset.x ;
 	}
@@ -1273,28 +1326,24 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     else
     {
 	pCD->clientY =  pCD->clientOffset.x
-			+ DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pCD))
+			+ DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pCD)) 
 			- pCD->clientHeight;
     }
 
 
     PlaceFrameOnScreen (pCD, &pCD->clientX, &pCD->clientY, pCD->clientWidth,
         pCD->clientHeight);
-    pCD->clientX -= (wmGD.positionIsFrame
-			? pCD->clientOffset.x
-			: 0);
-
-    pCD->clientY -=  (wmGD.positionIsFrame
-			? pCD->clientOffset.y
-			: 0);
+    pCD->clientX -= pCD->clientOffset.x;
+			
+    pCD->clientY -= pCD->clientOffset.y;
 
 
-    i=0;
+    i=0; 
 
     XtSetArg (setArgs[i], XmNx, (XtArgVal) pCD->clientX); i++;
     XtSetArg (setArgs[i], XmNy, (XtArgVal) pCD->clientY); i++;
 
-    XtSetValues (pIBD->shellWidget, (ArgList) setArgs, i);
+    XtSetValues (pIBD->shellWidget, (ArgList) setArgs, i); 
 
     pCD->maxX = pCD->clientX;
     pCD->maxY = pCD->clientY;
@@ -1303,7 +1352,7 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
 } /* END OF FUNCTION SetGeometry */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetGranularity (pWS, pCD, pIBD )
@@ -1311,7 +1360,7 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
@@ -1320,17 +1369,17 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
  *  pCD   = pointer to ClientData
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
- *
+ *  
+ *  
  *
  *
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
@@ -1351,7 +1400,7 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
     short vShighlightThickness;
 
     Arg setArgs[10];
-    Arg getArgs[10];
+    Arg getArgs[10]; 
 
     i=0;
 
@@ -1359,20 +1408,20 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
 
     XtSetArg(getArgs[i], XmNspacing, (XtArgVal) &spacing ); i++;
     XtSetArg(getArgs[i], XmNshadowThickness, (XtArgVal) &shadowThickness); i++;
-    XtSetArg(getArgs[i], XmNscrolledWindowMarginWidth,
+    XtSetArg(getArgs[i], XmNscrolledWindowMarginWidth, 
 					(XtArgVal) &marginWidth); i++;
-    XtSetArg(getArgs[i], XmNscrolledWindowMarginHeight,
+    XtSetArg(getArgs[i], XmNscrolledWindowMarginHeight, 
 					(XtArgVal) &marginHeight); i++;
-    XtSetArg (getArgs[i], XmNverticalScrollBar,
+    XtSetArg (getArgs[i], XmNverticalScrollBar, 
 	                                (XtArgVal) &pIBD->vScrollBar); i++;
-    XtSetArg(getArgs[i], XmNhorizontalScrollBar,
+    XtSetArg(getArgs[i], XmNhorizontalScrollBar, 
 	                                (XtArgVal) &pIBD->hScrollBar); i++;
     XtGetValues (pIBD->scrolledWidget, getArgs, i);
 
-
+    
     if (strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical))
     {
-
+	
 	/*
 	 * Set horizontal scrolling granularity
 	 */
@@ -1383,7 +1432,7 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
         XtGetValues (pIBD->hScrollBar, getArgs, i);
 
 
-	i=0;
+	i=0; 
 	XtSetArg(setArgs[i], XmNincrement, (XtArgVal) pCD->widthInc); i++;
 	XtSetArg (setArgs[i], XmNhighlightThickness ,
 		  IB_HIGHLIGHT_BORDER); i++;
@@ -1391,23 +1440,23 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
                  (XtArgVal) (hBarHeight - (2 * hShighlightThickness)) +
                  (2 * IB_HIGHLIGHT_BORDER)); i++;
 
-	XtSetValues (pIBD->hScrollBar, (ArgList) setArgs, i);
-
+	XtSetValues (pIBD->hScrollBar, (ArgList) setArgs, i); 
+	
 	/*
 	 * Get hScrollBarHeight and troughColor
 	 */
-
+	
 	i=0;
 	XtSetArg (getArgs[i], XmNtroughColor, (XtArgVal) &select_color ); i++;
 	XtSetArg (getArgs[i], XmNheight, (XtArgVal) &hScrollBarHeight ); i++;
 	XtGetValues (pIBD->hScrollBar, getArgs, i);
 
     }
-
-
+    
+    
     if (strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szhorizontal))
     {
-
+	
 	/*
 	 * Set vertical scrolling granularity
 	 */
@@ -1418,7 +1467,7 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
         XtGetValues (pIBD->vScrollBar, getArgs, i);
 
 
-	i=0;
+	i=0; 
 	XtSetArg (setArgs[i], XmNincrement, (XtArgVal) pCD->heightInc); i++;
 	XtSetArg (setArgs[i], XmNhighlightThickness ,
                         IB_HIGHLIGHT_BORDER); i++;
@@ -1426,64 +1475,71 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
                  (XtArgVal) (vBarWidth - (2 * vShighlightThickness)) +
                  (2 * IB_HIGHLIGHT_BORDER)); i++;
 
-	XtSetValues (pIBD->vScrollBar, (ArgList) setArgs, i);
-
+	XtSetValues (pIBD->vScrollBar, (ArgList) setArgs, i); 
+	
 	/*
 	 * Get vScrollBarWidth
 	 */
-
+	
 	i=0;
 	XtSetArg (getArgs[i], XmNtroughColor, (XtArgVal) &select_color ); i++;
 	XtSetArg (getArgs[i], XmNwidth, (XtArgVal) &vScrollBarWidth ); i++;
 	XtGetValues (pIBD->vScrollBar, getArgs, i);
     }
-
-
-
+    
+    
+    
     if (!strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szvertical))
     {
 	XtUnmanageChild(pIBD->hScrollBar);
 	hScrollBarHeight = 0;
-
+	
 	i=0;
-	XtSetArg (setArgs[i], XmNscrollBarDisplayPolicy,
+	XtSetArg (setArgs[i], XmNscrollBarDisplayPolicy, 
 		  (XtArgVal) XmAS_NEEDED ); i++;
 	XtSetValues (pIBD->scrolledWidget, (ArgList) setArgs, i);
-
+	
     }
     else if (!strcmp(pWS->pSD->iconBoxSBDisplayPolicy , szhorizontal))
     {
 	XtUnmanageChild(pIBD->vScrollBar);
 	vScrollBarWidth = 0;
-
+	
 	i=0;
-	XtSetArg (setArgs[i], XmNscrollBarDisplayPolicy,
+	XtSetArg (setArgs[i], XmNscrollBarDisplayPolicy, 
 		  (XtArgVal) XmAS_NEEDED ); i++;
 	XtSetValues (pIBD->scrolledWidget, (ArgList) setArgs, i);
     }
-
-
-
-
-    pCD->baseWidth =  IB_SPACING
+    
+    
+    
+    
+    pCD->baseWidth =  IB_SPACING 
 	               + 2 * IB_HIGHLIGHT_BORDER
-		       + (int) vScrollBarWidth
+#ifdef DEBUG_ICON_BOX
+	               + 2
+		       + spacing
+#endif /* DEBUG_ICON_BOX */
+		       + (int) vScrollBarWidth 
 		       + 2 * frameShadowThickness
 		       + (int) 2 * marginWidth
-		       + (marginWidth > 0
-			       ? 2 * (int) shadowThickness
+		       + (marginWidth > 0 
+			       ? 2 * (int) shadowThickness 
 			       : shadowThickness);
 
-
+			
 
     pCD->baseHeight =  IB_SPACING
 	                + 2 * IB_HIGHLIGHT_BORDER
+#ifdef DEBUG_ICON_BOX
+                        + 2
+#endif /* DEBUG_ICON_BOX */
 			+ spacing
-			+ (int) hScrollBarHeight
+			+ (int) hScrollBarHeight 
 			+ 2 * frameShadowThickness
 			+ (int) 2 * marginHeight
-			+ (marginHeight > 0
-				? 2 * (int) shadowThickness
+			+ (marginHeight > 0 
+				? 2 * (int) shadowThickness 
 				: shadowThickness);
 
     pCD->minWidth = pCD->baseWidth + pCD->widthInc;
@@ -1496,7 +1552,7 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
 } /* END OF FUNCTION SetGranularity */
 
 
-
+
 /*************************************<->*************************************
  *
  * GetIconBoxMenuItems ()
@@ -1505,20 +1561,19 @@ void SetGranularity (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 MenuItem *GetIconBoxMenuItems(WmScreenData *pSD)
-
 {
 
-    return(ParseMwmMenuStr (pSD,
+    return(ParseMwmMenuStr (pSD, 
 	(unsigned char *)((char *)GETMESSAGE(36, 3, "\"Pack Icons\" _P  Alt Shift<Key>F7 f.pack_icons\n"))));
 
 } /* END OF FUNCTION GetIconBoxMenuItems */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MapIconBoxes ()
@@ -1526,26 +1581,26 @@ MenuItem *GetIconBoxMenuItems(WmScreenData *pSD)
  *
  *  Description:
  *  -----------
- *
+ *  
  *
  *
  *  Inputs:
  *  ------
  *
- *
+ * 
  *  Outputs:
  *  -------
- *
+ *  
  *
  *  Comments:
  *  --------
- *  Maps all iconboxes on the list starting at pWS->pIconBox
- *
+ *  Maps all iconboxes on the list starting at pWS->pIconBox 
+ * 
  *************************************<->***********************************/
 
 void MapIconBoxes (WmWorkspaceData *pWS)
 {
-
+ 
     IconBoxData *pibd;
 
     if (pWS->pIconBox)
@@ -1555,18 +1610,59 @@ void MapIconBoxes (WmWorkspaceData *pWS)
         while (pibd)
         {
 	    XtPopup(pibd->shellWidget, XtGrabNone);
-	    F_Raise (NULL, pibd->pCD_iconBox, (XEvent *)NULL);
-	    XMapWindow (DISPLAY, pibd->pCD_iconBox->clientFrameWin);
 	    pibd = pibd->pNextIconBox;
         }
     }
 
-
+  
 } /* END OF FUNCTION MapIconBoxes */
 
 
+/*************************************<->*************************************
+ *
+ *  UnmapIconBoxes (pWS)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Unmaps all the iconboxes in the  specified workspace
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pWS = pointer to workspace data
+ * 
+ *  Outputs:
+ *  -------
+ *  
+ *
+ *  Comments:
+ *  --------
+ *  Unmaps all iconboxes on the list starting at pWS->pIconBox 
+ *  Does not do anything with icon windows.
+ * 
+ *************************************<->***********************************/
+
+void UnmapIconBoxes (WmWorkspaceData *pWS)
+{
+ 
+    IconBoxData *pibd;
+
+    if (pWS->pIconBox)
+    {
+	pibd = pWS->pIconBox;
+
+        while (pibd)
+        {
+	    XUnmapWindow (DISPLAY, pibd->pCD_iconBox->clientFrameWin);
+	    pibd = pibd->pNextIconBox;
+        }
+    }
+
+} /* END OF FUNCTION UnmapIconBoxes */
 
 
+
 /******************************<->*************************************
  *
  *  InsertIconIntoBox
@@ -1578,20 +1674,24 @@ void MapIconBoxes (WmWorkspaceData *pWS)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
 {
 
     Boolean rval = False;
-    Arg setArgs[20];
+    Arg setArgs[20]; 
     int i;
     int iconWidth, iconHeight;
     IconBoxData  *tmpPointerToIconBox;
     Widget iconWidget;
     IconInfo *pIconInfo;
     static XmString dummyString = NULL;
+    WsClientData *pWsc;
+    WmWorkspaceData *pWS = GetWorkspaceData (pCD->pSD, pIBD->wsID);
+
+    pWsc = GetWsClientData (pWS, pCD);
 
     /*
      * If we go to multiple icon boxes, find the box this client
@@ -1600,44 +1700,43 @@ Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
      */
 
     tmpPointerToIconBox = pIBD;
-
+    
     if (pCD->client)
     {
 
-        P_ICON_BOX(pCD) = tmpPointerToIconBox;
+        pWsc->pIconBox = tmpPointerToIconBox;
 
         iconWidth = ICON_WIDTH(pCD)
-		+ (2 * IB_MARGIN_WIDTH);
+		+ (2 * IB_MARGIN_WIDTH); 
 
-        iconHeight = ICON_HEIGHT(pCD)
+        iconHeight = ICON_HEIGHT(pCD) 
 		+ (2 * IB_MARGIN_HEIGHT);
 
-        pIconInfo = InsertIconInfo  (P_ICON_BOX(pCD), pCD, (Widget) NULL);
+        pIconInfo = InsertIconInfo  (pWsc->pIconBox, pCD, (Widget) NULL);
 
 	if (pIconInfo)
 	{
-	    P_ICON_BOX(pCD)->numberOfIcons++;
+	    pWsc->pIconBox->numberOfIcons++;
 
 	    i = 0;
-	    XtSetArg (setArgs[i], XmNbackground,
+	    XtSetArg (setArgs[i], XmNbackground,  
 			    (XtArgVal) ICON_APPEARANCE(pCD).background ); i++;
-	    XtSetArg (setArgs[i], XmNforeground,
+	    XtSetArg (setArgs[i], XmNforeground,  
 			    (XtArgVal) ICON_APPEARANCE(pCD).foreground ); i++;
 
-	    XtSetArg (setArgs[i], XmNx ,  (XtArgVal) ICON_X(pCD)); i++;
-	    XtSetArg (setArgs[i], XmNy ,  (XtArgVal) ICON_Y(pCD)); i++;
-
+	    XtSetArg (setArgs[i], XmNx ,  (XtArgVal) pWsc->iconX); i++;
+	    XtSetArg (setArgs[i], XmNy ,  (XtArgVal) pWsc->iconY); i++;
 	    XtSetArg (setArgs[i], XmNwidth ,  (XtArgVal) iconWidth); i++;
 	    XtSetArg (setArgs[i], XmNheight ,  (XtArgVal) iconHeight); i++;
 
 	    XtSetArg (setArgs[i], XmNborderWidth ,  (XtArgVal) 0); i++;
 
-	    XtSetArg (setArgs[i], XmNhighlightThickness ,
+	    XtSetArg (setArgs[i], XmNhighlightThickness ,  
 			    IB_HIGHLIGHT_BORDER); i++;
 
 	    XtSetArg (setArgs[i], XmNmarginHeight , (XtArgVal) 0); i++;
 	    XtSetArg (setArgs[i], XmNmarginWidth , 	(XtArgVal) 0); i++;
-	    /*
+	    /* 
 	     * Use type XmString so we don't get a message from XmLabel
 	     */
 	    XtSetArg (setArgs[i], XmNlabelType, (XtArgVal) XmSTRING); i++;
@@ -1652,39 +1751,38 @@ Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
 
 	    iconWidget =  XtCreateManagedWidget("iconInIconBox",
 					   xmDrawnButtonWidgetClass,
-					   P_ICON_BOX(pCD)->bBoardWidget,
+					   pWsc->pIconBox->bBoardWidget,
 					   (ArgList)setArgs, i);
 
 	    if (dummyString == NULL)
 	    {
-	        dummyString =
+	        dummyString = 
 		    XmStringCreateLocalized("");
 	    }
 
 	    i = 0;
-	    XtSetArg (setArgs[i], XmNlabelString,
+	    XtSetArg (setArgs[i], XmNlabelString, 
 					(XtArgVal) dummyString); i++;
 
 	    XtSetValues (iconWidget, setArgs, i);
 
 	    pIconInfo->theWidget = iconWidget;
+	    pWsc->iconFrameWin = XtWindow (iconWidget); 
 
-	    ICON_FRAME_WIN(pCD) = XtWindow (iconWidget);
-
-	    XtAddCallback (iconWidget, XmNactivateCallback,
-			   (XtCallbackProc)IconActivateCallback,
+	    XtAddCallback (iconWidget, XmNactivateCallback, 
+			   (XtCallbackProc)IconActivateCallback, 
 			   (XtPointer)NULL);
 
-	    XtAddEventHandler(iconWidget,
-			      SELECT_BUTTON_MOTION_MASK,
-			      False,
-			      (XtEventHandler)HandleIconBoxButtonMotion,
+	    XtAddEventHandler(iconWidget, 
+			      SELECT_BUTTON_MOTION_MASK, 
+			      False, 
+			      (XtEventHandler)HandleIconBoxButtonMotion, 
 			      (XtPointer)NULL);
 
-	    XtAddEventHandler(iconWidget,
-			      DMANIP_BUTTON_MOTION_MASK,
-			      False,
-			      (XtEventHandler)HandleIconBoxButtonMotion,
+	    XtAddEventHandler(iconWidget, 
+			      DMANIP_BUTTON_MOTION_MASK, 
+			      False, 
+			      (XtEventHandler)HandleIconBoxButtonMotion, 
 			      (XtPointer)NULL);
 
             XtAddEventHandler(iconWidget,
@@ -1693,14 +1791,14 @@ Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
 			      (XtEventHandler)HandleIconBoxIconKeyPress,
 			      (XtPointer)NULL);
 
-
-
+	    
+	    
 	    if (ICON_DECORATION(pCD) & ICON_ACTIVE_LABEL_PART)
 	    {
-		XtAddEventHandler(iconWidget,
-				  FocusChangeMask,
-				  False,
-				  (XtEventHandler)ChangeActiveIconboxIconText,
+		XtAddEventHandler(iconWidget, 
+				  FocusChangeMask, 
+				  False, 
+				  (XtEventHandler)ChangeActiveIconboxIconText, 
 				  (XtPointer)NULL);
 
 		if (pCD->pSD->activeLabelParent != pCD->pSD->rootWindow)
@@ -1709,20 +1807,19 @@ Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
 		}
 	    }
 
-	    ResetIconBoxMaxSize(P_ICON_BOX(pCD)->pCD_iconBox,
-				P_ICON_BOX(pCD)->bBoardWidget);
-
-	    ResetArrowButtonIncrements (P_ICON_BOX(pCD)->pCD_iconBox);
+	    ResetIconBoxMaxSize(pWsc->pIconBox->pCD_iconBox, 
+				pWsc->pIconBox->bBoardWidget);
+	    ResetArrowButtonIncrements (pWsc->pIconBox->pCD_iconBox);
 
 	    rval = True;
 	}
-    }
+    } 
     return(rval);
 
-} /* END FUNCTION InsertIconIntoBox() */
+} /* END FUNCTION InsertIconIntoBox() */   
+   
 
-
-
+
 /*************************************<->*************************************
  *
  *  InsertIconInfo  (pIBD, pCD, theWidget)
@@ -1730,7 +1827,7 @@ Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
  *
  *  Description:
  *  -----------
- *  Finds next available spot and inserts the icon
+ *  Finds next available spot and inserts the icon 
  *
  *
  *  Inputs:
@@ -1738,17 +1835,16 @@ Boolean InsertIconIntoBox (IconBoxData *pIBD, ClientData *pCD)
  *  pIBD	- pointer to icon box data
  *  pCD		- pointer to client data for this client
  *  theWidget	- widget containing the icon (may be null)
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
-
 {
     IconInfo *pII;
     int place;
@@ -1756,6 +1852,7 @@ IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
     Arg setArgs[3];
     Arg getArgs[4];
     Dimension clipWidth, clipHeight;
+    WsClientData *pWsc;
 
     place = GetNextIconPlace (&pIBD->IPD);
     if (place == NO_ICON_PLACE)
@@ -1797,19 +1894,19 @@ IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
 
     pII->pCD = pCD;
 
-    ICON_PLACE(pCD) = place;
+    pWsc = GetWsClientData (GetWorkspaceData (pCD->pSD, pIBD->wsID), pCD);
+    pWsc->iconPlace = place;
 
-    CvtIconPlaceToPosition (&pIBD->IPD, ICON_PLACE(pCD),
-	    &ICON_X(pCD), &ICON_Y(pCD));
+    CvtIconPlaceToPosition (&pIBD->IPD, pWsc->iconPlace,
+	    &pWsc->iconX, &pWsc->iconY);
 
 
     /* update next free position */
 
-    pIBD->currentCol = ICON_X(pCD) / pIBD->pCD_iconBox->widthInc;
-    pIBD->currentRow = ICON_Y(pCD) / pIBD->pCD_iconBox->heightInc;
+    pIBD->currentCol = pWsc->iconX / pIBD->pCD_iconBox->widthInc;
+    pIBD->currentRow = pWsc->iconY / pIBD->pCD_iconBox->heightInc;
 
-
-    /*
+    /* 
      * Increase bboard size if necessary
      */
     i = 0;
@@ -1828,13 +1925,15 @@ IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
 	if (pIBD->currentRow > pIBD->lastRow)
 	{
 	    pIBD->lastRow = pIBD->currentRow;
-	    if (clipHeight <= (pII->pCD->iconY + pIBD->pCD_iconBox->heightInc))
+
+	    if (clipHeight <= (Dimension) (pWsc->iconY + 
+	                                   pIBD->pCD_iconBox->heightInc))
 	    {
 		/*
 		 * Increase bulletin board height as needed.
 		 */
-		XtSetArg (setArgs[i], XmNheight, (XtArgVal)
-			  pII->pCD->iconY + pIBD->pCD_iconBox->heightInc); i++;
+		XtSetArg (setArgs[i], XmNheight, (XtArgVal) 
+			  pWsc->iconY + pIBD->pCD_iconBox->heightInc); i++;
 	    }
 	}
     }
@@ -1843,13 +1942,15 @@ IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
 	if (pIBD->currentCol > pIBD->lastCol)
 	{
 	    pIBD->lastCol = pIBD->currentCol;
-	    if (clipWidth <= (pII->pCD->iconX + pIBD->pCD_iconBox->widthInc))
+
+	    if (clipWidth <= (Dimension) 
+	                      (pWsc->iconX + pIBD->pCD_iconBox->widthInc))
 	    {
 		/*
 		 * Increase bulletin board width as needed
 		 */
-		XtSetArg (setArgs[i], XmNwidth,
-		(XtArgVal) pII->pCD->iconX +
+		XtSetArg (setArgs[i], XmNwidth, 
+		(XtArgVal) pWsc->iconX +
 			   pIBD->pCD_iconBox->widthInc); i++;
 	    }
 	}
@@ -1866,13 +1967,13 @@ IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
     }
 
     return(pII);
-
+    
 
 
 } /* END OF FUNCTION InsertIconInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteIconFromBox
@@ -1881,7 +1982,7 @@ IconInfo *InsertIconInfo(IconBoxData *pIBD, ClientData *pCD, Widget theWidget)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
@@ -1893,6 +1994,11 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
     Dimension    oldWidth, oldHeight;
     int          newWidth, newHeight;
     int          i, newCols, newRows;
+
+    WmWorkspaceData *pWS = GetWorkspaceData (pCD->pSD, pIBD->wsID);
+    WsClientData *pWsc;
+
+    pWsc = GetWsClientData (pWS, pCD);
 
     i = 0;
     XtSetArg (args[i], XmNwidth, (XtArgVal) &oldWidth ); i++;
@@ -1907,13 +2013,13 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
     clipHeight /= (Dimension) pIBD->pCD_iconBox->heightInc;
     clipWidth  /= (Dimension) pIBD->pCD_iconBox->widthInc;
 
-    /*
-     * find context of the activeIconTextWin to get pCD and then
+    /* 
+     * find context of the activeIconTextWin to get pCD and then 
      * if it is the same as this client, hide it.
      */
 
     if (!(XFindContext (DISPLAY, pCD->pSD->activeIconTextWin,
-			                        wmGD.windowContextType, (char **)&pCD_tmp)))
+			wmGD.windowContextType, (XPointer*)&pCD_tmp)))
     {
 	if (pCD == pCD_tmp)
 	{
@@ -1922,11 +2028,14 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
 	}
     }
 
-    DeleteIconInfo (P_ICON_BOX(pCD), pCD);
+    DeleteIconInfo (pWsc->pIconBox, pCD);
 
-    pCD->pIconBox->numberOfIcons--;
+    pWsc->pIconBox->numberOfIcons--;
 
-    theChild = XtWindowToWidget (DISPLAY, ICON_FRAME_WIN(pCD));
+    theChild = XtWindowToWidget (DISPLAY, pWsc->iconFrameWin);
+
+    pWsc->pIconBox = NULL;
+    pWsc->iconPlace = NO_ICON_PLACE;
     XtUnmanageChild (theChild);
 
     XtDestroyWidget (theChild);
@@ -1940,13 +2049,13 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
 
     if (clipWidth <= (Dimension) (pIBD->lastCol + 1))
     {
-        newWidth = (pIBD->lastCol + 1) * pIBD->pCD_iconBox->widthInc;
+        newWidth = (pIBD->lastCol + 1) * pIBD->pCD_iconBox->widthInc;    
         XtSetArg (args[i], XmNwidth, (XtArgVal) newWidth); i++;
 	newCols = newWidth / pIBD->pCD_iconBox->widthInc;
     }
     else
     {
-	newWidth = clipWidth * pIBD->pCD_iconBox->widthInc;
+	newWidth = clipWidth * pIBD->pCD_iconBox->widthInc;    
 	XtSetArg (args[i], XmNwidth, (XtArgVal) newWidth); i++;
 	newCols = newWidth / pIBD->pCD_iconBox->widthInc;
     }
@@ -1976,13 +2085,13 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
 
     /* reset max size for icon box */
     ResetIconBoxMaxSize(pIBD->pCD_iconBox, pIBD->bBoardWidget);
-
-    ResetArrowButtonIncrements (pIBD->pCD_iconBox);
+    
+    ResetArrowButtonIncrements (pIBD->pCD_iconBox);    
 
 } /* END FUNCTION DeleteIconFromBox */
 
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteIconInfo (pIBD, pCD)
@@ -1990,7 +2099,7 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
  *
  *  Description:
  *  -----------
- *  Deletes an icon info record from the icon box list based on the
+ *  Deletes an icon info record from the icon box list based on the 
  *  client data pointer.
  *
  *
@@ -1998,7 +2107,7 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
  *  ------
  *  pIBD	- pointer to icon box data
  *  pCD		- pointer to client data
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -2007,7 +2116,7 @@ void DeleteIconFromBox (IconBoxData *pIBD, ClientData *pCD)
  *  --------
  *  o The deleted item is freed
  *  o Is pCD the correct key???? !!!
- *
+ * 
  *************************************<->***********************************/
 void DeleteIconInfo (IconBoxData *pIBD, ClientData *pCD)
 {
@@ -2016,7 +2125,7 @@ void DeleteIconInfo (IconBoxData *pIBD, ClientData *pCD)
 
     /* find first matching entry in list */
 
-    pII = &pIBD->IPD.placeList[0];
+    pII = &pIBD->IPD.placeList[0]; 
     count = pIBD->IPD.totalPlaces;
 
     for (ix = 0; ix < count && pII->pCD != pCD; ix++, pII++)
@@ -2034,7 +2143,7 @@ void DeleteIconInfo (IconBoxData *pIBD, ClientData *pCD)
 } /* END FUNCTION DeleteIconInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ResetIconBoxMaxSize(pCD, bBoardWidget)
@@ -2043,13 +2152,13 @@ void DeleteIconInfo (IconBoxData *pIBD, ClientData *pCD)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 void ResetIconBoxMaxSize (ClientData *pCD, Widget bBoardWidget)
 {
     int i;
-    Arg getArgs[3];
+    Arg getArgs[3]; 
     Dimension newWidth;
     Dimension newHeight;
 
@@ -2064,13 +2173,13 @@ void ResetIconBoxMaxSize (ClientData *pCD, Widget bBoardWidget)
 
     pCD->maxX = pCD->clientX;
     pCD->maxY = pCD->clientY;
-    PlaceFrameOnScreen (pCD, &pCD->maxX, &pCD->maxY,
+    PlaceFrameOnScreen (pCD, &pCD->maxX, &pCD->maxY, 
 			pCD->maxWidth, pCD->maxHeight);
 
 } /* END OF FUNCTION 	ResetIconBoxMaxSize */
 
 
-
+
 /*************************************<->*************************************
  *
  * CheckIconBoxSize(pIBD)
@@ -2079,14 +2188,14 @@ void ResetIconBoxMaxSize (ClientData *pCD, Widget bBoardWidget)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 Boolean CheckIconBoxSize (IconBoxData *pIBD)
 {
     int i;
-    Arg getArgs[3];
-    Arg setArgs[3];
+    Arg getArgs[3]; 
+    Arg setArgs[3]; 
     Dimension oldWidth;
     Dimension oldHeight;
     Dimension newWidth;
@@ -2104,7 +2213,7 @@ Boolean CheckIconBoxSize (IconBoxData *pIBD)
     oldCol = oldWidth / (Dimension) pIBD->pCD_iconBox->widthInc;
     oldRow = oldHeight / (Dimension) pIBD->pCD_iconBox->heightInc;
 
-    /*
+    /* 
      * Increase bboard size if necessary
      */
 
@@ -2151,14 +2260,14 @@ Boolean CheckIconBoxSize (IconBoxData *pIBD)
     }
 
     ResetIconBoxMaxSize(pIBD->pCD_iconBox, pIBD->bBoardWidget);
-
+    
 
     return(rval);
 
 } /* END OF FUNCTION CheckIconBoxSize */
 
 
-
+
 /*************************************<->*************************************
  *
  * CheckIconBoxResize(pCD, changedValues)
@@ -2167,7 +2276,7 @@ Boolean CheckIconBoxSize (IconBoxData *pIBD)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWidth, int newHeight)
@@ -2180,8 +2289,8 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
     IconBoxData *pIBD;
     IconPlacementData *pIPD;
     int i, newCols, newRows;
-    Arg getArgs[3];
-    Arg setArgs[3];
+    Arg getArgs[3]; 
+    Arg setArgs[3]; 
     Dimension oldWidth;
     Dimension oldHeight;
 
@@ -2190,20 +2299,20 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
 
     pSD = &(wmGD.Screens[SCREEN_FOR_CLIENT(pCD)]);
 
-
+    
     i=0;
     XtSetArg (getArgs[i], XmNwidth, (XtArgVal) &oldWidth ); i++;
     XtSetArg (getArgs[i], XmNheight, (XtArgVal) &oldHeight ); i++;
     XtGetValues (pIBD->bBoardWidget, getArgs, i);
-
+    
     newCols = pIPD->placementCols;
     newRows = pIPD->placementRows;
-    newWidth = newWidth - pCD->baseWidth;
+    newWidth = newWidth - pCD->baseWidth;	    	
     newHeight = newHeight - pCD->baseHeight;
-
+    
     i = 0;
-
-    if (changedValues & CWWidth)
+    
+    if (changedValues & CWWidth) 
     {
 	/*
 	 * There was a change in Width, see if we need to change the
@@ -2214,7 +2323,7 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
 	    newCols = newWidth / pCD->widthInc;
 	    XtSetArg (setArgs[i], XmNwidth, (XtArgVal) newWidth ); i++;
 	}
-
+	
 	if (newWidth < (int) oldWidth)
 	{
 	    if ((!strcmp(pSD->iconBoxSBDisplayPolicy, szvertical)) &&
@@ -2240,8 +2349,8 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
     {
 	newWidth = oldWidth;
     }
-
-    if (changedValues & CWHeight)
+	
+    if (changedValues & CWHeight) 
     {
 	/*
 	 * There was a change in Height, see if we need to change the
@@ -2260,7 +2369,7 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
 	    {
 		XtSetArg (setArgs[i], XmNheight, (XtArgVal) newHeight ); i++;
 		newRows = newHeight / pCD->heightInc;
-		packHorz = True;
+		packHorz = True;		
 	    }
 	    else if (newHeight / pCD->heightInc < pIBD->lastRow + 1)
 	    {
@@ -2278,7 +2387,7 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
     {
 	newHeight = oldHeight;
     }
-
+    
     if ( i >0   &&   ExpandVirtualSpace(pIBD, newWidth, newHeight))
     {
 	XtSetValues (pIBD->bBoardWidget, setArgs, i);
@@ -2288,9 +2397,9 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
 
     pIPD->placementCols = newCols;
     pIPD->placementRows = newRows;
-
+    
     ResetIconBoxMaxSize(pCD, pIBD->bBoardWidget);
-
+    
     /*
      * Pack the icon box if there are icons that can no longer
      * be scrolled to due to iconBoxSBDisplayPolicy.
@@ -2308,7 +2417,7 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
 } /* END OF FUNCTION CheckIconBoxResize */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ExpandVirtualSpace (pIBD, newWidth, newHeight)
@@ -2323,14 +2432,14 @@ void CheckIconBoxResize (ClientData *pCD, unsigned int changedValues, int newWid
  *  ------
  *  pIBD	- ptr to icon box data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return	- True if successful, False otherwise
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 Boolean ExpandVirtualSpace (IconBoxData *pIBD, int newWidth, int newHeight)
@@ -2353,7 +2462,7 @@ Boolean ExpandVirtualSpace (IconBoxData *pIBD, int newWidth, int newHeight)
 } /* END OF FUNCTION ExpandVirtualSpace */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ExtendIconList (pIBD, incr);
@@ -2369,14 +2478,14 @@ Boolean ExpandVirtualSpace (IconBoxData *pIBD, int newWidth, int newHeight)
  *  pIBD	- ptr to icon box data
  *  incr	- number of cells to add
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return	- True if successful, False otherwise
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 Boolean ExtendIconList (IconBoxData *pIBD, int incr)
@@ -2390,7 +2499,7 @@ Boolean ExtendIconList (IconBoxData *pIBD, int incr)
     if ((pTmp = (IconInfo *) XtMalloc (newSize*sizeof(IconInfo))) != NULL)
     {
 	/* copy data */
-	memcpy (pTmp, pIBD->IPD.placeList,
+	memcpy (pTmp, pIBD->IPD.placeList, 
 	    pIBD->IPD.totalPlaces*sizeof(IconInfo));
 	memset (&pTmp[pIBD->IPD.totalPlaces], 0, incr*sizeof(IconInfo));
 
@@ -2409,7 +2518,7 @@ Boolean ExtendIconList (IconBoxData *pIBD, int incr)
 } /* END OF FUNCTION ExtendIconList */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PackIconBox(pIBD, packVert, packHorz, passedInWidth, passedInHeight)
@@ -2424,14 +2533,14 @@ Boolean ExtendIconList (IconBoxData *pIBD, int incr)
  *  ------
  *  pIBD	- pointer to icon box data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int passedInWidth, int passedInHeight)
 {
@@ -2447,6 +2556,8 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
     int newWidth, newHeight;
     int i;
     Boolean rippling = False;
+    WsClientData *pWsc;
+    WmWorkspaceData *pWS;
 
     i = 0;
     XtSetArg (args[i], XmNwidth, (XtArgVal) &oldWidth ); i++;
@@ -2468,7 +2579,7 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
 	{
 	    majorDimension = passedInWidth;
 	}
-
+	
 	minorDimension /= (Dimension) pIBD->pCD_iconBox->heightInc;
 	majorDimension /= (Dimension) pIBD->pCD_iconBox->widthInc;
 	if (majorDimension != pIBD->IPD.placementCols)
@@ -2496,8 +2607,8 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
 	}
     }
 
-    /*
-     * find context of the activeIconTextWin to get pCD and then
+    /* 
+     * find context of the activeIconTextWin to get pCD and then 
      * if it is the same as this client, hide it.
      */
 
@@ -2505,7 +2616,7 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
     if (ICON_DECORATION(pMyCD) & ICON_ACTIVE_LABEL_PART)
     {
 	if (XFindContext (DISPLAY, pMyCD->pSD->activeIconTextWin,
-			                        wmGD.windowContextType, (char **)&pCD_tmp))
+			wmGD.windowContextType, (XPointer*)&pCD_tmp))
 	{
 	    hasActiveText = 0;
 	}
@@ -2519,15 +2630,17 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
     {
 	if (!rippling && (pII_2->pCD != NULL))
 	{
-	    /*
+	    /* 
 	     * We need to start rippling the icons into new positions if
-	     * their (x,y) position changed
+	     * their (x,y) position changed 
 	     */
-	    CvtIconPlaceToPosition (&pIBD->IPD, pII_2->pCD->iconPlace,
+	    pWS = GetWorkspaceData (pII_2->pCD->pSD, pIBD->wsID);
+	    pWsc = GetWsClientData (pWS, pII_2->pCD);
+	    CvtIconPlaceToPosition (&pIBD->IPD, pWsc->iconPlace,
 		&newX, &newY);
 
-	    rippling = ((newX != pII_2->pCD->iconX) ||
-		        (newY != pII_2->pCD->iconY));
+	    rippling = ((newX != pWsc->iconX) ||
+		        (newY != pWsc->iconY));
 	}
 
 	if ((pII_2->pCD == NULL) || rippling)
@@ -2543,13 +2656,15 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
 	    {
 		if (ix1 != ix2)
 		{
-		    MoveIconInfo (&pIBD->IPD, ix1, ix2);
+		    MoveIconInfo (&pIBD->IPD, ix1, &pIBD->IPD, ix2);
 		}
 
 		CvtIconPlaceToPosition (&pIBD->IPD, ix2, &newX, &newY);
 
-		pII_2->pCD->iconX = newX;
-	 	pII_2->pCD->iconY = newY;
+		pWS = GetWorkspaceData (pII_2->pCD->pSD, pIBD->wsID);
+		pWsc = GetWsClientData (pWS, pII_2->pCD);
+		pWsc->iconX = newX;
+	 	pWsc->iconY = newY;
 
 		if (hasActiveText && (pII_2->pCD == pCD_tmp))
 		{
@@ -2585,7 +2700,7 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
     {
 	if (majorDimension <= (Dimension) (pIBD->lastCol + 1))
 	{
-	    newWidth = (pIBD->lastCol + 1) * pIBD->pCD_iconBox->widthInc;
+	    newWidth = (pIBD->lastCol + 1) * pIBD->pCD_iconBox->widthInc;    
 	    XtSetArg (args[i], XmNwidth, (XtArgVal) newWidth); i++;
 	}
 	else
@@ -2620,12 +2735,12 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
 	if (minorDimension <= (Dimension) (pIBD->lastCol + 1))
 	{
 	    /* set width of bboard */
-	    newWidth = (pIBD->lastCol + 1) * pIBD->pCD_iconBox->widthInc;
+	    newWidth = (pIBD->lastCol + 1) * pIBD->pCD_iconBox->widthInc;    
 	    XtSetArg (args[i], XmNwidth, (XtArgVal) newWidth); i++;
 	}
 	else
 	{
-	    newWidth = minorDimension * pIBD->pCD_iconBox->widthInc;
+	    newWidth = minorDimension * pIBD->pCD_iconBox->widthInc;    
 	    XtSetArg (args[i], XmNwidth, (XtArgVal) newWidth); i++;
 	}
     }
@@ -2639,12 +2754,12 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
     /* reset max size for icon box */
 
     ResetIconBoxMaxSize (pIBD->pCD_iconBox, pIBD->bBoardWidget);
-
-    ResetArrowButtonIncrements (pIBD->pCD_iconBox);
+    
+    ResetArrowButtonIncrements (pIBD->pCD_iconBox);    
 
 } /* END FUNCTION PackIconBox */
 
-
+
 /*************************************<->*************************************
  *
  *  RealignIconList (pIBD, newRows, newCols)
@@ -2652,7 +2767,7 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
  *
  *  Description:
  *  -----------
- *  Realigns the icon list according to the new virtual space dimensions
+ *  Realigns the icon list according to the new virtual space dimensions 
  *
  *
  *  Inputs:
@@ -2661,14 +2776,14 @@ void PackIconBox (IconBoxData *pIBD, Boolean packVert, Boolean packHorz, int pas
  *  newRows	- new number of rows
  *  newCols	- new number of columns
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
  *  o The placement data structure contains the old values.
- *
+ * 
  *************************************<->***********************************/
 
 void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
@@ -2678,8 +2793,8 @@ void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
     IconPlacementData  ipdNew;
     IconInfo *pII;
 
-    /*
-     * create new icon placement data for ease of calling conversion
+    /* 
+     * create new icon placement data for ease of calling conversion 
      * routines.
      */
     ipdNew.onRootWindow = pIBD->IPD.onRootWindow;
@@ -2698,15 +2813,15 @@ void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
      * Use the new organization and placement discipline to
      * determine how to move the icon info data around.
      */
-    if (((oldRows < newRows) &&
+    if (((oldRows < newRows) && 
 	 (pIBD->IPD.iconPlacement & ICON_PLACE_TOP_PRIMARY)) ||
-	((oldCols < newCols) &&
+	((oldCols < newCols) && 
 	 (pIBD->IPD.iconPlacement & ICON_PLACE_LEFT_PRIMARY)))
-    {
-    /*
-     * work backwards
+    { 
+    /* 
+     * work backwards 
      */
-	for (ix1 = pIBD->IPD.totalPlaces - 1,
+	for (ix1 = pIBD->IPD.totalPlaces - 1, 
 		 pII = &pIBD->IPD.placeList[ix1]; ix1 >= 0; ix1--, pII--)
 	{
 	    if (pII->pCD != NULL)
@@ -2714,22 +2829,22 @@ void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
 		CvtIconPlaceToPosition (&pIBD->IPD, ix1, &c1, &c2);
 		ix2 = CvtIconPositionToPlace (&ipdNew, c1, c2);
 		if (ix1 != ix2)
-		{
-		    MoveIconInfo (&pIBD->IPD, ix1, ix2);
-		}
+		{ 
+		    MoveIconInfo (&pIBD->IPD, ix1, &pIBD->IPD, ix2);
+		} 
 	    }
 	}
     }
-    else
-    if (((oldRows > newRows) &&
+    else 
+    if (((oldRows > newRows) && 
 	 (pIBD->IPD.iconPlacement & ICON_PLACE_TOP_PRIMARY)) ||
-	((oldCols > newCols) &&
+	((oldCols > newCols) && 
 	 (pIBD->IPD.iconPlacement & ICON_PLACE_LEFT_PRIMARY)))
     {
-	/*
-	 * work forwards
+	/* 
+	 * work forwards 
 	 */
-	for (ix1 = 0, pII = &pIBD->IPD.placeList[ix1];
+	for (ix1 = 0, pII = &pIBD->IPD.placeList[ix1]; 
 		ix1 < pIBD->IPD.totalPlaces; ix1++, pII++)
 	{
 	    if (pII->pCD != NULL)
@@ -2738,13 +2853,13 @@ void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
 		ix2 = CvtIconPositionToPlace (&ipdNew, c1, c2);
 		if (ix1 != ix2)
 		{
-		    MoveIconInfo (&pIBD->IPD, ix1, ix2);
+		    MoveIconInfo (&pIBD->IPD, ix1, &pIBD->IPD, ix2);
 		}
 	    }
 	}
     }
 
-    /*
+    /* 
      * update info in placement structure to reflect new reality
      */
     pIBD->IPD.placementRows = newRows;
@@ -2754,7 +2869,7 @@ void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetNewBounds (pIBD)
@@ -2767,13 +2882,13 @@ void RealignIconList (IconBoxData *pIBD, int newCols, int newRows)
  *  Inputs:
  *  ------
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void SetNewBounds (IconBoxData *pIBD)
@@ -2781,14 +2896,14 @@ void SetNewBounds (IconBoxData *pIBD)
 
     int i;
     int X = 0;
-    int Y = 0;
+    int Y = 0; 
     CompositeWidget cw;
     WidgetList      children;
 
     cw = (CompositeWidget) pIBD->bBoardWidget;
     children = cw->composite.children;
 
-    for (i = 0; (Cardinal)i < cw->composite.num_children; i++)
+    for (i = 0; i < cw->composite.num_children; i++)
     {
         if (children[i]->core.x > X)
         {
@@ -2806,7 +2921,7 @@ void SetNewBounds (IconBoxData *pIBD)
 } /* END OF FUNCTION SetNewBounds */
 
 
-
+
 /*************************************<->*************************************
  *
  *  InsertPosition (w)
@@ -2816,7 +2931,7 @@ void SetNewBounds (IconBoxData *pIBD)
  *  -----------
  *  This procedure is passed to the bulletin board at create time
  *  to be used when a child is inserted into the bulletin board
- *
+ *  
  *
  *************************************<->***********************************/
 Cardinal InsertPosition (Widget w)
@@ -2826,7 +2941,7 @@ Cardinal InsertPosition (Widget w)
 } /* END OF FUNCTION InsertPosition */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ShowClientIconState ();
@@ -2842,14 +2957,14 @@ void ShowClientIconState (ClientData *pCD, int newState)
 {
 
     /*
-     * Changing the appearance of an icon window in the box to
+     * Changing the appearance of an icon window in the box to 
      * reflect the client's state
      */
 
     if ((newState == MINIMIZED_STATE) && (pCD->iconWindow))
 	XMapRaised (DISPLAY, pCD->iconWindow);
 
-    if (((newState == NORMAL_STATE) || (newState == MAXIMIZED_STATE ))
+    if (((newState == NORMAL_STATE) || (newState == MAXIMIZED_STATE )) 
 						&& (pCD->iconWindow))
     {
 	XUnmapWindow (DISPLAY, pCD->iconWindow);
@@ -2858,7 +2973,8 @@ void ShowClientIconState (ClientData *pCD, int newState)
 } /* END FUNCTION ShowClientIconState */
 
 
-
+
+#ifndef MOTIF_ONE_DOT_ONE
 /*************************************<->*************************************
  *
  *  IconScrollVisibleCallback
@@ -2867,7 +2983,7 @@ void ShowClientIconState (ClientData *pCD, int newState)
  *  Description:
  *  -----------
  *  for each icon in the icon box
- *
+ * 
  *************************************<->***********************************/
 
 void IconScrollVisibleCallback (Widget w, XtPointer client_data, XmAnyCallbackStruct *call_data)
@@ -2884,8 +3000,9 @@ void IconScrollVisibleCallback (Widget w, XtPointer client_data, XmAnyCallbackSt
 */
 } /* END OF FUNCTION IconScrollVisibleCallback */
 
+#endif
 
-
+
 /*************************************<->*************************************
  *
  *  IconActivateCallback
@@ -2894,7 +3011,7 @@ void IconScrollVisibleCallback (Widget w, XtPointer client_data, XmAnyCallbackSt
  *  Description:
  *  -----------
  *  for each icon in the icon box
- *
+ * 
  *************************************<->***********************************/
 
 void IconActivateCallback (Widget w, XtPointer client_data, XmAnyCallbackStruct *call_data)
@@ -2904,13 +3021,13 @@ void IconActivateCallback (Widget w, XtPointer client_data, XmAnyCallbackStruct 
 
     theIcon = XtWindow(w);
 
-    /*
+    /* 
      * find context to get pCD and then carry out
      * default action.
      */
 
     if (!(XFindContext (DISPLAY, theIcon,
-			wmGD.windowContextType, (char **)&pCD)))
+			wmGD.windowContextType, (XPointer*)&pCD)))
     {
 	F_Restore_And_Raise ((String)NULL, pCD, (XEvent *)NULL );
 /*	F_Normalize_And_Raise ((String)NULL, pCD, (XEvent *)NULL );
@@ -2919,7 +3036,7 @@ void IconActivateCallback (Widget w, XtPointer client_data, XmAnyCallbackStruct 
 } /* END OF FUNCTION IconActivateCallback */
 
 
-
+
 /*************************************<->*************************************
  *
  *  UpdateIncrements
@@ -2928,16 +3045,16 @@ void IconActivateCallback (Widget w, XtPointer client_data, XmAnyCallbackStruct 
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 void UpdateIncrements (Widget sWidget, IconBoxData *pIBD, XConfigureEvent *event)
 {
-    ResetArrowButtonIncrements (pIBD->pCD_iconBox);
-
+    ResetArrowButtonIncrements (pIBD->pCD_iconBox);    
+  
 } /* END OF FUNCTION UpdateIncrements */
 
-
+
 /*************************************<->*************************************
  *
  *  ResetArrowButtonIncrements(pCD)
@@ -2947,20 +3064,20 @@ void UpdateIncrements (Widget sWidget, IconBoxData *pIBD, XConfigureEvent *event
 void ResetArrowButtonIncrements (ClientData *pCD)
 {
     int i;
-    Arg setArgs[2];
+    Arg setArgs[2]; 
+        
+    i=0;
+    XtSetArg (setArgs[i], XmNincrement, (XtArgVal) pCD->heightInc); i++;    
+    XtSetValues (pCD->thisIconBox->vScrollBar, (ArgList) setArgs, i); 
 
     i=0;
-    XtSetArg (setArgs[i], XmNincrement, (XtArgVal) pCD->heightInc); i++;
-    XtSetValues (pCD->thisIconBox->vScrollBar, (ArgList) setArgs, i);
-
-    i=0;
-    XtSetArg (setArgs[i], XmNincrement, (XtArgVal) pCD->widthInc); i++;
-    XtSetValues (pCD->thisIconBox->hScrollBar, (ArgList) setArgs, i);
-
-} /* END OF FUNCTION ResetArrowButtonIncrements */
+    XtSetArg (setArgs[i], XmNincrement, (XtArgVal) pCD->widthInc); i++;    
+    XtSetValues (pCD->thisIconBox->hScrollBar, (ArgList) setArgs, i);     
+    
+} /* END OF FUNCTION ResetArrowButtonIncrements */    
 
 
-
+
 /*************************************<->*************************************
  *
  *  ChangeActiveIconboxIconText
@@ -2969,7 +3086,7 @@ void ResetArrowButtonIncrements (ClientData *pCD)
  *  Description:
  *  -----------
  *  XXDescription ...
- *
+ * 
  *************************************<->***********************************/
 
 void ChangeActiveIconboxIconText (Widget icon, XtPointer dummy, XFocusChangeEvent *event)
@@ -2978,21 +3095,21 @@ void ChangeActiveIconboxIconText (Widget icon, XtPointer dummy, XFocusChangeEven
     ClientData    	*pCD;
     Window		theIcon;
 
-    /*
-     * find context to get pCD and then hide or show active icon text.
-     * Show/hide the active icon text only if the icon box is not
+    /* 
+     * find context to get pCD and then hide or show active icon text. 
+     * Show/hide the active icon text only if the icon box is not 
      * iconified.
      */
 
     theIcon = XtWindow(icon);
 
     if (!(XFindContext (DISPLAY, theIcon,
-			wmGD.windowContextType, (char **)&pCD)) &&
+			wmGD.windowContextType, (XPointer*)&pCD)) &&
 	P_ICON_BOX(pCD) &&
 	P_ICON_BOX(pCD)->pCD_iconBox &&
 	P_ICON_BOX(pCD)->pCD_iconBox->clientState !=  MINIMIZED_STATE)
     {
-	if (event->type == FocusIn)
+	if (event->type == FocusIn) 
 	{
 	    if (event->send_event)
 	    {
@@ -3011,7 +3128,7 @@ void ChangeActiveIconboxIconText (Widget icon, XtPointer dummy, XFocusChangeEven
 } /* END OF FUNCTION ChangeActiveIconboxIconText */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleIconBoxIconKeyPress
@@ -3026,19 +3143,21 @@ void ChangeActiveIconboxIconText (Widget icon, XtPointer dummy, XFocusChangeEven
 
 void HandleIconBoxIconKeyPress (Widget icon, XtPointer dummy, XKeyEvent *keyEvent)
 {
-
-    Context context;
-    ClientData          *pCD;
+    
+    Context context; 
+    ClientData          *pCD; 
     Window              theIcon;
 
     /*
      * find context to get pCD and then post menu show active icon text.
      */
-
+    
     theIcon = XtWindow(icon);
     if (!(XFindContext (DISPLAY, theIcon,
-			wmGD.windowContextType, (char **)&pCD)))
+			wmGD.windowContextType, (XPointer*)&pCD)))
     {
+	SetClientWsIndex (pCD);
+
 	keyEvent->window = ICON_FRAME_WIN(pCD);
 
 	if (pCD->clientState == MINIMIZED_STATE)
@@ -3051,8 +3170,8 @@ void HandleIconBoxIconKeyPress (Widget icon, XtPointer dummy, XKeyEvent *keyEven
 	    context = F_SUBCONTEXT_IB_WICON;
 	    pCD->grabContext = F_SUBCONTEXT_IB_WICON;
 	}
-
-	if(!(HandleKeyPress (keyEvent, ACTIVE_PSD->keySpecs,
+	
+	if(!(HandleKeyPress (keyEvent, ACTIVE_PSD->keySpecs, 
 			True, context, False, pCD)))
 	{
 	    keyEvent->window = 0;
@@ -3060,10 +3179,10 @@ void HandleIconBoxIconKeyPress (Widget icon, XtPointer dummy, XKeyEvent *keyEven
 	}
 
     }
-
+	
 } /* END OF FUNCTION HandleIconBoxIconKeyPress */
 
-
+
 /*************************************<->*************************************
  *
  *  HandleIconBoxButtonMotion
@@ -3071,26 +3190,26 @@ void HandleIconBoxIconKeyPress (Widget icon, XtPointer dummy, XKeyEvent *keyEven
  *
  *  Description:
  *  -----------
- *  Event handler for button motion events on icon frame window in
+ *  Event handler for button motion events on icon frame window in 
  *  in icon box.
  *
  *
  *  Inputs:
  *  ------
- *  icon		- widget for icon frame
+ *  icon		- widget for icon frame 
  *  client_data		- extra client data
  *  pev			- ptr to event
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *  o This is added to make sure that ButtonXMotion gets added to the
+ *  o This is added to make sure that ButtonXMotion gets added to the 
  *    event mask for icons in the icon box.
- *
+ * 
  *************************************<->***********************************/
 
 void HandleIconBoxButtonMotion (Widget icon, XtPointer client_data, XEvent *pev)
@@ -3099,7 +3218,7 @@ void HandleIconBoxButtonMotion (Widget icon, XtPointer client_data, XEvent *pev)
 } /* END OF FUNCTION HandleIconBoxButtonMotion */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetIconBoxIconRootXY (pCD, pX, pY)
@@ -3128,16 +3247,16 @@ void GetIconBoxIconRootXY (ClientData *pCD, int *pX, int *pY)
 {
 
     Window child;
+    WsClientData *pWsc = GetWsClientData (pCD->pSD->pActiveWS, pCD);
 
-    if (pCD->pSD->useIconBox && P_ICON_BOX(pCD))
+    if (pCD->pSD->useIconBox && pWsc->pIconBox)
     {
         XTranslateCoordinates(DISPLAY,
-                              XtWindow(P_ICON_BOX(pCD)->bBoardWidget),
+                              XtWindow(pWsc->pIconBox->bBoardWidget),
                               ROOT_FOR_CLIENT(pCD),
-                              ICON_X(pCD) + IB_MARGIN_WIDTH,
-                              ICON_Y(pCD) + IB_MARGIN_HEIGHT,
+                              pWsc->iconX + IB_MARGIN_WIDTH,
+                              pWsc->iconY + IB_MARGIN_HEIGHT,
                               pX, pY, &child);
-
     }
     else
     {
@@ -3145,7 +3264,7 @@ void GetIconBoxIconRootXY (ClientData *pCD, int *pX, int *pY)
     }
 } /* END FUNCTION GetIconBoxIconRootXY */
 
-
+
 /*************************************<->*************************************
  *
  *  IconVisible (pCD)
@@ -3175,9 +3294,8 @@ Boolean IconVisible (ClientData *pCD)
      */
 
     Boolean rval = True;
-
-
-
+    WsClientData *pWsc = GetWsClientData (pCD->pSD->pActiveWS, pCD);
+    
     int i;
     Arg getArgs[5];
 
@@ -3194,19 +3312,20 @@ Boolean IconVisible (ClientData *pCD)
     XtSetArg (getArgs[i], XmNheight, (XtArgVal) &tmpHeight ); i++;
     XtSetArg (getArgs[i], XmNx, (XtArgVal) &tmpX ); i++;
     XtSetArg (getArgs[i], XmNy, (XtArgVal) &tmpY ); i++;
-    XtGetValues (P_ICON_BOX(pCD)->clipWidget, getArgs, i);
-    XtTranslateCoords(P_ICON_BOX(pCD)->scrolledWidget,
+
+    XtGetValues (pWsc->pIconBox->clipWidget, getArgs, i);
+    XtTranslateCoords(pWsc->pIconBox->scrolledWidget,
                         tmpX, tmpY,
                         &clipX, &clipY);
 
     GetIconBoxIconRootXY(pCD, &iconX, &iconY);
 
 
-    /*
-     * demand at least 2 pixels of the
-     * real icon (not drawnButton) be showing
+    /* 
+     * demand at least 2 pixels of the 
+     * real icon (not drawnButton) be showing 
      */
-
+       
     if (iconX + 2 > ((int)clipX + (int)tmpWidth))
     {
 	return(False);
@@ -3231,7 +3350,7 @@ Boolean IconVisible (ClientData *pCD)
 
 /*************************************<->*************************************
  *
- *  WmXmStringToString (xmString
+ *  WmXmStringToString (xmString)
  *
  *
  *  Description:
@@ -3247,21 +3366,20 @@ Boolean IconVisible (ClientData *pCD)
  *
  *  Comments:
  *  --------
- *  Return the ascii part of the first segment of an XmString
- *  If xmString is NULL, then do nothing
+ *  Return the ascii part of the first segment of an XmString 
+ *  If xmString is NULL, then do nothing 
  *
  *************************************<->***********************************/
 
 String WmXmStringToString (XmString xmString)
-{
-    XmStringContext xmStrContext;
-    char *asciiString = NULL;
-
-    if (!xmString)
-        return NULL;
-
-    XmStringInitContext (&xmStrContext, xmString);
-    XmStringGetNextTriple(xmStrContext, NULL, (XtPointer *)&asciiString);
-    XmStringFreeContext(xmStrContext);
-    return asciiString;
+{ 
+	char *sz = NULL; 
+	
+	if(xmString) {
+		sz = XmStringUnparse(xmString, NULL, XmMULTIBYTE_TEXT,
+			XmMULTIBYTE_TEXT, NULL, 0, XmOUTPUT_ALL);
+	}
+	
+	return sz;
+    
 } /* END OF FUNCTION WmXmStringToString */

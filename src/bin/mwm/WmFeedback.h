@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,21 +20,18 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2
-*/
+*/ 
 
-
-extern void ConfirmAction (WmScreenData *pSD, int nbr);
-extern void HideFeedbackWindow (WmScreenData *pSD);
-extern void InitCursorInfo (void);
-extern void PaintFeedbackWindow (WmScreenData *pSD);
-extern void ShowFeedbackWindow (WmScreenData *pSD, int x, int y,
-				unsigned int width, unsigned int height,
+void ConfirmAction (WmScreenData *pSD, int nbr);
+void HideFeedbackWindow (WmScreenData *pSD);
+void InitCursorInfo (void);
+void PaintFeedbackWindow (WmScreenData *pSD);
+void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, 
+				unsigned int width, unsigned int height, 
 				unsigned long style);
-extern void ShowWaitState (Boolean flag);
-extern void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y,
+void ShowWaitState (Boolean flag);
+void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y, 
 				unsigned int width, unsigned int height);
-extern void UpdateFeedbackText (WmScreenData *pSD, int x, int y,
+void UpdateFeedbackText (WmScreenData *pSD, int x, int y, 
 				unsigned int width, unsigned int height);
+

@@ -1,10 +1,11 @@
 #ifndef _WM_MENU_H
 #define _WM_MENU_H
 
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -22,51 +23,26 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.2
-*/
+*/ 
 
-# define MAKE_MENU(pSD, pCD, mName, iC, aC, moreItems, sysMenu) \
-	MakeMenu(pSD, pCD, mName, iC, aC, moreItems, sysMenu)
-# define CREATE_MENU_WIDGET(pSD, pCD, mName, parent, fTLP, tSpec, moreItems) \
-	CreateMenuWidget(pSD, pCD, mName, parent, fTLP, tSpec, moreItems)
-
-extern void ActivateCallback (Widget w, XtPointer client_data,
+void ActivateCallback (Widget w, XtPointer client_data, 
 			      XtPointer call_data);
-extern Widget CreateMenuWidget (WmScreenData *pSD,
-				ClientData *pCD,
+Widget CreateMenuWidget (WmScreenData *pSD,
 				String menuName, Widget parent,
 				Boolean fTopLevelPane, MenuSpec *topMenuSpec,
 				MenuItem *moreMenuItems);
-extern void FreeCustomMenuSpec (MenuSpec *menuSpec);
-extern MenuSpec *MakeMenu (WmScreenData *pSD,
-			   ClientData *pCD,
-			   String menuName,
-			   Context initialContext, Context accelContext,
+void FreeCustomMenuSpec (MenuSpec *menuSpec);
+void MWarning (char *format, char *message);
+MenuSpec *MakeMenu (WmScreenData *pSD,
+			   String menuName, 
+			   Context initialContext, Context accelContext, 
 			   MenuItem *moreMenuItems, Boolean fSystemMenu);
-extern void PostMenu (MenuSpec *menuSpec, ClientData *pCD, int x, int y,
-		      unsigned int button, Context newContext, long flags,
+void PostMenu (MenuSpec *menuSpec, ClientData *pCD, int x, int y, 
+		      unsigned int button, Context newContext, long flags, 
 		      XEvent *passedInEvent);
-extern void TraversalOff (MenuSpec *menuSpec);
-extern void TraversalOn (MenuSpec *menuSpec);
-extern void UnpostMenu (MenuSpec *menuSpec);
-
-extern void InsertTreeOnAllClients (WmScreenData *pSD, CmdTree *tree,
-				    Atom selection, Context active_context,
-				    Boolean in_line);
-extern void InsertTreeOnSingleClient (WmScreenData *pSD, ClientData *pCD,
-				      CmdTree *tree, Atom selection,
-				      Context active_context, Boolean in_line);
-extern void InsertTreeOnRootMenu (WmScreenData *pSD, CmdTree *tree,
-				  Atom selection, Boolean in_line);
-extern void ModifyClientCommandTree (WmScreenData *pSD, ClientData *pCD,
-				     OpRange range, CmdTree *tree,
-				     CmdModifier modifier, Context context,
-				     String newname);
-extern void DestroyMenuSpecWidgets (MenuSpec *menuspec);
-extern void DestroyMenuSpec (WmScreenData *pSD, CARD32 commandID);
-
-extern MenuSpec *DuplicateMenuSpec (MenuSpec *menuSpec);
+void TraversalOff (MenuSpec *menuSpec);
+void TraversalOn (MenuSpec *menuSpec);
+void UnpostMenu (MenuSpec *menuSpec);
+MenuSpec *DuplicateMenuSpec (MenuSpec *menuSpec);
 
 #endif /* _WM_MENU_H */

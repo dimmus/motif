@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,12 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
-
-
+*/ 
 
 /*
  * Included Files:
@@ -56,12 +52,16 @@
 #include "WmImage.h"
 #include "WmManage.h"
 #include "WmMenu.h"
-#include "WmProperty.h"
+#include "WmProperty.h" 
 #include "WmResource.h"
+#include "WmWrkspace.h"
 #include "WmWinList.h"
+#include "WmPresence.h"
 #include "WmXSMP.h"
+#include "WmXinerama.h"
+#include "WmEwmh.h"
 
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
 # define LOCALE_MSG GETMESSAGE(70, 7, "[XmbTextPropertyToTextList]:\n     Locale (%.100s) not supported. (Check $LANG).")
 #else
 # define LOCALE_MSG "[XmbTextPropertyToTextList]:\n     Locale (%.100s) not supported. (Check $LANG)."
@@ -70,9 +70,10 @@
 /*
  * Global Variables:
  */
+WmWorkspaceData *pIconBoxInitialWS;
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetClientInfo (pSD, clientWindow, manageFlags)
@@ -92,7 +93,7 @@
  *
  *  manageFlags = flags that indicate wm state info
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = pointer to an initialized client data structure for the
@@ -100,7 +101,7 @@
  *
  *************************************<->***********************************/
 
-ClientData *
+ClientData * 
 GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
 {
@@ -112,14 +113,14 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
      * Allocate and initialize a client data structure:
      */
 
-    if (!(pCD = (ClientData *)XtMalloc (sizeof (ClientData))))
+    if (!(pCD = (ClientData *)XtCalloc (1,sizeof (ClientData))))
     {
 	/* unable to allocate space */
-	XtWarning (((char *)GETMESSAGE(70, 1, "Insufficient memory for client data")));
+	Warning (((char *)GETMESSAGE(70, 1, "Insufficient memory for client data")));
 	return (NULL);
     }
 
-
+    
     /*
      * Initialize the data structure:
      */
@@ -128,13 +129,13 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->clientID = ++(pSD->clientCounter);
     pCD->clientFlags = WM_INITIALIZATION;
     pCD->iconFlags = 0;
-    pCD->pIconBox = NULL;
     pCD->thisIconBox = NULL;
     pCD->wmUnmapCount = 0;
     pCD->transientFor = (Window)0L;
     pCD->transientLeader = NULL;
     pCD->transientChildren = NULL;
     pCD->transientSiblings = NULL;
+    pCD->primaryStackPosition = 0;
     pCD->fullModalCount = 0;
     pCD->primaryModalCount = 0;
     pCD->focusPriority = 0;
@@ -143,11 +144,21 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
     pCD->clientClass = NULL;
     pCD->clientName = NULL;
+	pCD->clientTitleWin = (Window)0L;
     pCD->clientFrameWin = (Window)0L;
-    pCD->iconFrameWin = (Window)0L;
+	pCD->clientBaseWin = (Window)0L;
+	pCD->pTitleGadgets = NULL;
+	pCD->pResizeGadgets = NULL;
+	pCD->pclientTitleTopShadows = NULL;
+	pCD->pclientTitleBottomShadows = NULL;
+	pCD->pclientTopShadows = NULL;
+	pCD->pclientBottomShadows = NULL;
+	pCD->pclientMatteTopShadows = NULL;
+	pCD->pclientMatteBottomShadows = NULL;
+	memset(pCD->clientStretchWin, 0, sizeof(Window) * STRETCH_COUNT);
+
     pCD->iconWindow = (Window)0L;
     pCD->iconPixmap = (Pixmap)0L;
-    pCD->iconPlace = NO_ICON_PLACE;
     pCD->clientProtocols = NULL;
     pCD->clientProtocolCount = 0;
     pCD->mwmMessages = NULL;
@@ -156,6 +167,11 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->clientCmapIndex = 0;
     pCD->clientCmapFlagsInitialized = FALSE;
     pCD->systemMenuSpec = NULL;
+    pCD->putInAll = False;
+    pCD->pWorkspaceHints = NULL;
+    pCD->numInhabited = 0;
+    pCD->pWsList = NULL;
+    pCD->wsmFunctions = WSM_FUNCTION_OCCUPY_WS;
     pCD->paInitialProperties = NULL;
     pCD->numInitialProperties = 0;
 
@@ -172,7 +188,7 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->pclientMatteBottomShadows = NULL;
     pCD->piconTopShadows = NULL;
     pCD->piconBottomShadows = NULL;
-    pCD->internalBevel = (wmGD.frameStyle == WmSLAB) ? 0 :
+    pCD->internalBevel = (wmGD.frameStyle == WmSLAB) ? 0 : 
 						FRAME_INTERNAL_SHADOW_WIDTH;
 #ifndef NO_OL_COMPAT
     pCD->bPseudoTransient = False;
@@ -190,7 +206,7 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->clientEntry.pCD = NULL;
 
     pCD->smClientID = (String)NULL;
-    pCD->clientTitleWidthFont = NULL;
+    pCD->fullScreenXineramaIndices[0] = (-1);
 
      /*
      * Do special processing for client windows that are controlled by
@@ -199,7 +215,18 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
     if (manageFlags & MANAGEW_WM_CLIENTS)
     {
-	return (GetWmClientInfo (pSD->pActiveWS, pCD, manageFlags));
+
+        WmWorkspaceData *pWS;
+
+	if (manageFlags & MANAGEW_ICON_BOX)
+	{
+	    pWS = pIconBoxInitialWS;
+	}
+	else 
+	{
+	    pWS = pSD->pActiveWS;
+	}
+	return (GetWmClientInfo (pWS, pCD, manageFlags));
     }
 
 
@@ -207,20 +234,20 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
      * Register the client window to facilitate event handling:
      */
 
-    XSaveContext (DISPLAY, clientWindow, wmGD.windowContextType, (XtPointer)pCD);
+    XSaveContext (DISPLAY, clientWindow, wmGD.windowContextType, (XPointer)pCD);
 
 
     /*
-     * Listen for property change events on the window so that we keep
+     * Listen for property change events on the window so that we keep 
      * in sync with the hints.
      */
-    sAttributes.event_mask = (PropertyChangeMask | ColormapChangeMask);
+    sAttributes.event_mask = (PropertyChangeMask | ColormapChangeMask);    
     XChangeWindowAttributes (DISPLAY, pCD->client, CWEventMask,
         &sAttributes);
 
     /*
      * Get window configuration attributes.  WmGetWindowAttributes sets
-     * up the global window attributes cache with the client window
+     * up the global window attributes cache with the client window 
      * attributes.
      */
 
@@ -237,9 +264,8 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     pCD->xBorderWidth = wmGD.windowAttributes.border_width;
 
     /*
-     * Get the initial list of properties on this window.
-     * Save it to optimize subsequent property fetching: a property
-     * that is not there is not read (see HasProperty).
+     * Get the initial list of properties on this window. 
+     * Save it to optimize subsequent property fetching.
      */
     GetInitialPropertyList (pCD);
 
@@ -272,6 +298,21 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
     ProcessSmClientID (pCD);
     ProcessWmSaveHint (pCD);
 
+    /*
+     *  Set client's workspace information.  NOTE: this also may
+     *  set the geometry, initial state, etc.  For Sm-aware clients,
+     *  this info will be in private DB.
+     */
+    if (!GetClientWorkspaceInfo (pCD, manageFlags))
+    {
+	XtFree ((char *)pCD);
+	return (NULL);
+    }
+
+    /*
+     *  Restore client's per-workspace icon information.
+     */
+    LoadClientIconPositions(pCD);
 
     /*
      * For Sm-aware clients, retrieve geometry and initial state
@@ -279,12 +320,11 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
      */
     FindClientDBMatch(pCD, (char **)NULL);
 
-
     /*
      * Retrieve and process M_CLIENT_DECOR client window property info:
      */
 
-    ProcessMwmHints (pCD);
+    ProcessMwmHints (pCD, True);
 
 
     /*
@@ -303,7 +343,7 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
     /*
      * Retrieve and process WM_NORMAL_HINTS client window property info:
-     *
+     * 
      */
 
     ProcessWmNormalHints (pCD, True /*first time*/, manageFlags);
@@ -340,7 +380,6 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	ProcessMwmMessages (pCD);
     }
 
-
     /*
      * Make or find a system menu for the client.
      */
@@ -363,6 +402,11 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 
     InitCColormapData (pCD);
 
+	/*
+	 * Process Extended Window Manager Hints (it wants a valid colormap in pCD)
+	 */
+	ProcessEwmh(pCD);
+    
 
     /* successful return */
 
@@ -372,7 +416,7 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
 } /* END OF FUNCTION GetClientInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetWmClientInfo (pWS, pCD, manageFlags)
@@ -381,7 +425,7 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
  *  Description:
  *  -----------
  *  This function is used to initialize client window data for a window
- *  that is controlled by the window manager (e.g., the icon box).  The
+ *  that is controlled by the window manager (e.g., the icon box).  The 
  *  client window may get made in the process.
  *
  *
@@ -393,20 +437,21 @@ GetClientInfo (WmScreenData *pSD, Window clientWindow, long manageFlags)
  *
  *  manageFlags = flags that indicate wm state info
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = pointer to an initialized client data structure or NULL
  *           if the client data could not be initialized
  *
  *************************************<->***********************************/
-ClientData *
+ClientData * 
 GetWmClientInfo (WmWorkspaceData *pWS,
 			      ClientData * pCD,
 			      long manageFlags)
 
 {
     Pixmap 	iconBitmap;
+	int i;
 
     /*
      * Set up the client class and name for resource retrieval.
@@ -424,7 +469,7 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 	pCD->iconImage = NULL;
 	pCD->useClientIcon = False;
 	pCD->focusAutoRaise = True;
-	pCD->internalBevel = (wmGD.frameStyle == WmSLAB) ? 0 :
+	pCD->internalBevel = (wmGD.frameStyle == WmSLAB) ? 0 : 
 						FRAME_INTERNAL_SHADOW_WIDTH;
 	pCD->matteWidth = 0;
 	pCD->maximumClientSize.width = 0;
@@ -448,14 +493,14 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 
     pCD->inputFocusModel = True;
     pCD->clientState = NORMAL_STATE;
-
+    
     if (ICON_DECORATION(pCD) & ICON_IMAGE_PART)
     {
 	if (manageFlags & MANAGEW_ICON_BOX)
 	{
 	    pCD->clientFlags |= ICON_BOX;
 	}
-
+        
 	if (!pCD->useClientIcon && pCD->iconImage)
         {
 	    /*
@@ -480,11 +525,11 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 		 * Make a default iconBox icon image.
 		 */
 
-		iconBitmap = XCreateBitmapFromData (DISPLAY,
-				ROOT_FOR_CLIENT(pCD), (char *)iconBox_bits,
+		iconBitmap = XCreateBitmapFromData (DISPLAY, 
+				ROOT_FOR_CLIENT(pCD), (char *)iconBox_bits, 
 				iconBox_width, iconBox_height);
 
-		pCD->iconPixmap = MakeIconPixmap (pCD,
+		pCD->iconPixmap = MakeIconPixmap (pCD, 
 				iconBitmap, (Pixmap)0L,
 				iconBox_width, iconBox_height, 1);
 
@@ -492,9 +537,33 @@ GetWmClientInfo (WmWorkspaceData *pWS,
         }
     }
 
-    pCD->iconPlace = NO_ICON_PLACE;
-    pCD->iconX = 0;
-    pCD->iconY = 0;
+    /* 
+     * Allocate initial workspace ID list 
+     * fill with NULL IDs
+     */
+    if ((pCD->pWsList = (WsClientData *) 
+	    XtMalloc(pCD->pSD->numWorkspaces * sizeof(WsClientData))) == NULL)
+    {
+	Warning (((char *)GETMESSAGE(70, 2, "Insufficient memory for client data")));
+	return (NULL);
+    }
+    pCD->sizeWsList = pCD->pSD->numWorkspaces;
+    for (i = 0; i < pCD->pSD->numWorkspaces; i++)
+    {
+	pCD->pWsList[i].wsID = None;
+	pCD->pWsList[i].IPData = NULL;
+	pCD->pWsList[i].iconPlace = NO_ICON_PLACE;
+	pCD->pWsList[i].iconX = 0;
+	pCD->pWsList[i].iconY = 0;
+	pCD->pWsList[i].iconFrameWin = (Window)0L;
+	pCD->pWsList[i].pIconBox = NULL;
+    }
+    /* 
+     * Internally managed clients must be specifically inserted
+     * into workspaces the first time by calling
+     * PutClientIntoWorkspace.
+     */
+    pCD->numInhabited = 0;
     pCD->windowGroup = 0L;
 #ifndef NO_OL_COMPAT
     pCD->bPseudoTransient = False;
@@ -530,6 +599,7 @@ GetWmClientInfo (WmWorkspaceData *pWS,
         if (manageFlags & MANAGEW_ICON_BOX)
         {
             pCD->clientFunctions &= ICON_BOX_FUNCTIONS;
+		    pCD->wsmFunctions &= ~WSM_FUNCTION_OCCUPY_WS;
         }
 
 
@@ -567,12 +637,12 @@ GetWmClientInfo (WmWorkspaceData *pWS,
     pCD->icccVersion = ICCC_CURRENT;
     pCD->sizeFlags = US_POSITION | US_SIZE;
 
-    /*
+    /* 
      * Any calls to create Window Manager clients should
      * return with the values for the following fields set.
      *  If it fails, it should free any space allocated and
      *  set pCD = NULL
-     *
+     * 
      *  pCD->clientX =
      *  pCD->clientY =
      *  pCD->clientWidth =
@@ -594,21 +664,22 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 
     pCD->windowGravity = NorthWestGravity;
 
-    /*
-     * Create IconBox window
+    /* 
+     * Create IconBox window 
      */
-
+    
     if (manageFlags & MANAGEW_ICON_BOX)
     {
         if (!MakeIconBox (pWS, pCD))
         {
             /*
-             *  May want a more verbose message here
+             *  May want a more verbose message here 
              */
 
-            XtWarning (((char *)GETMESSAGE(70, 3, "Couldn't make icon box")));
+            Warning (((char *)GETMESSAGE(70, 3, "Couldn't make icon box")));
 	    return (NULL);
         }
+		PutClientIntoWorkspace (pWS, pCD);
     }
     else if (manageFlags & MANAGEW_CONFIRM_BOX)
     {
@@ -618,7 +689,7 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 
         XGetGeometry (DISPLAY, pCD->client, &root,
 		      &(pCD->clientX), &(pCD->clientY),
-		      &cbWidth, &cbHeight,
+		      &cbWidth, &cbHeight, 
 		      (unsigned int*)&(pCD->xBorderWidth), &depth);
 
         pCD->clientWidth = cbWidth;
@@ -630,6 +701,7 @@ GetWmClientInfo (WmWorkspaceData *pWS,
         pCD->widthInc = 1;
         pCD->heightInc = 1;
         pCD->clientFlags |= CONFIRM_BOX;
+	PutClientIntoWorkspace (ACTIVE_WS, pCD);
     }
 
     /*
@@ -643,7 +715,7 @@ GetWmClientInfo (WmWorkspaceData *pWS,
      * Register the client window to facilitate event handling.
      */
 
-    XSaveContext (DISPLAY, pCD->client, wmGD.windowContextType, (XtPointer)pCD);
+    XSaveContext (DISPLAY, pCD->client, wmGD.windowContextType, (XPointer)pCD);
 
 
     /*
@@ -660,37 +732,11 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 
     if (manageFlags & MANAGEW_ICON_BOX)
     {
-	/** BEGIN FIX CR 6941 **/
-	MenuItem *iconBoxMenuItems, *lastItem;
-
-	/* This MenuSpec is not added to pSD->acceleratorMenuSpecs */
-	pCD->systemMenuSpec =
-	    MAKE_MENU (PSD_FOR_CLIENT(pCD), pCD, pCD->systemMenu,
-		      F_CONTEXT_WINDOW, F_CONTEXT_WINDOW|F_CONTEXT_ICON,
-		      NULL, TRUE);
-	if (pCD->systemMenuSpec != (MenuSpec *) NULL)
-	{
-	    pCD->systemMenuSpec = DuplicateMenuSpec(pCD->systemMenuSpec);
-	    XtFree(pCD->systemMenuSpec->name);
-	    pCD->systemMenuSpec->name = XtNewString("IconBoxMenu");
-	    iconBoxMenuItems = GetIconBoxMenuItems (PSD_FOR_CLIENT(pCD));
-
-	    /* Find the last menu item in the menu spec's list. */
-	    for (lastItem = pCD->systemMenuSpec->menuItems;
-		 lastItem->nextMenuItem != (MenuItem *) NULL;
-		 lastItem = lastItem->nextMenuItem)
-	      /*EMPTY*/;
-	    lastItem->nextMenuItem = iconBoxMenuItems;
-
-	    /* Now recreate the menu widgets since we've appended the
-	       icon box menu items */
-	    DestroyMenuSpecWidgets(pCD->systemMenuSpec);
-	    pCD->systemMenuSpec->menuWidget =
-	      CreateMenuWidget (PSD_FOR_CLIENT(pCD), pCD, "IconBoxMenu",
-				PSD_FOR_CLIENT(pCD)->screenTopLevelW, TRUE,
-				pCD->systemMenuSpec, NULL);
-	}
-	/** END FIX CR 6941 **/
+	pCD->systemMenuSpec = 
+	    MakeMenu (PSD_FOR_CLIENT(pCD), pCD->systemMenu,
+		       F_CONTEXT_WINDOW, F_CONTEXT_WINDOW|F_CONTEXT_ICON,
+		       GetIconBoxMenuItems(PSD_FOR_CLIENT(pCD)),
+		       TRUE);
     }
 
 
@@ -712,7 +758,7 @@ GetWmClientInfo (WmWorkspaceData *pWS,
 } /* END OF FUNCTION GetWmClientInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmClass (pCD)
@@ -730,23 +776,29 @@ GetWmClientInfo (WmWorkspaceData *pWS,
  *  ------
  *  pCD		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmClass (ClientData *pCD)
 {
     XClassHint classHint;
 
 
+#ifdef PORT_OLDXLIB
+    classHint.res_class = "";
+    classHint.res_name = "";
+    XGetClassHint (DISPLAY, pCD->client, &classHint);
+#else
     if ((HasProperty (pCD, XA_WM_CLASS)) &&
 	(XGetClassHint (DISPLAY, pCD->client, &classHint)))
+#endif
     {
 	/* the WM_CLASS property exists for the client window */
 	pCD->clientClass = classHint.res_class;
@@ -757,54 +809,7 @@ ProcessWmClass (ClientData *pCD)
 } /* END OF FUNCTION ProcessWmClass */
 
 
-
-/*************************************<->*************************************
- *
- *  IsValidSmClientID (clientID, len)
- *
- *
- *  Description:
- *  -----------
- *  SM_CLIENT_ID is set by the client and is later used as a resource name
- *  component in the client database (.mwmclientdb).  XSMP client IDs only
- *  contain letters and digits, so reject anything that is overlong or
- *  contains characters that are special in a resource file (newline, ':',
- *  '.', '*', '!', whitespace, ...).
- *
- *************************************<->***********************************/
-
-static Boolean
-IsValidSmClientID (const char *clientID, unsigned long len)
-{
-    unsigned long i;
-
-    /*
-     * The ID is used as a C string, so a terminating NUL that the client
-     * stored as part of the property is harmless.
-     */
-    while ((len > 0) && (clientID[len - 1] == '\0'))
-	len--;
-
-    if ((len == 0) || (len > MAX_SM_CLIENT_ID_LEN))
-	return (False);
-
-    for (i = 0; i < len; i++)
-    {
-	unsigned char c = (unsigned char) clientID[i];
-
-	if (!(((c >= '0') && (c <= '9')) ||
-	      ((c >= 'A') && (c <= 'Z')) ||
-	      ((c >= 'a') && (c <= 'z')) ||
-	      (c == '-') || (c == '_')))
-	    return (False);
-    }
-
-    return (True);
-
-} /* END OF FUNCTION IsValidSmClientID */
-
-
-
+
 /*************************************<->*************************************
  *
  *  ProcessSmClientID (pCD)
@@ -821,16 +826,16 @@ IsValidSmClientID (const char *clientID, unsigned long len)
  *  ------
  *  pCD		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessSmClientID (ClientData *pCD)
 {
     Atom actualType;
@@ -844,29 +849,21 @@ ProcessSmClientID (ClientData *pCD)
 	pCD->smClientID = (String)NULL;
     }
 
-    /* Read up to MAX_SM_CLIENT_ID_LEN bytes plus a terminating NUL. */
-    clientID = NULL;
-    if (HasProperty (pCD, wmGD.xa_SM_CLIENT_ID) &&
-	(XGetWindowProperty(DISPLAY, pCD->client, wmGD.xa_SM_CLIENT_ID,
-			    0L, (long)((MAX_SM_CLIENT_ID_LEN + 1 + 3) / 4), False,
-			    AnyPropertyType, &actualType, &actualFormat,
-			    &nitems, &leftover, (unsigned char **)&clientID)
+    if ((XGetWindowProperty(DISPLAY, pCD->client, wmGD.xa_SM_CLIENT_ID,
+			    0L, (long)1000000, False, AnyPropertyType,
+			    &actualType, &actualFormat, &nitems,
+			    &leftover, (unsigned char **)&clientID)
 	 == Success) &&
-	(actualType != None) && (actualFormat == 8) && (leftover == 0) &&
-	IsValidSmClientID (clientID, nitems))
+	(actualType != None) && (actualFormat == 8))
     {
 	/* the SM_CLIENT_ID property exists for the client window */
 	pCD->smClientID = clientID;
-    }
-    else if (clientID != NULL)
-    {
-	XFree (clientID);
     }
 
 } /* END OF FUNCTION ProcessSmClientID */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmSaveHint (pCD)
@@ -882,35 +879,29 @@ ProcessSmClientID (ClientData *pCD)
  *  ------
  *  pCD		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmSaveHint (ClientData *pCD)
 {
     Atom actualType;
     int actualFormat;
     unsigned long nitems, leftover;
-    unsigned long *saveHintFlags = (unsigned long *)NULL;
+    BITS32 *saveHintFlags = (BITS32 *)NULL;
 
-    /*
-     * Format 32 data is returned by Xlib as an array of long, and only
-     * the first element is used.
-     */
-
-    if (HasProperty (pCD, wmGD.xa_WMSAVE_HINT) &&
-	(XGetWindowProperty(DISPLAY, pCD->client, wmGD.xa_WMSAVE_HINT,
-			    0L, 1L, False, AnyPropertyType,
+    if ((XGetWindowProperty(DISPLAY, pCD->client, wmGD.xa_WMSAVE_HINT,
+			    0L, (long)1000000, False, AnyPropertyType,
 			    &actualType, &actualFormat, &nitems,
 			    &leftover, (unsigned char **)&saveHintFlags)
 	 == Success) &&
-	(actualType != None) && (actualFormat == 32) && (nitems >= 1))
+	(actualType != None) && (actualFormat == 32))
     {
 	/* the WMSAVE_HINT property exists for the client window */
 	pCD->wmSaveHintFlags = (int)*saveHintFlags;
@@ -922,7 +913,7 @@ ProcessWmSaveHint (ClientData *pCD)
 
 } /* END OF FUNCTION ProcessWmSaveHint */
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmHints (pCD, firstTime)
@@ -940,7 +931,7 @@ ProcessWmSaveHint (ClientData *pCD)
  *
  *  firstTime = if True this is the first time the property has been processed
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = initialize various WM_HINTS related fields
@@ -948,16 +939,18 @@ ProcessWmSaveHint (ClientData *pCD)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmHints (ClientData *pCD, Boolean firstTime)
 {
     XWMHints *pXWMHints;
     long flags;
     Pixmap iconPixmap;
     Pixmap iconMask;
+    WsClientData *pWsc;
+    int iws;
     int tmpIconX, tmpIconY;
 
 
@@ -1004,9 +997,9 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 	{
 	    pCD->windowGroup = pXWMHints->window_group;
 	    /*
-	     * Pretend this is a transient window
+	     * Pretend this is a transient window 
 	     */
-	    if ((pCD->bPseudoTransient) &&
+	    if ((pCD->bPseudoTransient) && 
 		(pCD->transientFor == (Window)0L))
 	    {
 		pCD->clientFlags |= CLIENT_TRANSIENT;
@@ -1017,8 +1010,8 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 		 */
 
 		if ((pCD->client != pCD->windowGroup) &&
-		    !XFindContext (DISPLAY, pCD->windowGroup,
-			wmGD.windowContextType, (XtPointer *)&leader))
+		    !XFindContext (DISPLAY, pCD->windowGroup, 
+			wmGD.windowContextType, (XPointer*)&leader))
 		{
 		    pCD->transientFor = pCD->windowGroup;
 		    pCD->transientLeader = leader;
@@ -1027,7 +1020,7 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 		     * Insure it is in the same set of workspaces
 		     * as the leader.
 		     */
-		    if (pCD->transientLeader &&
+		    if (pCD->transientLeader && 
 			GetLeaderPresence(pCD, &pIDs, &numIDs))
 		    {
 			ProcessWorkspaceHintList (pCD, pIDs, numIDs);
@@ -1084,8 +1077,11 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
         }
 
 
-
-        /*
+	if (!ClientInWorkspace (PSD_FOR_CLIENT(pCD)->pActiveWS, pCD))
+	{
+	    pCD->clientState |= UNSEEN_STATE;
+	}
+    /*
 	 * If an icon is to be made for the client then ...
          * save the icon image if useClientIcon is True or there is no
 	 * user specified icon image.  A client supplied image may be a
@@ -1102,9 +1098,9 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 	        if ((flags & IconWindowHint) &&
 		    (pXWMHints->icon_window != pCD->client))
 	        {
-	            /*
+	            /* 
 	             * An icon window has been supplied that is different from
-		     * the client window.  Check out the window and get it
+		     * the client window.  Check out the window and get it 
 		     * ready to be reparented to the window manager supplied
 	             * icon frame.
 	             */
@@ -1122,11 +1118,11 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 		    iconMask = (flags & IconMaskHint) ?
 				pXWMHints->icon_mask : (Pixmap) NULL;
 	            /*
-	             * A client supplied icon window is NOT
+	             * A client supplied icon window is NOT 
 		     * available so use the client supplied icon image.
 	             */
 
-	            if ((pCD->iconPixmap =
+	            if ((pCD->iconPixmap = 
 			    MakeClientIconPixmap (pCD,
 			      pXWMHints->icon_pixmap, iconMask)) != None)
 		    {
@@ -1161,7 +1157,7 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 		     * Try to make a user specified icon image.
 		     */
 
-		    pCD->iconPixmap =
+		    pCD->iconPixmap = 
 			MakeNamedIconPixmap (pCD, pCD->iconImage);
 	        }
 
@@ -1175,7 +1171,7 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 		    pCD->iconPixmap = MakeNamedIconPixmap (pCD, NULL);
 	        }
 	    }
-
+    
 
             /*
              * Save the client (user?) supplied icon position:
@@ -1187,34 +1183,63 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 	        pCD->iconFlags |= ICON_HINTS_POSITION;
 	        if (wmGD.iconAutoPlace)
 	        {
-		    tmpIconX = (pCD->clientFlags & SM_ICON_X) ?
-		      pCD->iconX : pXWMHints->icon_x;
-		    tmpIconY = (pCD->clientFlags & SM_ICON_Y) ?
-		      pCD->iconY : pXWMHints->icon_y;
-		    pCD->iconPlace =
-			FindIconPlace (pCD, &(pCD->pSD->pActiveWS->IPData),
-				       tmpIconX, tmpIconY);
-		    if (pCD->iconPlace != NO_ICON_PLACE)
+		    /* 
+		     * Initialize icon placement data in all inhabited
+		     * workspaces
+		     */
+		    for (iws = 0; iws < pCD->numInhabited; iws++)
 		    {
-		        CvtIconPlaceToPosition (&(pCD->pSD->pActiveWS->IPData),
-			    pCD->iconPlace, &pCD->iconX, &pCD->iconY);
+			    WmWorkspaceData *pWsd;
+
+			    pWsc = &pCD->pWsList[iws];
+			    pWsd = GetWorkspaceData(pCD->pSD, pWsc->wsID);
+
+			    tmpIconX = (pCD->clientFlags & SM_ICON_X) ?
+			      pWsc->iconX : pXWMHints->icon_x;
+			    tmpIconY = (pCD->clientFlags & SM_ICON_Y) ?
+			      pWsc->iconY : pXWMHints->icon_y;
+
+			    pWsc->IPData =
+					PositionToPlacementData(pWsd, tmpIconX, tmpIconY);
+			    pWsc->iconPlace =
+					FindIconPlace(pCD, pWsc->IPData, tmpIconX, tmpIconY);
+
+				if(pWsc->iconPlace != NO_ICON_PLACE)
+			    {
+				CvtIconPlaceToPosition(pWsc->IPData,
+				    pWsc->iconPlace,
+				    &pWsc->iconX,
+				    &pWsc->iconY);
+			    }
 		    }
-	        }
+		}
 	        else
 	        {
-		    if (!(pCD->clientFlags & SM_ICON_X))
-			pCD->iconX = pXWMHints->icon_x;
-		    if (!(pCD->clientFlags & SM_ICON_Y))
-			pCD->iconY = pXWMHints->icon_y;
-                }
+		    for (iws = 0; iws< pCD->numInhabited; iws++)
+		    {
+				pWsc = &pCD->pWsList[iws];
+		    	if (!(pCD->clientFlags & SM_ICON_X))
+					pWsc->iconX = pXWMHints->icon_x;
+		    	if (!(pCD->clientFlags & SM_ICON_Y))
+					pWsc->iconY = pXWMHints->icon_y;
+		    }
+            }
 	    }
 	    else
 	    {
 	        if (wmGD.iconAutoPlace)
 	        {
-		    pCD->iconPlace = NO_ICON_PLACE;
-		    pCD->iconX = 0;
-		    pCD->iconY = 0;
+		    /* 
+		     * Initialize icon placement data in all inhabited
+		     * workspaces
+		     */
+		    for (iws = 0; iws< pCD->numInhabited; iws++)
+		    {
+			pWsc = &pCD->pWsList[iws];
+			pWsc->iconPlace = NO_ICON_PLACE;
+			pWsc->iconX = 0;
+			pWsc->iconY = 0;
+		    }
 	        }
 	    }
 	}
@@ -1236,7 +1261,7 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
     }
     else /* not the first time the hints are processed */
     {
-	if (flags & IconPixmapHint)
+	if ((flags & IconPixmapHint) && (pCD->useClientIcon || !pCD->iconImage))
 	{
 	    /*
              * Process an icon image change if the icon image was initially
@@ -1246,8 +1271,8 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 	    iconMask = (flags & IconMaskHint)?
                        pXWMHints->icon_mask : (Pixmap) NULL;
 
-	    if ((iconPixmap =
-		 MakeClientIconPixmap (pCD, pXWMHints->icon_pixmap,
+	    if ((iconPixmap = 
+		 MakeClientIconPixmap (pCD, pXWMHints->icon_pixmap, 
 					     iconMask)) != None)
 	    {
 		/*
@@ -1271,13 +1296,13 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
                 {
                     pCD->iconFlags |= ICON_HINTS_PIXMAP;
                 }
-
+		
                 pCD->iconPixmap = iconPixmap;
-
+		
                 /*
                  * Display new icon image if the icon is showing:
                  */
-
+		
                 if (((pCD->clientState == MINIMIZED_STATE) ||
                      ((pCD->pSD->useIconBox) && (P_ICON_BOX(pCD)))) &&
                     ICON_FRAME_WIN(pCD))
@@ -1297,7 +1322,7 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
 } /* END OF FUNCTION ProcessWmHints */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmNormalHints (pCD, firstTime, manageFlags)
@@ -1318,7 +1343,7 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
  *
  *  manageFlags = flags that indicate wm state information
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = client location and size fields set
@@ -1334,17 +1359,23 @@ ProcessWmHints (ClientData *pCD, Boolean firstTime)
  *
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 {
-    SizeHints *pNormalHints;
-    long       flags;
+    register SizeHints *pNormalHints;
+    register long       flags;
     int                 diff;
     unsigned long       decoration;
     unsigned int        boxdim, tmpMin;
     unsigned int	oldWidthInc = 0, oldHeightInc = 0;
     unsigned int	oldBaseWidth = 0, oldBaseHeight = 0;
     unsigned int	incWidth = 0, incHeight = 0;
+	XineramaScreenInfo xsi;
+	unsigned int dispWidth, dispHeight;
+	unsigned int scrWidth, scrHeight;
+
+	dispWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+	dispHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
 
     /*
      * Use a custom verion of the Xlib routine to get WM_NORMAL_HINTS.
@@ -1361,11 +1392,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
     /*
      * Parse the WM_NORMAL_HINTS information:
      */
-
-    if (((flags = pNormalHints->flags) == 0) && !firstTime)
-    {
-	return;
-    }
+    if (((flags = pNormalHints->flags) == 0) && !firstTime) return;
 
 
     /*
@@ -1373,80 +1400,56 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
      * being processed for the window.
      */
 
-    if (firstTime)
-    {
-        /*
-         * Process client window size flags and information:
-         */
-
-        pCD->sizeFlags = flags & (US_POSITION | US_SIZE | P_POSITION | P_SIZE);
-
-        /*
-         * The R2 conventions and Xlib manual indicate that the window size
-         * and position should be taken out of the WM_NORMAL_HINTS property
-         * if they are specified there.  The current conventions indicate that
-         * the size and position information should be gotten from the window
-         * configuration. Mwm 1.1 always uses the current conventions.
-         */
-
-#ifdef R2_COMPAT
-    /*
-     * Maintain R2 compatiblity code for CND product xnm
-     */
-        if ((pNormalHints->icccVersion == ICCC_R2) &&
-            (flags & (US_POSITION | P_POSITION)) &&
-	    !(manageFlags & MANAGEW_WM_RESTART))
-        {
-	    if (!(pCD->clientFlags & SM_X))
-		pCD->clientX = pNormalHints->x;
-	    if (!(pCD->clientFlags & SM_Y))
-		pCD->clientY = pNormalHints->y;
-        }
-        else
-        {
-	    if (!(pCD->clientFlags & SM_X))
-		pCD->clientX = wmGD.windowAttributes.x;
-	    if (!(pCD->clientFlags & SM_Y))
-		pCD->clientY = wmGD.windowAttributes.y;
-        }
-#else /* R2_COMPAT */
-	if (!(pCD->clientFlags & SM_X))
-	    pCD->clientX = wmGD.windowAttributes.x;
-	if (!(pCD->clientFlags & SM_Y))
-	    pCD->clientY = wmGD.windowAttributes.y;
-#endif  /* R2_COMPAT */
-
-	/*
-	 * Use current conventions for initial window dimensions.
-	 */
-
-#ifdef R2_COMPAT
-    /*
-     * Maintain R2 compatiblity code for CND product xnm
-     */
-	if ((pNormalHints->icccVersion == ICCC_R2) &&
-	    (flags & (US_SIZE | P_SIZE)) &&
-	    !(manageFlags & MANAGEW_WM_RESTART))
+	if (firstTime)
 	{
-	    if (!(pCD->clientFlags & SM_WIDTH))
-		pCD->clientWidth = pNormalHints->width;
-	    if (!(pCD->clientFlags & SM_HEIGHT))
-		pCD->clientHeight = pNormalHints->height;
+		int x = wmGD.windowAttributes.x;
+		int y = wmGD.windowAttributes.y;
+		unsigned int width = wmGD.windowAttributes.width;
+		unsigned int height = wmGD.windowAttributes.height;
+		
+		if(pCD->overrideGeometry) {
+			int mask;
+
+			mask = XParseGeometry(pCD->overrideGeometry,
+				&x, &y, &width, &height);
+
+			flags |= (mask & (XValue | YValue)) ? US_POSITION : 0;
+			flags |= (mask & (WidthValue | HeightValue)) ? US_SIZE : 0;
+		}
+
+		pCD->sizeFlags = flags & (US_POSITION | US_SIZE | P_POSITION | P_SIZE);
+
+		/*
+		 * The R2 conventions and Xlib manual indicate that the window size
+		 * and position should be taken out of the WM_NORMAL_HINTS property
+		 * if they are specified there.  The current conventions indicate that
+		 * the size and position information should be gotten from the window
+		 * configuration. Mwm 1.1 always uses the current conventions.
+		 */
+
+		if (!(pCD->clientFlags & SM_X))
+			pCD->clientX = x;
+		if (!(pCD->clientFlags & SM_Y))
+			pCD->clientY = y;
+
+		/*
+		 * Use current conventions for initial window dimensions.
+		 */
+
+		if (!(pCD->clientFlags & SM_WIDTH))
+			pCD->clientWidth = width;
+		if (!(pCD->clientFlags & SM_HEIGHT))
+			pCD->clientHeight = height;
 	}
-	else
-	{
-	    if (!(pCD->clientFlags & SM_WIDTH))
-		pCD->clientWidth = wmGD.windowAttributes.width;
-	    if (!(pCD->clientFlags & SM_HEIGHT))
-		pCD->clientHeight = wmGD.windowAttributes.height;
+	
+	/* Now that client's coordinates are known, obtain the xinerama screen */
+	if(GetXineramaScreenFromLocation(pCD->clientX, pCD->clientY, &xsi)){
+		scrWidth = xsi.width;
+		scrHeight = xsi.height;
+	}else{
+		scrWidth = dispWidth;
+		scrHeight = dispHeight;
 	}
-#else /* R2_COMPAT */
-	if (!(pCD->clientFlags & SM_WIDTH))
-	    pCD->clientWidth = wmGD.windowAttributes.width;
-	if (!(pCD->clientFlags & SM_HEIGHT))
-	    pCD->clientHeight = wmGD.windowAttributes.height;
-#endif /* R2_COMPAT */
-    }
 
     /*
      * Process the minimum size:
@@ -1458,13 +1461,13 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 		 (pNormalHints->min_width < 0) ? 0 : pNormalHints->min_width;
 	pCD->minHeight =
 		 (pNormalHints->min_height < 0) ? 0 : pNormalHints->min_height;
-	if (pCD->minWidth > MAX_MAX_SIZE(pCD).width)
+	if (pCD->minWidth > dispWidth)
 	{
-	    pCD->minWidth = MAX_MAX_SIZE(pCD).width;
+	    pCD->minWidth = dispWidth;
 	}
-	if (pCD->minHeight > MAX_MAX_SIZE(pCD).height)
+	if (pCD->minHeight > dispHeight)
 	{
-	    pCD->minHeight = MAX_MAX_SIZE(pCD).height;
+	    pCD->minHeight = dispHeight;
 	}
     }
     else if (firstTime)
@@ -1567,8 +1570,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	if (IS_MAXIMIZE_HORIZONTAL(pCD))
 	{
 	    /* go to min (full screen width, max maximum width) */
-	    pCD->maxWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD)) -
-				          (2 * pCD->clientOffset.x);
+	    pCD->maxWidth = scrWidth - (2 * pCD->clientOffset.x);
 
 	    /*
 	     * Hack to set max client to the current client height, maxHeight
@@ -1579,7 +1581,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	}
 	else
 	{
-	    pCD->maxWidth = (pCD->maximumClientSize.width *
+	    pCD->maxWidth = (pCD->maximumClientSize.width * 
 			     pCD->widthInc) + pCD->baseWidth;
 	}
     }
@@ -1590,8 +1592,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	    if (pNormalHints->max_width < 0)
 	    {
 	        /* go to min (full screen width, max maximum width) */
-		pCD->maxWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD)) -
-				          (2 * pCD->clientOffset.x);
+		pCD->maxWidth = scrWidth - (2 * pCD->clientOffset.x);
 	    }
 	    else
 	    {
@@ -1601,31 +1602,21 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	/* Don't reset maxWidth if it has been set earlier */
 	else if (!IS_MAXIMIZE_VERTICAL(pCD))
 	{
-	    if (firstTime)
-	    {
 		/* go to min (full screen width, max maximum width) */
-		pCD->maxWidth = DisplayWidth (DISPLAY,
-					      SCREEN_FOR_CLIENT(pCD)) -
-						(2 * pCD->clientOffset.x);
-	    }
-	    else
-	    {
-		/* reset the maxHeight before further processing */
-		pCD->maxWidth = pCD->maxWidthLimit;
-	    }
+		pCD->maxWidth = scrWidth - (2 * pCD->clientOffset.x);
 	}
 	else
 	{
-	    /*
+	    /* 
 	     * If the hints changed we need to adjust the maximum
 	     * size (if not specified in the hints).
 	     */
 	    if (!firstTime &&
-		(((int)oldBaseWidth != pCD->baseWidth) ||
-		 ((int)oldWidthInc != pCD->widthInc)))
+		((oldBaseWidth != pCD->baseWidth) ||
+		 (oldWidthInc != pCD->widthInc)))
 	    {
 		incWidth = (pCD->maxWidth - oldBaseWidth) / oldWidthInc;
-		pCD->maxWidth =
+		pCD->maxWidth =  
 		    (incWidth * pCD->widthInc) + pCD->baseWidth;
 	    }
 	    else
@@ -1636,11 +1627,12 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	}
 	if (pCD->maxWidth > MAX_MAX_SIZE(pCD).width)
 	{
-	    pCD->maxWidth = MAX_MAX_SIZE(pCD).width;
+		if(MAX_MAX_SIZE(pCD).width < scrWidth)
+	    	pCD->maxWidth = MAX_MAX_SIZE(pCD).width;
+		else
+			pCD->maxWidth = scrWidth - (2 * pCD->clientOffset.x);
 	}
     }
-
-
 
     /*
      * Process the maximum height.
@@ -1653,9 +1645,8 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	if (IS_MAXIMIZE_VERTICAL(pCD))
 	{
 	    /* go to min (full screen height, max maximum height) */
-	    pCD->maxHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD)) -
-			     (pCD->clientOffset.x +
-			      pCD->clientOffset.y);
+	    pCD->maxHeight = scrHeight -
+			(pCD->clientOffset.x + pCD->clientOffset.y);
 	    /*
 	     * Hack to set max client to the current client width, maxWidth
 	     * will be kept up to date whenever the window is reconfigured
@@ -1676,10 +1667,8 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	    if (pNormalHints->max_height < 0)
 	    {
 	        /* go to min (full screen height, max maximum height) */
-	        pCD->maxHeight = DisplayHeight (
-				 DISPLAY, SCREEN_FOR_CLIENT(pCD)) -
-				 (pCD->clientOffset.x +
-				  pCD->clientOffset.y);
+	        pCD->maxHeight = scrHeight -
+				(pCD->clientOffset.x + pCD->clientOffset.y);
 	    }
 	    else
 	    {
@@ -1689,32 +1678,22 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	/* Don't reset maxHeight if it has been set above */
 	else if (!IS_MAXIMIZE_HORIZONTAL(pCD))
 	{
-	    if (firstTime)
-	    {
 		/* go to min (full screen height, max maximum height) */
-		pCD->maxHeight = DisplayHeight (DISPLAY,
-						SCREEN_FOR_CLIENT(pCD)) -
-						  (pCD->clientOffset.x +
-						   pCD->clientOffset.y);
-	    }
-	    else
-	    {
-		/* reset the maxHeight before further processing */
-		pCD->maxHeight = pCD->maxHeightLimit;
-	    }
+		pCD->maxHeight = scrHeight -
+			(pCD->clientOffset.x + pCD->clientOffset.y);
 	}
 	else
 	{
-	    /*
+	    /* 
 	     * If the hints changed we need to adjust the maximum
 	     * size (if not specified in the hints).
 	     */
 	    if (!firstTime &&
-		(((int)oldBaseHeight != pCD->baseHeight) ||
-		 ((int)oldHeightInc != pCD->heightInc)))
+		((oldBaseHeight != pCD->baseHeight) ||
+		 (oldHeightInc != pCD->heightInc)))
 	    {
 		incHeight = (pCD->maxHeight - oldBaseHeight) / oldHeightInc;
-		pCD->maxHeight =
+		pCD->maxHeight =  
 		    (incHeight * pCD->heightInc) + pCD->baseHeight;
 	    }
 	    else
@@ -1725,10 +1704,14 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	}
 	if (pCD->maxHeight > MAX_MAX_SIZE(pCD).height)
 	{
-	    pCD->maxHeight = MAX_MAX_SIZE(pCD).height;
+		if(MAX_MAX_SIZE(pCD).height < scrHeight)
+	    	pCD->maxHeight = MAX_MAX_SIZE(pCD).height;
+		else
+			pCD->maxHeight = scrHeight -
+				(pCD->clientOffset.x + pCD->clientOffset.y);
 	}
     }
-
+	
     /*
      * Make sure not to exceed the maximumMaximumSize (width and height)
      */
@@ -1742,13 +1725,13 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
     {
 	pCD->maxHeight = MAX_MAX_SIZE(pCD).height;
     }
-
-    /*
+    
+	/*
      * Get the initial aspect ratios, if available.  Only use them if:
      *
      *   minAspect.y > 0
      *   maxAspect.y > 0
-     *   0 <= minAspect.x / minAspect.y <= maxAspect.x / maxAspect.y
+     *   0 <= minAspect.x / minAspect.y <= maxAspect.x / maxAspect.y 
      */
 
     if (flags & P_ASPECT)
@@ -1823,7 +1806,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
      *     & an integral number of heightInc from baseHeight.
      */
 
-    if (pCD->minWidth < (int)tmpMin)
+    if (pCD->minWidth < tmpMin)
     {
         if ((diff = ((tmpMin - pCD->baseWidth)%pCD->widthInc)) != 0)
         {
@@ -1866,7 +1849,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
     /*
      * Make:
      *
-     *   maxWidth >= minWidth
+     *   maxWidth >= minWidth 
      *     & an integral number of widthInc from baseWidth.
      *   maxHeight >= minHeight
      *     & an integral number of heightInc from baseHeight.
@@ -1877,19 +1860,17 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	pCD->maxWidth = pCD->minWidth;
     }
 
-    /*
-     * Hack to use maxWidthLimit as the real maxWidth when maximumClientSize
-     * set to 'vertical'.
-     */
     if (IS_MAXIMIZE_VERTICAL(pCD))
     {
 	/* go to min (full screen width, max maximum width) */
-	pCD->maxWidthLimit = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD)) -
-			    (2 * pCD->clientOffset.x);
+	pCD->maxWidthLimit = scrWidth - (2 * pCD->clientOffset.x);
     }
     else
     {
-	pCD->maxWidthLimit = pCD->maxWidth;
+        if((flags & P_MAX_SIZE) && pNormalHints->max_width > 0)
+            pCD->maxWidthLimit = pNormalHints->max_width;
+        else
+            pCD->maxWidthLimit = MAX_MAX_SIZE(pCD).width;
     }
 
     pCD->maxWidth -= ((pCD->maxWidth - pCD->baseWidth) % pCD->widthInc);
@@ -1904,20 +1885,18 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 	pCD->maxHeight = pCD->minHeight;
     }
 
-    /*
-     * Hack to use maxHeightLimit as the real maxHeight when maximumClientSize
-     * set to 'horizontal'.
-     */
     if (IS_MAXIMIZE_HORIZONTAL(pCD))
     {
 	/* go to min (full screen height, max maximum height) */
-	pCD->maxHeightLimit = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD)) -
-			     (pCD->clientOffset.x +
-			      pCD->clientOffset.y);
+	pCD->maxHeightLimit = scrHeight -
+		(pCD->clientOffset.x + pCD->clientOffset.y);
     }
     else
     {
-	pCD->maxHeightLimit = pCD->maxHeight;
+        if((flags & P_MAX_SIZE) && pNormalHints->max_height > 0)
+            pCD->maxHeightLimit = pNormalHints->max_height;
+        else
+            pNormalHints->max_height = MAX_MAX_SIZE(pCD).height;
     }
 
     pCD->maxHeight -= ((pCD->maxHeight - pCD->baseHeight) % pCD->heightInc);
@@ -1929,21 +1908,21 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 
     if (!firstTime && pCD->maxConfig)
     {
-	/*
-	 * If the hints changed while we were maximized then
+	/* 
+	 * If the hints changed while we were maximized then 
 	 * we may need to adjust the normalized size of the window.
 	 */
 	if (!firstTime &&
-	    (((int)oldBaseWidth != pCD->baseWidth) ||
-	     ((int)oldBaseHeight != pCD->baseHeight) ||
-	     ((int)oldWidthInc != pCD->widthInc) ||
-	     ((int)oldHeightInc != pCD->heightInc)))
+	    ((oldBaseWidth != pCD->baseWidth) ||
+	     (oldBaseHeight != pCD->baseHeight) ||
+	     (oldWidthInc != pCD->widthInc) ||
+	     (oldHeightInc != pCD->heightInc)))
 	{
 	    incWidth = (pCD->clientWidth - oldBaseWidth) / oldWidthInc;
 	    incHeight = (pCD->clientHeight - oldBaseHeight) / oldHeightInc;
-	    pCD->clientWidth =
+	    pCD->clientWidth =  
 		(incWidth * pCD->widthInc) + pCD->baseWidth;
-	    pCD->clientHeight =
+	    pCD->clientHeight =  
 		(incHeight * pCD->heightInc) + pCD->baseHeight;
 	}
     }
@@ -1951,7 +1930,7 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
     /*
      * If using aspect ratios, make:
      *
-     *  minWidth / maxHeight <= minAspect.x / minAspect.y
+     *  minWidth / maxHeight <= minAspect.x / minAspect.y 
      *                       <= maxAspect.x / maxAspect.y
      *                       <= maxWidth / minHeight
      */
@@ -1974,12 +1953,12 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
 
         FixWindowSize (pCD, (unsigned int *) &(pCD->maxWidth),
 	                    (unsigned int *) &(pCD->maxHeight),
-			    (unsigned int) (pCD->widthInc),
+			    (unsigned int) (pCD->widthInc), 
 			    (unsigned int) (pCD->heightInc));
     }
 
     /*
-     * If this is the first time, make sure the client dimensions are within
+     * If this is the first time, make sure the client dimensions are within 
      * range and that they satisfy any aspect ratio constraints:
      *
      *  0 < minWidth  <= clientWidth  <= maxWidth
@@ -1996,29 +1975,38 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
     {
 	if (!pCD->maximumClientSize.width)
 	{
-	    if (pCD->clientWidth > pCD->pSD->maximumMaximumSize.width)
+	    if (pCD->clientWidth > MAX_MAX_SIZE(pCD).width)
 	    {
-		pCD->clientWidth = pCD->pSD->maximumMaximumSize.width;
+		pCD->clientWidth = MAX_MAX_SIZE(pCD).width;
 	    }
 	}
 
 	if (!pCD->maximumClientSize.height)
 	{
-	    if (pCD->clientHeight > pCD->pSD->maximumMaximumSize.height)
+	    if (pCD->clientHeight > MAX_MAX_SIZE(pCD).width)
 	    {
-		pCD->clientHeight = pCD->pSD->maximumMaximumSize.height;
+		pCD->clientHeight = MAX_MAX_SIZE(pCD).width;
 	    }
 	}
 
-        FixWindowSize (pCD, (unsigned int *) &(pCD->clientWidth),
+        FixWindowSize (pCD, (unsigned int *) &(pCD->clientWidth), 
 	                    (unsigned int *) &(pCD->clientHeight),
-			    (unsigned int) (pCD->widthInc),
+			    (unsigned int) (pCD->widthInc), 
 			    (unsigned int) (pCD->heightInc));
+
+	/* Disable resize/maximize if both hints have min == max */	
+	if((flags & P_MIN_SIZE) && (flags & P_MAX_SIZE) && 
+		(pNormalHints->max_height == pNormalHints->min_height) &&
+		(pNormalHints->max_width == pNormalHints->min_width)){
+		pCD->clientFunctions &= ~(MWM_FUNC_MAXIMIZE|MWM_FUNC_RESIZE);
+		pCD->decor = pCD->clientDecoration &=
+			~(MWM_DECOR_MAXIMIZE|MWM_DECOR_RESIZEH);
+	}
     }
 
 } /* END OF FUNCTION ProcessWmNormalHints */
 
-
+
 /*************************************<->*************************************
  *
  *  WmICCCMToXmString (wmNameProp)
@@ -2032,11 +2020,11 @@ ProcessWmNormalHints (ClientData *pCD, Boolean firstTime, long manageFlags)
  *  Inputs:
  *  ------
  *  wmNameProp	- the text property
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = new XmString, or NULL if the property didn't have a value.
- *
+ * 
  *************************************<->***********************************/
 
 static XmString
@@ -2060,17 +2048,19 @@ WmICCCMToXmString (XTextProperty *wmNameProp)
       switch (status)
       {
       case XConverterNotFound:
+#ifndef MOTIF_ONE_DOT_ONE
 	  sprintf(msg, GETMESSAGE (70,5,
-		    "Window manager cannot convert property %.100s as clientTitle/iconTitle: XmbTextPropertyToTextList"),
+		    "Window manager cannot convert property %.100s as clientTitle/iconTitle: XmbTextPropertyToTextList"), 
 		  XGetAtomName (DISPLAY,wmNameProp->encoding));
-	  XtWarning(msg);
+	  Warning(msg);
+#endif /* MOTIF_ONE_DOT_ONE */
 	  break;
 
       case XNoMemory:
-	  sprintf(msg, GETMESSAGE (70, 6,
+	  sprintf(msg, GETMESSAGE (70, 6, 
 		    "insufficient memory to convert property %.100s as clientTitle/iconTitle: XmbTextPropertyToTextList"),
 		  XGetAtomName(DISPLAY,wmNameProp->encoding));
-	  XtWarning(msg);
+	  Warning(msg);
 	  break;
 
       case XLocaleNotSupported:
@@ -2082,11 +2072,11 @@ WmICCCMToXmString (XTextProperty *wmNameProp)
 	  else
 	  {
 	      /* Atom was neither STRING nor COMPOUND_TEXT */
-	      sprintf(msg, GETMESSAGE(70, 8,
+	      sprintf(msg, GETMESSAGE(70, 8, 
 			"Window manager received unknown property as clientTitle/iconTitle: %.100s. Property ignored."),
 		      XGetAtomName(DISPLAY, wmNameProp->encoding));
 	  }
-	  XtWarning(msg);
+	  Warning(msg);
 	  break;
       }
 
@@ -2097,14 +2087,18 @@ WmICCCMToXmString (XTextProperty *wmNameProp)
   xms_return = xmsTable[0];
   for (i = 1; i < nStrings; i++)
   {
+#ifdef CONCAT_TEXTLIST
+      xms_return = XmStringConcatAndFree(xms_return, xmsTable[i]);
+#else
       XmStringFree(xmsTable[i]);
+#endif /* CONCAT_TEXTLIST */
   }
   XtFree((char *)xmsTable);
 
   return xms_return;
 }
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmWindowTitle (pCD, firstTime)
@@ -2122,27 +2116,26 @@ WmICCCMToXmString (XTextProperty *wmNameProp)
  *  firstTime	- false if the window is already managed and the title
  *                is being changed.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD		- clientTitle, iconTitle
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
 {
-    XTextProperty wmNameProp;
-    XmString title_xms = NULL;
+	XTextProperty wmNameProp;
+	XmString title_xms = NULL;
 
-    if ((pCD->clientDecoration & MWM_DECOR_TITLE) &&
-	(!firstTime || HasProperty (pCD, XA_WM_NAME)) &&
-	XGetWMName(DISPLAY, pCD->client, &wmNameProp))
-    {
-      title_xms = WmICCCMToXmString(&wmNameProp);
-      if (wmNameProp.value)
-	XFree ((char*)wmNameProp.value);
-    }
+	if ((pCD->clientDecoration & MWM_DECOR_TITLE) &&
+		(!firstTime || HasProperty (pCD, XA_WM_NAME)) &&
+		XGetWMName(DISPLAY, pCD->client, &wmNameProp)) {
+		
+		title_xms = WmICCCMToXmString(&wmNameProp);
+		if (wmNameProp.value) XFree ((char*)wmNameProp.value);
+	}
 
     if (title_xms)
     {
@@ -2163,7 +2156,6 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
       }
 
       pCD->clientTitle = title_xms;
-      pCD->clientTitleWidthFont = NULL;
       pCD->clientFlags |= CLIENT_HINTS_TITLE;
 
       if (!firstTime)
@@ -2186,7 +2178,6 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
         {
 	    pCD->clientTitle = wmGD.clientDefaultTitle;
         }
-	pCD->clientTitleWidthFont = NULL;
     }
 
     /*
@@ -2197,18 +2188,18 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
     {
 	unsigned int boxdim = TitleBarHeight (pCD);
 	unsigned long decor = pCD->decor;
-	XmFontList  fontList;
+	XmRenderTable  renderTable;
 	int minWidth;
 
 	if (DECOUPLE_TITLE_APPEARANCE(pCD))
-	    fontList = CLIENT_TITLE_APPEARANCE(pCD).fontList;
+	    renderTable = CLIENT_TITLE_APPEARANCE(pCD).renderTable;
 	else
-	    fontList = CLIENT_APPEARANCE(pCD).fontList;
+	    renderTable = CLIENT_APPEARANCE(pCD).renderTable;
 
 	/*
 	 * Calculations derived from GetTextBox() and GetFramePartInfo()
 	 */
-	minWidth = GetClientTitleWidth(pCD, fontList) +
+	minWidth = XmStringWidth(renderTable, pCD->clientTitle) +
 			    ((decor & MWM_DECOR_MENU) ? boxdim : 0) +
 			    ((decor & MWM_DECOR_MINIMIZE) ? boxdim : 0) +
 			    ((decor & MWM_DECOR_MAXIMIZE) ? boxdim : 0) +
@@ -2223,7 +2214,7 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
 
 } /* END OF FUNCTION ProcessWmWindowTitle */
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmIconTitle (pCD, firstTime)
@@ -2243,14 +2234,14 @@ ProcessWmWindowTitle (ClientData *pCD, Boolean firstTime)
  *  firstTime	- false if the window is already managed and the title
  *                is being changed.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD		- iconTitle
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmIconTitle (ClientData *pCD, Boolean firstTime)
 {
   XTextProperty wmIconNameProp;
@@ -2301,7 +2292,7 @@ ProcessWmIconTitle (ClientData *pCD, Boolean firstTime)
 } /* END OF FUNCTION ProcessWmIconTitle */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmTransientFor (pCD)
@@ -2317,21 +2308,20 @@ ProcessWmIconTitle (ClientData *pCD, Boolean firstTime)
  *  ------
  *  pCD = pointer to the client data structure for the window with the property
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD.transientFor = if tranient then this is the associated main window
  *
  *  pCD.clientFlags = indicate that this is a transient window
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 ProcessWmTransientFor (ClientData *pCD)
 {
     Window window;
     ClientData *leader;
-
 
     if ((HasProperty (pCD, XA_WM_TRANSIENT_FOR)) &&
 	(XGetTransientForHint (DISPLAY, pCD->client, &window)))
@@ -2345,7 +2335,7 @@ ProcessWmTransientFor (ClientData *pCD)
 
 	if ((pCD->client != window) &&
 	    !XFindContext (DISPLAY, window, wmGD.windowContextType,
-		                (char **)&leader))
+		(XPointer*)&leader))
 	{
 	    pCD->transientFor = window;
 	    pCD->transientLeader = leader;
@@ -2361,7 +2351,7 @@ ProcessWmTransientFor (ClientData *pCD)
 } /* END OF FUNCTION ProcessWmTransientFor */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeSystemMenu (pCD)
@@ -2379,33 +2369,32 @@ ProcessWmTransientFor (ClientData *pCD)
  *  ------
  *  pCD = pointer to the client data structure for the managed window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD.systemMenuSpec = system menu specification for the client, not added
- *                       to wmGD.acceleratorMenuSpecs
+ *                       to wmGD.acceleratorMenuSpecs 
  *
  *************************************<->***********************************/
 
-void
+void 
 MakeSystemMenu (ClientData *pCD)
 {
-
     pCD->mwmMenuItems = GetMwmMenuItems(pCD);
-    pCD->systemMenuSpec =
-       MAKE_MENU (PSD_FOR_CLIENT(pCD), pCD, pCD->systemMenu, F_CONTEXT_WINDOW,
+    pCD->systemMenuSpec = 
+       MakeMenu (PSD_FOR_CLIENT(pCD), pCD->systemMenu, F_CONTEXT_WINDOW,
 	         F_CONTEXT_WINDOW|F_CONTEXT_ICON, pCD->mwmMenuItems, TRUE);
 
-#if !XM_MSGCAT
+#ifdef NO_MESSAGE_CATALOG
     if (pCD->systemMenuSpec == NULL)
     {
         /*
 	 * As the lookup has failed, let's try just one more time.
          */
-	XtWarning("Retrying - using builtin window menu\n");
+	Warning("Retrying - using builtin window menu\n");
 
 	pCD->systemMenuSpec =
-	  MAKE_MENU(PSD_FOR_CLIENT(pCD), pCD, builtinSystemMenuName,
+	  MakeMenu(PSD_FOR_CLIENT(pCD), builtinSystemMenuName,
 		    F_CONTEXT_WINDOW,
 		    F_CONTEXT_WINDOW|F_CONTEXT_ICON, pCD->mwmMenuItems, TRUE);
     }
@@ -2414,7 +2403,7 @@ MakeSystemMenu (ClientData *pCD)
 } /* END OF FUNCTION MakeSystemMenu */
 
 
-
+
 /*************************************<->*************************************
  *
  *  InitCColormapData (pCD)
@@ -2432,7 +2421,7 @@ MakeSystemMenu (ClientData *pCD)
  *  ------
  *  pCD = pointer to the client data structure for the managed window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD.clientColormap = client colormap to be installed when the client
@@ -2442,7 +2431,7 @@ MakeSystemMenu (ClientData *pCD)
  *
  *************************************<->***********************************/
 
-void
+void 
 InitCColormapData (ClientData *pCD)
 {
 
@@ -2460,12 +2449,12 @@ InitCColormapData (ClientData *pCD)
      */
 
     ProcessWmColormapWindows (pCD);
-
+    
 
 } /* END OF FUNCTION InitCColormapData */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CalculateGravityOffset (pCD, xoff, yoff)
@@ -2483,12 +2472,12 @@ InitCColormapData (ClientData *pCD)
  *  xoff = pointer to xoffset
  *  yoff = pointer to yoffset
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  xoff = pointer to xoffset set
  *  yoff = pointer to yoffset set
- *
+ * 
  *************************************<->***********************************/
 
 void
@@ -2497,7 +2486,9 @@ CalculateGravityOffset (ClientData *pCD, int *xoff, int *yoff)
     int borderWidth = pCD->xBorderWidth;
 
     if (pCD->windowGravity < ForgetGravity ||
-	pCD->windowGravity > StaticGravity)
+       pCD->windowGravity > StaticGravity ||
+       ((pCD->sizeFlags & (P_POSITION | US_POSITION)) &&
+       (pCD->windowGravity == StaticGravity)) )
     {
 	*xoff = 0;
 	*yoff = 0;
@@ -2520,7 +2511,7 @@ CalculateGravityOffset (ClientData *pCD, int *xoff, int *yoff)
 		*yoff = pCD->clientOffset.y;
 		break;
 	    }
-
+                
 	    case NorthEastGravity:
 	    {
 		*xoff = -(pCD->clientOffset.x - (2 * borderWidth));
@@ -2576,7 +2567,7 @@ CalculateGravityOffset (ClientData *pCD, int *xoff, int *yoff)
 } /* END OF FUNCTION CalculateGravityOffset */
 
 
-
+
 /*************************************<->*************************************
  *
  *  InitClientPlacement (pCD, manageFlags)
@@ -2595,15 +2586,15 @@ CalculateGravityOffset (ClientData *pCD, int *xoff, int *yoff)
  *  manageFlags = flags that indicate wm state information (e.g. whether
  *                the window manager is starting up or restarting)
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = True if position changed by this routine.
  *  pCD = changes to the client window configuration fields
- *
+ * 
  *************************************<->***********************************/
 
-Boolean
+Boolean 
 InitClientPlacement (ClientData *pCD, long manageFlags)
 {
     Boolean interactivelyPlaced = False;
@@ -2611,7 +2602,7 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
     Boolean rval = False;
     int xoff, yoff;
     int origX, origY, origWidth, origHeight;
-
+    int iwsc;
 
     /*
      * Save initial client values
@@ -2623,25 +2614,25 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
 
     /*
      * Do interactive placement if...
-     *     + the resource is turned on
+     *     + the resource is turned on 
      *     + the window's coming up on the active screen
      *
      * Don't do it if...
      *     + position specified in DB or by Session Manager
      *     + the user has specified a position
-     *     + the window is coming up iconic
+     *     + the window is coming up iconic 
      *     + the window is transient
      *     + we're system modal
      */
 
-    if (wmGD.interactivePlacement &&
+    if (wmGD.interactivePlacement && 
 	(!(pCD->clientFlags & (SM_X | SM_Y))) &&
 	!(pCD->sizeFlags & US_POSITION) &&
 	(pCD->clientState != MINIMIZED_STATE) &&
         (manageFlags == MANAGEW_NORMAL) &&
 	!(pCD->clientFlags & CLIENT_TRANSIENT) &&
 	(pCD->inputMode != MWM_INPUT_SYSTEM_MODAL) &&
-	(PSD_FOR_CLIENT(pCD) == ACTIVE_PSD))
+	(ClientInWorkspace(PSD_FOR_CLIENT(pCD)->pActiveWS, pCD)))
     {
 	/*
 	 * Interactively place the window on the screen.
@@ -2656,50 +2647,62 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
      * the constraints.
      */
 
-    FixWindowConfiguration (pCD, (unsigned int *) &(pCD->clientWidth),
-	                         (unsigned int *) &(pCD->clientHeight),
-				 (unsigned int) (pCD->widthInc),
-	                         (unsigned int) (pCD->heightInc));
+	FixWindowConfiguration(pCD,
+		(unsigned int *) &(pCD->clientWidth),
+		(unsigned int *) &(pCD->clientHeight),
+		(unsigned int) (pCD->widthInc), 
+		(unsigned int) (pCD->heightInc));
 
-    /*
-     * Do autoplacement of the client window if appropriate.
-     */
-
-    if ((manageFlags == MANAGEW_NORMAL) && !interactivelyPlaced &&
-	(!(pCD->clientFlags & (SM_X | SM_Y))) &&
-	!(pCD->sizeFlags & US_POSITION) &&
-	!(pCD->clientFlags & CLIENT_TRANSIENT) &&
-	(pCD->inputMode != MWM_INPUT_SYSTEM_MODAL) && wmGD.clientAutoPlace)
-    {
 	/*
-	 * if (PPosition is on or nonzero), then use current value for
-	 * clientX and clientY which was set to windowAttributes.x,y
-	 * by ProcessWmNormalHints(), else autoplace client.
+	 * Do autoplacement of the client window if appropriate.
 	 */
 
-	if ((pCD->sizeFlags & P_POSITION) &&
-	    ((pCD->usePPosition == USE_PPOSITION_ON) ||
-	     ((pCD->usePPosition == USE_PPOSITION_NONZERO) &&
-	      ((pCD->clientX != 0) || (pCD->clientY != 0)))))
-	{
-	    /* do nothing */
+	if ((manageFlags == MANAGEW_NORMAL) && !interactivelyPlaced &&
+		(!(pCD->clientFlags & (SM_X | SM_Y))) &&
+		!(pCD->sizeFlags & US_POSITION) &&
+		!(pCD->clientFlags & CLIENT_TRANSIENT) &&
+		(pCD->inputMode != MWM_INPUT_SYSTEM_MODAL) && wmGD.clientAutoPlace) {
+
+		/*
+		 * if (PPosition is on or nonzero), then use current value for
+		 * clientX and clientY which was set to windowAttributes.x,y
+		 * by ProcessWmNormalHints(), else autoplace client.
+		 */
+
+		if ( !((pCD->sizeFlags & P_POSITION) &&
+			((pCD->usePPosition == USE_PPOSITION_ON) ||
+			((pCD->usePPosition == USE_PPOSITION_NONZERO) &&
+			((pCD->clientX != 0) || (pCD->clientY != 0))))) ){
+
+			XineramaScreenInfo xsi;
+
+			FindClientPlacement (pCD);
+			autoPlaced = True;
+
+			/* If xinerama is active, we'll need to update max config as well */
+			if(GetXineramaScreenFromLocation(pCD->clientX, pCD->clientY, &xsi)) {
+				pCD->maxWidth = xsi.width - (pCD->clientOffset.x * 2);
+				pCD->maxHeight = xsi.height - (pCD->clientOffset.x + pCD->clientOffset.y);
+
+				if(pCD->maxWidth > pCD->maxWidthLimit)
+					pCD->maxWidth = pCD->maxWidthLimit;
+
+				if(pCD->maxHeight > pCD->maxHeightLimit)
+					pCD->maxHeight = pCD->maxHeightLimit;
+
+				pCD->maxWidth -= ((pCD->maxWidth - pCD->baseWidth) % pCD->widthInc);
+				pCD->maxHeight -= ((pCD->maxHeight - pCD->baseHeight) % pCD->heightInc);
+			}
+		}
 	}
-	else
-	{
-	    FindClientPlacement (pCD);
-	    autoPlaced = True;
-	}
-    }
 
     /*
-     * Do PositionIsFrame processing:
-     * Use window gravity to allow the user to specify the window
-     * position on the screen  without having to know the dimensions
+     * Use window gravity to allow the user to specify the window 
+     * position on the screen  without having to know the dimensions 
      * of the decoration that mwm is adding.
      */
 
-    if ((wmGD.positionIsFrame) &&
-	!interactivelyPlaced && !autoPlaced)
+    if (!interactivelyPlaced && !autoPlaced)
     {
 	CalculateGravityOffset (pCD, &xoff, &yoff);
 	if (!(pCD->clientFlags & SM_X))
@@ -2712,8 +2715,6 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
     /*
      * Do PositionOnScreen processing:
      */
-
-
     if (((wmGD.positionOnScreen) && !interactivelyPlaced) &&
 	(!(pCD->clientFlags & (SM_X | SM_Y))))
     {
@@ -2734,15 +2735,20 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
 
     if (!wmGD.iconAutoPlace)
     {
+
 	if (!(pCD->iconFlags & ICON_HINTS_POSITION))
 	{
-	    pCD->iconX = pCD->clientX;
-	    pCD->iconY = pCD->clientY;
+	    for (iwsc=0; iwsc<pCD->numInhabited; iwsc++)
+	    {
+		pCD->pWsList[iwsc].iconX = pCD->clientX;
+		pCD->pWsList[iwsc].iconY = pCD->clientY;
+		PlaceIconOnScreen (pCD, &pCD->pWsList[iwsc].iconX, 
+					&pCD->pWsList[iwsc].iconY);
+	    }
 	}
-	PlaceIconOnScreen (pCD, &pCD->iconX, &pCD->iconY);
     }
 
-    /*
+    /* 
      * if client size or position has been changed by this routine,
      * then indicate in return value
      */
@@ -2756,7 +2762,7 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
 
 } /* END OF FUNCTION InitClientPlacement */
 
-
+
 /*************************************<->*************************************
  *
  *  PlaceFrameOnScreen (pCD, pX, pY, w, h)
@@ -2776,7 +2782,7 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
  *  w		- width of window
  *  h		- height of window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  *pX		- new x-coord
@@ -2785,36 +2791,49 @@ InitClientPlacement (ClientData *pCD, long manageFlags)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 PlaceFrameOnScreen (ClientData *pCD, int *pX, int *pY, int w, int h)
 {
     int clientOffsetX;
     int clientOffsetY;
-    int frameX;
-    int frameY;
+    int frameX = 0;
+    int frameY = 0;
     int frameWidth;
     int frameHeight;
     int screenHeight;
     int screenWidth;
-
+	int xOrg;
+	int yOrg;
+	XineramaScreenInfo xsi;
 
     clientOffsetX = pCD->clientOffset.x;
     clientOffsetY = pCD->clientOffset.y;
-    frameX = *pX - clientOffsetX;
-    frameY = *pY - clientOffsetY;
     frameWidth = w + (2 * clientOffsetX);
     frameHeight = h + clientOffsetX + clientOffsetY;
-    screenWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
-    screenHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
 
-    if ((frameX + frameWidth) > screenWidth)
+	if(GetXineramaScreenFromLocation(pCD->clientX,pCD->clientY,&xsi)){
+		screenWidth = xsi.width;
+		screenHeight = xsi.height;
+		xOrg = xsi.x_org;
+		yOrg = xsi.y_org;
+	}else{
+	    screenWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+    	screenHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+		xOrg = 0;
+		yOrg = 0;
+	}
+
+    if(pX) frameX = *pX - (clientOffsetX + xOrg);
+    if(pY) frameY = *pY - (clientOffsetY + yOrg);
+
+    if ((frameX + frameWidth) >= screenWidth)
     {
         frameX -= (frameX + frameWidth) - screenWidth;
     }
-    if ((frameY + frameHeight) > screenHeight)
+    if ((frameY + frameHeight) >= screenHeight)
     {
         frameY -= (frameY + frameHeight) - screenHeight;
     }
@@ -2827,13 +2846,13 @@ PlaceFrameOnScreen (ClientData *pCD, int *pX, int *pY, int w, int h)
         frameY = 0;
     }
 
-    *pX = frameX + clientOffsetX;
-    *pY = frameY + clientOffsetY;
+    if(pX) *pX = frameX + clientOffsetX + xOrg;
+    if(pY) *pY = frameY + clientOffsetY + yOrg;
 
 } /* END OF FUNCTION PlaceFrameOnScreen */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PlaceIconOnScreen (pCD, pX, pY)
@@ -2849,7 +2868,7 @@ PlaceFrameOnScreen (ClientData *pCD, int *pX, int *pY, int w, int h)
  *  pCD		- pointer to client data
  *  pX		- pointer to x-coord
  *  pY		- pointer to y-coord
- *
+ * 
  *  Outputs:
  *  -------
  *  *pX		- new x-coord
@@ -2857,20 +2876,25 @@ PlaceFrameOnScreen (ClientData *pCD, int *pX, int *pY, int w, int h)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 PlaceIconOnScreen (ClientData *pCD, int *pX, int *pY)
 {
     int screenWidth;
     int screenHeight;
     int iconX;
     int iconY;
-
-
-    screenWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
-    screenHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+	XineramaScreenInfo xsi;
+	
+	if(GetXineramaScreenFromLocation(pCD->clientX,pCD->clientY,&xsi)){
+		screenWidth = xsi.width;
+		screenHeight = xsi.height;
+	}else{
+		screenWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+		screenHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+	}
     iconX = *pX;
     iconY = *pY;
 
@@ -2899,7 +2923,7 @@ PlaceIconOnScreen (ClientData *pCD, int *pX, int *pY)
 } /* END OF FUNCTION PlaceIconOnScreen */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FixWindowConfiguration (pCD, pWidth, pHeight, widthInc, heightInc)
@@ -2917,18 +2941,18 @@ PlaceIconOnScreen (ClientData *pCD, int *pX, int *pY)
  *  pWidth, pHeight = pointers to the window configuration values
  *  widthInc, heightInc = window size increment values
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pWidth, pHeight = adjusted configuration values are returned here
  *
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 FixWindowConfiguration (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, unsigned int widthInc, unsigned int heightInc)
 {
-    int  delta;
+    register int  delta;
 
     /*
      * Make sure we're on width/height increment boundaries.
@@ -2961,7 +2985,7 @@ FixWindowConfiguration (ClientData *pCD, unsigned int *pWidth, unsigned int *pHe
 } /* END OF FUNCTION FixWindowConfiguration */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FixWindowSize (pCD, pWidth, pHeight, widthInc, heightInc)
@@ -2978,36 +3002,29 @@ FixWindowConfiguration (ClientData *pCD, unsigned int *pWidth, unsigned int *pHe
  *  pCD = a pointer to the client window data
  *  pWidth, pHeight = pointers to the window size values
  *  widthInc, heightInc = window size increment values
- *  pWS->limitResize
+ *  pWS->limitResize 
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pWidth, pHeight = adjusted size values.
  *
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, unsigned int widthInc, unsigned int heightInc)
 {
-    int  deltaW;
-    int  deltaH;
+    register int  deltaW;
+    register int  deltaH;
     WmScreenData *pSD = pCD->pSD;
-
-    /*
-     * All occurances of maxHeight and maxWidth in this routing has been
-     * hacked to use maxHeightLimit and maxWidthLimit as the real max when
-     * maximumClientSize is set to 'horizontal' or 'vertical', since
-     * pCD->maxHeight and pCD->maxWidth is fiddle to on reconfiguration.
-     */
 
     if ((int) *pWidth < pCD->minWidth)
     {
 	*pWidth = pCD->minWidth;
     }
-    else if ((int) *pWidth > pCD->maxWidthLimit &&
-             pSD->limitResize &&
+    else if (*pWidth > pCD->maxWidthLimit &&
+             pSD->limitResize && 
 	     !(pCD->clientFlags & CLIENT_WM_CLIENTS))
     {
 	*pWidth = pCD->maxWidthLimit;
@@ -3017,8 +3034,8 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
     {
 	*pHeight = pCD->minHeight;
     }
-    else if ((int) *pHeight > pCD->maxHeightLimit &&
-             pSD->limitResize &&
+    else if (*pHeight > pCD->maxHeightLimit &&
+             pSD->limitResize && 
 	     !(pCD->clientFlags & CLIENT_WM_CLIENTS))
     {
 	*pHeight = pCD->maxHeightLimit;
@@ -3026,7 +3043,7 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
 
     if ((pCD->sizeFlags & P_ASPECT) &&
         *pWidth * pCD->maxAspect.y > *pHeight * pCD->maxAspect.x)
-    /*
+    /* 
      * Client aspect is too big.
      * Candidate height >= client height:
      *   Try to increase the client's height without violating bounds.
@@ -3036,9 +3053,9 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
      *   If this fails, use minimum width and try to increase its height.
      */
     {
-        if (((int) *pHeight >= pCD->clientHeight) ||
-            ((int) *pWidth > pCD->clientWidth))
-        /*
+        if ((*pHeight >= pCD->clientHeight) ||
+            (*pWidth > pCD->clientWidth))
+        /* 
          * Candidate height >= client height:
          *   Try to increase the client's height without violating bounds.
          *   If this fails, use maximum height and try to decrease its width.
@@ -3046,21 +3063,21 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
         {
             deltaH = makemult (*pWidth * pCD->maxAspect.y / pCD->maxAspect.x -
 		               *pHeight, heightInc);
-	    if ((int) *pHeight + deltaH <= pCD->maxHeightLimit ||
+	    if (*pHeight + deltaH <= pCD->maxHeightLimit ||
                 !pSD->limitResize ||
 		pCD->clientFlags & CLIENT_WM_CLIENTS)
 	    {
 	        *pHeight += deltaH;
 	    }
-	    else
+	    else 
 	    {
 	        *pHeight = pCD->maxHeightLimit;
-	        deltaW = makemult (*pWidth - *pHeight * pCD->maxAspect.x /
+	        deltaW = makemult (*pWidth - *pHeight * pCD->maxAspect.x / 
 			           pCD->maxAspect.y, widthInc);
-	        if ((int) *pWidth - deltaW >= pCD->minWidth)
+	        if (*pWidth - deltaW >= pCD->minWidth)
 	        {
 	            *pWidth -= deltaW;
-                }
+                }  
 		else
 		{
 	            *pWidth = pCD->minWidth;
@@ -3074,19 +3091,19 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
          *   If this fails, use minimum width and try to increase its height.
 	 */
 	{
-	    deltaW = makemult (*pWidth - *pHeight * pCD->maxAspect.x /
+	    deltaW = makemult (*pWidth - *pHeight * pCD->maxAspect.x / 
 			       pCD->maxAspect.y, widthInc);
 
-	    if ((int) *pWidth - deltaW >= pCD->minWidth)
+	    if (*pWidth - deltaW >= pCD->minWidth)
 	    {
 	        *pWidth -= deltaW;
-            }
+            }  
 	    else
 	    {
 	        *pWidth = pCD->minWidth;
-                deltaH = makemult (*pWidth * pCD->maxAspect.y /
+                deltaH = makemult (*pWidth * pCD->maxAspect.y / 
 				   pCD->maxAspect.x - *pHeight, heightInc);
-	        if ((int) *pHeight + deltaH <= pCD->maxHeightLimit ||
+	        if (*pHeight + deltaH <= pCD->maxHeightLimit ||
                      !pSD->limitResize ||
 	             pCD->clientFlags & CLIENT_WM_CLIENTS)
 	        {
@@ -3102,7 +3119,7 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
 
     else if ((pCD->sizeFlags & P_ASPECT) &&
              *pHeight * pCD->minAspect.x > *pWidth * pCD->minAspect.y)
-    /*
+    /* 
      * Client aspect is too small.
      * Candidate width >= client width:
      *   Try to increase the client's width without violating bounds.
@@ -3112,8 +3129,8 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
      *   If this fails, use minimum height and try to increase its width.
      */
     {
-        if (((int) *pWidth >= pCD->clientWidth) ||
-            ((int) *pHeight > pCD->clientHeight))
+        if ((*pWidth >= pCD->clientWidth) ||
+            (*pHeight > pCD->clientHeight))
         /*
          * Candidate width >= client width:
          *   Try to increase the client's width without violating bounds.
@@ -3122,7 +3139,7 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
 	{
             deltaW = makemult (*pHeight * pCD->minAspect.x / pCD->minAspect.y -
 			       *pWidth, widthInc);
-	    if ((int) *pWidth + deltaW <= pCD->maxWidthLimit ||
+	    if (*pWidth + deltaW <= pCD->maxWidthLimit ||
                 !pSD->limitResize ||
 	        pCD->clientFlags & CLIENT_WM_CLIENTS)
 	    {
@@ -3131,9 +3148,9 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
 	    else
 	    {
 	        *pWidth = pCD->maxWidthLimit;
-	        deltaH = makemult (*pHeight - *pWidth * pCD->minAspect.y /
-			           pCD->minAspect.x, heightInc);
-	        if ((int) *pHeight - deltaH >= pCD->minHeight)
+	        deltaH = makemult (*pHeight - *pWidth * pCD->minAspect.y / 
+			           pCD->minAspect.x, heightInc); 
+	        if (*pHeight - deltaH >= pCD->minHeight)
 	        {
 	            *pHeight -= deltaH;
                 }
@@ -3150,18 +3167,18 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
          *   If this fails, use minimum height and try to increase its width.
 	 */
 	{
-	    deltaH = makemult (*pHeight - *pWidth * pCD->minAspect.y /
-			       pCD->minAspect.x, heightInc);
-	    if ((int) *pHeight - deltaH >= pCD->minHeight)
+	    deltaH = makemult (*pHeight - *pWidth * pCD->minAspect.y / 
+			       pCD->minAspect.x, heightInc); 
+	    if (*pHeight - deltaH >= pCD->minHeight)
 	    {
 	        *pHeight -= deltaH;
             }
 	    else
 	    {
 	        *pHeight = pCD->minHeight;
-                deltaW = makemult (*pHeight * pCD->minAspect.x /
+                deltaW = makemult (*pHeight * pCD->minAspect.x / 
 				   pCD->minAspect.y - *pWidth, widthInc);
-	        if ((int) *pWidth + deltaW <= pCD->maxWidthLimit ||
+	        if (*pWidth + deltaW <= pCD->maxWidthLimit ||
                      !pSD->limitResize ||
 	             pCD->clientFlags & CLIENT_WM_CLIENTS)
 	        {
@@ -3177,7 +3194,7 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
 } /* END OF FUNCTION FixWindowSize */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindClientPlacement (pCD)
@@ -3194,14 +3211,14 @@ FixWindowSize (ClientData *pCD, unsigned int *pWidth, unsigned int *pHeight, uns
  *  ------
  *  pCD = pointer to client data (client window configuration fields)
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = changes to the client window configuration fields
- *
+ * 
  *************************************<->***********************************/
 
-void
+void 
 FindClientPlacement (ClientData *pCD)
 {
     static Boolean clientPlacementInitialized = False;
@@ -3219,6 +3236,10 @@ FindClientPlacement (ClientData *pCD)
     int borderWidth = 0;
     Boolean offScreenX;
     Boolean offScreenY;
+	XineramaScreenInfo xsi;
+	Boolean have_xinerama = False;
+	int scrOriginX = 0;
+	int scrOriginY = 0;
 
 
     if (!clientPlacementInitialized)
@@ -3242,8 +3263,30 @@ FindClientPlacement (ClientData *pCD)
 
     frameWidth = pCD->clientWidth + (2 * pCD->clientOffset.x);
     frameHeight = pCD->clientHeight + pCD->clientOffset.y + pCD->clientOffset.x;
-    screenWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
-    screenHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+	
+	switch(wmGD.xineramaScreenFocus) {
+		case XRS_FOCUS_POINTER:
+		have_xinerama = GetXineramaScreenFromPointer(&xsi);
+		break;
+		
+		case XRS_FOCUS_KEYBOARD:
+		have_xinerama = GetActiveXineramaScreen(&xsi);
+		break;
+		
+		case XRS_FOCUS_PRIMARY:
+		have_xinerama = GetPrimaryXineramaScreen(&xsi);
+		break;
+	}
+
+	if(have_xinerama) {
+		screenWidth = xsi.width;
+		screenHeight = xsi.height;
+		scrOriginX = xsi.x_org;
+		scrOriginY = xsi.y_org;
+	}else{
+		screenWidth = DisplayWidth (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+		screenHeight = DisplayHeight (DISPLAY, SCREEN_FOR_CLIENT(pCD));
+	}
 
     while (!placed)
     {
@@ -3334,8 +3377,8 @@ FindClientPlacement (ClientData *pCD)
      * The window has been placed, now update the placement information.
      */
 
-    pCD->clientX = clientPlacementX;
-    pCD->clientY = clientPlacementY;
+    pCD->clientX = clientPlacementX + scrOriginX;
+    pCD->clientY = clientPlacementY + scrOriginY;
     clientPlacementX += clientPlacementOffset;
 
     if (clientPlacementX >= screenWidth)
@@ -3361,7 +3404,7 @@ FindClientPlacement (ClientData *pCD)
 } /* END OF FUNCTION FindClientPlacement */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmGetWindowAttributes (window)
@@ -3378,7 +3421,7 @@ FindClientPlacement (ClientData *pCD)
  *  ------
  *  window = get attributes for window with this id
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  wmGD.attributesWindow = set to window that matches windowAttributes
@@ -3391,10 +3434,10 @@ FindClientPlacement (ClientData *pCD)
  *  The attributes in the global cache are (known) current only for a
  *  single pass through the wm event processing loop.  They (should be)
  *  regularly cleared.
- *
+ * 
  *************************************<->***********************************/
 
-Boolean
+Boolean 
 WmGetWindowAttributes (Window window)
 {
     if (wmGD.attributesWindow != window)
@@ -3416,7 +3459,7 @@ WmGetWindowAttributes (Window window)
 } /* END OF FUNCTION WmGetWindowAttributes */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetupClientIconWindow (pCD, window)
@@ -3434,7 +3477,7 @@ WmGetWindowAttributes (Window window)
  *
  *  window = client supplied icon window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = (iconWindow)
@@ -3443,7 +3486,7 @@ WmGetWindowAttributes (Window window)
  *
  *************************************<->***********************************/
 
-Boolean
+Boolean 
 SetupClientIconWindow (ClientData *pCD, Window window)
 {
     ClientData *pcd;
@@ -3455,7 +3498,7 @@ SetupClientIconWindow (ClientData *pCD, Window window)
      */
 
     if (!XFindContext (DISPLAY, window, wmGD.windowContextType,
-	                  (char **)&pcd))
+	     (XPointer*)&pcd))
     {
 	if (window == pCD->client)
 	{
@@ -3467,8 +3510,8 @@ SetupClientIconWindow (ClientData *pCD, Window window)
 	}
 
 	/*
-	 * The proposed icon window is already being managed.
-	 * Assume that we managed it by mistake. Unmanage the
+	 * The proposed icon window is already being managed. 
+	 * Assume that we managed it by mistake. Unmanage the 
 	 * window and use it as the icon window for this client.
 	 */
 
@@ -3487,7 +3530,7 @@ SetupClientIconWindow (ClientData *pCD, Window window)
 } /* END OF FUNCTION SetupClientIconWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessMwmHints (pCD)
@@ -3503,48 +3546,48 @@ SetupClientIconWindow (ClientData *pCD, Window window)
  *  ------
  *  pCD	= pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD	= may be changed.
  *
  *************************************<->***********************************/
 
-void
-ProcessMwmHints (ClientData *pCD)
+void ProcessMwmHints (ClientData *pCD, Boolean first_time)
 {
     PropMwmHints *pHints;
-
+	
+	ProcessEwmhWindowType(pCD);
 
     /*
      * Fix the client functions and decorations fields if they have
      * default resource values.
      */
+	if(first_time) {
+    	if (pCD->clientFunctions & WM_FUNC_DEFAULT)
+    	{
+		if (pCD->clientFlags & CLIENT_TRANSIENT)
+		{
+	    	pCD->clientFunctions = TRANSIENT_FUNCTIONS(pCD);
+		}
+		else
+		{
+	    	pCD->clientFunctions = WM_FUNC_ALL;
+		}
+    	}
 
-    if (pCD->clientFunctions & WM_FUNC_DEFAULT)
-    {
-	if (pCD->clientFlags & CLIENT_TRANSIENT)
-	{
-	    pCD->clientFunctions = TRANSIENT_FUNCTIONS(pCD);
+    	if (pCD->clientDecoration & WM_DECOR_DEFAULT)
+    	{
+		if (pCD->clientFlags & CLIENT_TRANSIENT)
+		{
+	    	pCD->clientDecoration = TRANSIENT_DECORATION(pCD);
+		}
+		else
+		{
+	    	pCD->clientDecoration = WM_DECOR_ALL;
+		}
+    	}
 	}
-	else
-	{
-	    pCD->clientFunctions = WM_FUNC_ALL;
-	}
-    }
-
-    if (pCD->clientDecoration & WM_DECOR_DEFAULT)
-    {
-	if (pCD->clientFlags & CLIENT_TRANSIENT)
-	{
-	    pCD->clientDecoration = TRANSIENT_DECORATION(pCD);
-	}
-	else
-	{
-	    pCD->clientDecoration = WM_DECOR_ALL;
-	}
-    }
-
 
     /*
      * Retrieve the _MWM_HINTS property if it exists.
@@ -3554,8 +3597,11 @@ ProcessMwmHints (ClientData *pCD)
 
     if ((pHints = GetMwmHints (pCD)) != NULL)
     {
+	
 	if (pHints->flags & MWM_HINTS_FUNCTIONS)
 	{
+		if(!first_time) pCD->clientFunctions = WM_FUNC_ALL;
+		
 	    if (pHints->functions & MWM_FUNC_ALL)
 	    {
 		/* client indicating inapplicable functions */
@@ -3571,6 +3617,8 @@ ProcessMwmHints (ClientData *pCD)
 
 	if (pHints->flags & MWM_HINTS_DECORATIONS)
 	{
+		if(!first_time) pCD->clientDecoration = WM_DECOR_ALL;
+
 	    if (pHints->decorations & MWM_DECOR_ALL)
 	    {
 		/* client indicating decorations to be removed */
@@ -3603,7 +3651,7 @@ ProcessMwmHints (ClientData *pCD)
 		(pHints->inputMode == MWM_INPUT_FULL_APPLICATION_MODAL) ||
 		((pHints->inputMode == MWM_INPUT_SYSTEM_MODAL) &&
 		 !wmGD.systemModalActive))
-
+		
 	    {
 	        pCD->inputMode = pHints->inputMode;
 
@@ -3640,6 +3688,16 @@ ProcessMwmHints (ClientData *pCD)
     }
 #endif /* NO_OL_COMPAT */
 
+    /* 
+     * If primary window can't move between workspaces, then
+     * secondary window shouldn't either.
+     */
+    if (pCD->transientLeader &&
+	!(pCD->transientLeader->wsmFunctions & WSM_FUNCTION_OCCUPY_WS))
+    {
+	pCD->wsmFunctions &= ~WSM_FUNCTION_OCCUPY_WS;
+    }
+
     /*
      * Fix up functions based on system modal settings.  System modal
      * windows and their descendents cannot be minimized.
@@ -3669,6 +3727,8 @@ ProcessMwmHints (ClientData *pCD)
     {
 	pCD->clientDecoration &= ~MWM_DECOR_MAXIMIZE;
     }
-
+    
     pCD->decor = pCD->clientDecoration;  /* !!! combine decor ... !!! */
+
+
 } /* END OF ProcessMwmHints */

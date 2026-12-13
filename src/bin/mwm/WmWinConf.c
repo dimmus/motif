@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,23 +20,17 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.2
-*/
+*/ 
 
 /*
  * Included Files:
  */
 #include "WmGlobal.h"	/* This should be the first include */
 #include <X11/X.h>
-#include <poll.h>
+#include <X11/XKBlib.h>
 
-#define XK_MISCELLANY
-#include <X11/keysymdef.h>
-
-
-#define MOVE_OUTLINE_WIDTH	2
+/* number of points to draw outline once */
+#define SEGS_PER_DRAW	(4*wmGD.outlineWidth)
 
 #define CONFIG_MASK (KeyPressMask|ButtonPressMask|\
 			 ButtonReleaseMask|PointerMotionMask)
@@ -48,14 +43,18 @@
 #define ResizeGrab	1
 #define MoveGrab	2
 
-/*
- * With freezeOnConfig off the server is not grabbed, so the XOR outline
- * is never left on the screen: it is drawn and erased repeatedly while
- * waiting for input.  These are the on and off times in milliseconds.
- */
 
-#define FLASH_ON_MS		30
-#define FLASH_OFF_MS		20
+/* Anchors */
+#define ANCHOR_NONE	0
+#define ANCHOR_NW	1
+#define ANCHOR_NE	2
+#define ANCHOR_SE	3
+#define ANCHOR_SW	4
+
+#ifndef ABS
+#define ABS(x) ((x)>0?(x):(-(x)))
+#endif /* ABS */
+
 
 /* mask for all buttons */
 #define ButtonMask	\
@@ -77,13 +76,16 @@
 #include "WmKeyFocus.h"
 #include "WmProtocol.h"
 #include "WmWinInfo.h"
+#include "WmWrkspace.h"
+#include "WmXinerama.h"
+#include "WmEwmh.h"
 
-
+static void UpdateAndDrawResize(ClientData *pcd);
 
 /*
  * Global Variables:
  *
- * These statics are set up at the initiation of a configuration
+ * These statics are set up at the initiation of a configuration 
  * operation and used for succeeding events.
  */
 
@@ -96,9 +98,13 @@ static int offsetY = 0;
 static int resizeX, resizeY;	/* root coords of UL corner of frame */
 static unsigned int resizeWidth, resizeHeight;	/* size of frame */
 static unsigned int resizeBigWidthInc, resizeBigHeightInc;
-static int startX, startY;
+static int startX, startY; 
 static unsigned int startWidth, startHeight;
 static unsigned int minWidth, minHeight, maxHeight, maxWidth;
+static int marqueeX, marqueeY;	/* root coords of UL corner of are */
+static long marqueeWidth, marqueeHeight;	/* size of area */
+static unsigned int marqueeAnchor;	/* id of anchor corner */
+static long marqueeWidth0, marqueeHeight0;	/* old size of area */
 
 static int opaqueMoveX = 0;    /* for cancel request on opaque moves */
 static int opaqueMoveY = 0;
@@ -113,7 +119,6 @@ static int moveLastPointerY= 0;
 
 static Boolean anyMotion = FALSE;
 static Boolean configGrab = FALSE;
-static Boolean grabServer = TRUE;
 
 Dimension clipWidth = 0;
 Dimension clipHeight = 0;
@@ -121,7 +126,7 @@ Position clipX = 0;
 Position clipY = 0;
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetClipDimensions (pcd, fromRoot)
@@ -135,7 +140,7 @@ Position clipY = 0;
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -167,13 +172,13 @@ void GetClipDimensions (ClientData *pCD, Boolean fromRoot)
     else
     {
 	clipX = tmpX;
-	clipY = tmpY;
-    }
+	clipY = tmpY;      
+    }			
 
 } /* END OF FUNCTION GetClipDimensions */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleClientFrameMove (pcd, pev)
@@ -189,7 +194,7 @@ void GetClipDimensions (ClientData *pCD, Boolean fromRoot)
  *  pcd		- pointer to client data
  *  pev		- pointer to event
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -231,14 +236,14 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 
     grab_win = GrabWin (pcd, pev);
 
-
+    
     if (pcd->pSD->useIconBox && P_ICON_BOX(pcd))
     {
 	GetClipDimensions (pcd, True);
     }
 
     moveDone = False;
-    while (!moveDone)
+    while (!moveDone) 
     {
 	tmpX = tmpY = 0;
 
@@ -246,25 +251,25 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 	    /* handle the event we were called with first */
 	    firstTime = False;
 	}
-	else
+	else 
 	{
 	    pev = &event;
-	    GetConfigEvent(DISPLAY, grab_win, CONFIG_MASK,
+	    GetConfigEvent(DISPLAY, grab_win, CONFIG_MASK, 
 		moveLastPointerX, moveLastPointerY, moveX, moveY,
 		moveWidth, moveHeight, &event);
 	}
 
-	if (pev->type == KeyPress)
+	if (pev->type == KeyPress) 
 	{
 	    keyMultiplier = 1;
-	    while (keyMultiplier <= big_inc &&
-		      XCheckIfEvent (DISPLAY, &KeyEvent, IsRepeatedKeyEvent,
+	    while (keyMultiplier <= big_inc && 
+		      XCheckIfEvent (DISPLAY, &KeyEvent, IsRepeatedKeyEvent, 
 		      (char *) pev))
 	    {
 		  keyMultiplier++;
 	    }
 
-	    keysym = WmKeycodeToKeysym (DISPLAY, pev->xkey.keycode);
+	    keysym = XkbKeycodeToKeysym (DISPLAY, pev->xkey.keycode, 0, 0);
 	    control = (pev->xkey.state & ControlMask) != 0;
 	    tmpX = tmpY = 0;
 
@@ -315,7 +320,7 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 		    moveX += tmpX;
 		    moveY += tmpY;
 		}
-		else
+		else 
 		{
 		    /*
 		     * make like motion event and move frame.
@@ -325,7 +330,7 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 		}
 	    }
 	}
-	else if (pev->type == ButtonRelease)
+	else if (pev->type == ButtonRelease) 
 	{
 	    /*
 	     *  Update (x,y) to the location of the button release
@@ -336,8 +341,8 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 	    CompleteFrameConfig (pcd, pev);
 	    moveDone = True;
 	}
-	else if (pev->type == MotionNotify)
-	{
+	else if (pev->type == MotionNotify) 
+	{	
 	    tmpX = pev->xmotion.x_root - moveLastPointerX;
 	    tmpY = pev->xmotion.y_root - moveLastPointerY;
 	    moveLastPointerX = pev->xmotion.x_root;
@@ -359,11 +364,11 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 	    {
 		MoveOutline(moveX, moveY, moveWidth, moveHeight);
 	    }
-
+	    
 	    if ( !wmGD.movingIcon &&
 		 (wmGD.showFeedback & WM_SHOW_FB_MOVE))
 	    {
-		DoFeedback (pcd, moveX, moveY, moveWidth, moveHeight,
+		DoFeedback (pcd, moveX, moveY, moveWidth, moveHeight, 
 			    (unsigned long) 0, FALSE /* no size checks */);
 	    }
 	}
@@ -372,7 +377,7 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
 } /* END OF FUNCTION HandleClientFrameMove */
 
 
-
+
 /*************************************<->*************************************
  *
  *  UpdateAndDrawResize ()
@@ -384,7 +389,7 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -392,17 +397,17 @@ void HandleClientFrameMove (ClientData *pcd, XEvent *pev)
  *  Comments:
  *  --------
  *************************************<->***********************************/
-static void UpdateAndDrawResize (ClientData *pcd)
+static void UpdateAndDrawResize(ClientData *pcd)
 {
     int tmpHeight, tmpWidth;
-
-    /*
-     * Handle a motion event or a keypress that's like a motion
+    
+    /* 
+     * Handle a motion event or a keypress that's like a motion 
      * event
      */
-
+    
     /* set height */
-
+    
     switch (wmGD.configPart) {
       case FRAME_RESIZE_NW:
       case FRAME_RESIZE_N:
@@ -413,7 +418,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	    resizeHeight = minHeight;
 	    resizeY = startY + startHeight - minHeight;
 	}
-	else if (pcd->pSD->limitResize
+	else if (pcd->pSD->limitResize 
 		 && (tmpHeight > (int) maxHeight)
 		 && (!(pcd->clientFlags & ICON_BOX)))
 	{
@@ -426,7 +431,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	    resizeY = pointerY;
 	}
 	break;
-
+	
       case FRAME_RESIZE_SW:
       case FRAME_RESIZE_S:
       case FRAME_RESIZE_SE:
@@ -436,7 +441,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	{
 	    resizeHeight = minHeight;
 	}
-	else if (pcd->pSD->limitResize
+	else if (pcd->pSD->limitResize 
 		 && (tmpHeight > (int) maxHeight)
 		 && (!(pcd->clientFlags & ICON_BOX)))
 	{
@@ -447,16 +452,16 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	    resizeHeight = (unsigned int) tmpHeight;
 	}
 	break;
-
+	
       default:
 	resizeY = startY;
 	resizeHeight = startHeight;
 	break;
-
+	
     }
-
+    
     /* set width */
-
+    
     switch (wmGD.configPart) {
       case FRAME_RESIZE_NW:
       case FRAME_RESIZE_W:
@@ -467,7 +472,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	    resizeWidth = minWidth;
 	    resizeX = startX + startWidth - minWidth;
 	}
-	else if (pcd->pSD->limitResize
+	else if (pcd->pSD->limitResize 
 		 && (tmpWidth > (int) maxWidth)
 		 && (!(pcd->clientFlags & ICON_BOX)))
 	{
@@ -480,7 +485,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	    resizeX = pointerX;
 	}
 	break;
-
+	
       case FRAME_RESIZE_NE:
       case FRAME_RESIZE_E:
       case FRAME_RESIZE_SE:
@@ -490,7 +495,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	{
 	    resizeWidth = minWidth;
 	}
-	else if (pcd->pSD->limitResize
+	else if (pcd->pSD->limitResize 
 		 && (tmpWidth > (int) maxWidth)
 		 && (!(pcd->clientFlags & ICON_BOX)))
 	{
@@ -501,14 +506,14 @@ static void UpdateAndDrawResize (ClientData *pcd)
 	    resizeWidth = (unsigned int) tmpWidth;
 	}
 	break;
-
+	
       default:
 	resizeX = startX;
 	resizeWidth = startWidth;
 	break;
     }
-
-    FixFrameValues (pcd, &resizeX, &resizeY, &resizeWidth,
+    
+    FixFrameValues (pcd, &resizeX, &resizeY, &resizeWidth, 
 		    &resizeHeight, TRUE /* do size checks */);
     MoveOutline (resizeX, resizeY, resizeWidth, resizeHeight);
     if (wmGD.showFeedback & WM_SHOW_FB_RESIZE)
@@ -518,7 +523,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  HandleClientFrameResize (pcd, pev)
@@ -534,7 +539,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
  *  pcd		- pointer to client data
  *  pev		- pointer to event
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -542,7 +547,7 @@ static void UpdateAndDrawResize (ClientData *pcd)
  *  Comments:
  *  --------
  *  o The window sizes refer to the frame, not the client window.
- *
+ * 
  *************************************<->***********************************/
 void HandleClientFrameResize (ClientData *pcd, XEvent *pev)
 {
@@ -569,13 +574,13 @@ void HandleClientFrameResize (ClientData *pcd, XEvent *pev)
     grab_win = GrabWin (pcd, pev);
 
     resizeDone = False;
-    while (!resizeDone)
+    while (!resizeDone) 
     {
 	if (!pev) 	/* first time through will already have event */
 	{
 	    pev = &event;
 
-	    GetConfigEvent(DISPLAY, grab_win, CONFIG_MASK,
+	    GetConfigEvent(DISPLAY, grab_win, CONFIG_MASK, 
 		pointerX, pointerY, resizeX, resizeY,
 		resizeWidth, resizeHeight, &event);
 	}
@@ -597,8 +602,8 @@ void HandleClientFrameResize (ClientData *pcd, XEvent *pev)
 	}
 	else if (pev->type == KeyPress) {
 
-	    /*
-	     * Handle key event.
+	    /* 
+	     * Handle key event. 
 	     */
 	    resizeDone = HandleResizeKeyPress (pcd, pev);
 	}
@@ -631,7 +636,7 @@ void HandleClientFrameResize (ClientData *pcd, XEvent *pev)
 } /* END OF FUNCTION HandleClientFrameResize */
 
 
-
+
 /*************************************<->*************************************
  *
  *  HandleResizeKeyPress (pcd, pev)
@@ -647,37 +652,37 @@ void HandleClientFrameResize (ClientData *pcd, XEvent *pev)
  *  pcd 	- pointer to client data
  *  pev		- pointer to event
  *
- *
+ * 
  *  Outputs:
  *  -------
- *  Return	- True if this event completes (or cancels) resizing
- *
+ *  Return	- True if this event completes (or cancels) resizing 
+ * 
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 {
     KeySym keysym;
     Boolean control;
-    int warpX, warpY, currentX = 0, currentY = 0, newX, newY;
+    int warpX, warpY, currentX, currentY, newX, newY;
     int junk, keyMult;
     Window junk_win;
     XEvent KeyEvent;
 
     /*
-     * Compress repeated keys
+     * Compress repeated keys 
      */
     keyMult = 1;
-    while (keyMult <= 10 &&
-	      XCheckIfEvent (DISPLAY, &KeyEvent, IsRepeatedKeyEvent,
+    while (keyMult <= 10 && 
+	      XCheckIfEvent (DISPLAY, &KeyEvent, IsRepeatedKeyEvent, 
 	      (char *) pev))
     {
 	  keyMult++;
     }
 
-    keysym = WmKeycodeToKeysym (DISPLAY, pev->xkey.keycode);
+    keysym = XkbKeycodeToKeysym (DISPLAY, pev->xkey.keycode, 0, 0);
     control = (pev->xkey.state & ControlMask) != 0;
 
     switch (keysym) {
@@ -687,16 +692,16 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		    wmGD.configPart = FRAME_RESIZE_W;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    warpY = resizeY + resizeHeight/2;
-		    warpX = resizeX + ((control) ?
-					  (-(int)resizeBigWidthInc) :
+		    warpX = resizeX + ((control) ? 
+					  (-resizeBigWidthInc) : 
 					  (-pcd->widthInc));
 		    break;
 
 		case FRAME_RESIZE_N:
 		    wmGD.configPart = FRAME_RESIZE_NW;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
-		    warpX = resizeX + ((control) ?
-					  (-(int)resizeBigWidthInc) :
+		    warpX = resizeX + ((control) ? 
+					  (-resizeBigWidthInc) : 
 					  (-pcd->widthInc));
 		    warpY = pointerY;
 		    break;
@@ -704,15 +709,15 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		case FRAME_RESIZE_S:
 		    wmGD.configPart = FRAME_RESIZE_SW;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
-		    warpX = resizeX + ((control) ?
-					  (-(int)resizeBigWidthInc) :
+		    warpX = resizeX + ((control) ? 
+					  (-resizeBigWidthInc) : 
 					  (-pcd->widthInc));
 		    warpY = pointerY;
 		    break;
-
+		
 		default:
-		    warpX = pointerX + ((control) ?
-					(-(int)resizeBigWidthInc * keyMult) :
+		    warpX = pointerX + ((control) ? 
+					(-resizeBigWidthInc * keyMult) : 
 					(-pcd->widthInc * keyMult));
 		    warpY = pointerY;
 		    break;
@@ -724,8 +729,8 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		case FRAME_NONE:
 		    wmGD.configPart = FRAME_RESIZE_N;
 		    warpX = resizeX + resizeWidth/2;
-		    warpY = resizeY + ((control) ?
-					  (-(int)resizeBigHeightInc) :
+		    warpY = resizeY + ((control) ? 
+					  (-resizeBigHeightInc) : 
 					  (-pcd->heightInc));
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    break;
@@ -734,8 +739,8 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		    wmGD.configPart = FRAME_RESIZE_NW;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    warpX = pointerX;
-		    warpY = resizeY + ((control) ?
-					  (-(int)resizeBigHeightInc) :
+		    warpY = resizeY + ((control) ? 
+					  (-resizeBigHeightInc) : 
 					  (-pcd->heightInc));
 		    break;
 
@@ -743,15 +748,15 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		    wmGD.configPart = FRAME_RESIZE_NE;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    warpX = pointerX;
-		    warpY = resizeY + ((control) ?
-					      (-(int)resizeBigHeightInc) :
+		    warpY = resizeY + ((control) ? 
+					      (-resizeBigHeightInc) : 
 					      (-pcd->heightInc));
 		    break;
 
-		default:
+		default: 
 		    warpX = pointerX;
-		    warpY = pointerY + ((control) ?
-					(-(int)resizeBigHeightInc * keyMult) :
+		    warpY = pointerY + ((control) ? 
+					(-resizeBigHeightInc * keyMult) : 
 					(-pcd->heightInc * keyMult));
 		    break;
 	    }
@@ -762,8 +767,8 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		case FRAME_NONE:
 		    wmGD.configPart = FRAME_RESIZE_E;
 		    warpY = resizeY + resizeHeight/2;
-		    warpX = resizeX + resizeWidth - 1 +
-			       ((control) ? (int)resizeBigWidthInc :
+		    warpX = resizeX + resizeWidth - 1 + 
+			       ((control) ? resizeBigWidthInc : 
 					    pcd->widthInc);
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    break;
@@ -771,8 +776,8 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		case FRAME_RESIZE_N:
 		    wmGD.configPart = FRAME_RESIZE_NE;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
-		    warpX = resizeX + resizeWidth - 1 +
-			       ((control) ? (int)resizeBigWidthInc :
+		    warpX = resizeX + resizeWidth - 1 + 
+			       ((control) ? resizeBigWidthInc : 
 					    pcd->widthInc);
 		    warpY = pointerY;
 		    break;
@@ -780,15 +785,15 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		case FRAME_RESIZE_S:
 		    wmGD.configPart = FRAME_RESIZE_SE;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
-		    warpX = resizeX + resizeWidth - 1 +
-			       ((control) ? (int)resizeBigWidthInc :
+		    warpX = resizeX + resizeWidth - 1 + 
+			       ((control) ? resizeBigWidthInc : 
 					    pcd->widthInc);
 		    warpY = pointerY;
 		    break;
 
 		default:
-		    warpX = pointerX + ((control) ?
-				 	((int)resizeBigWidthInc * keyMult) :
+		    warpX = pointerX + ((control) ? 
+				 	(resizeBigWidthInc * keyMult) : 
 				  	(pcd->widthInc * keyMult));
 		    warpY = pointerY;
 		    break;
@@ -800,8 +805,8 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		case FRAME_NONE:
 		    wmGD.configPart = FRAME_RESIZE_S;
 		    warpX = resizeX + resizeWidth/2;
-		    warpY = resizeY + resizeHeight - 1 +
-			       ((control) ? (int)resizeBigHeightInc :
+		    warpY = resizeY + resizeHeight - 1 + 
+			       ((control) ? resizeBigHeightInc : 
 					    pcd->heightInc);
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    break;
@@ -810,8 +815,8 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		    wmGD.configPart = FRAME_RESIZE_SE;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    warpX = pointerX;
-		    warpY = resizeY + resizeHeight - 1 +
-			       ((control) ? (int)resizeBigHeightInc :
+		    warpY = resizeY + resizeHeight - 1 + 
+			       ((control) ? resizeBigHeightInc : 
 					    pcd->heightInc);
 		    break;
 
@@ -819,15 +824,15 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 		    wmGD.configPart = FRAME_RESIZE_SW;
 		    ReGrabPointer(pcd->clientFrameWin, pev->xkey.time);
 		    warpX = pointerX;
-		    warpY = resizeY + resizeHeight - 1 +
-			       ((control) ? (int)resizeBigHeightInc :
+		    warpY = resizeY + resizeHeight - 1 + 
+			       ((control) ? resizeBigHeightInc : 
 					    pcd->heightInc);
 		    break;
 
 		default:
 		    warpX = pointerX;
-		    warpY = pointerY + ((control) ?
-					((int)resizeBigHeightInc * keyMult) :
+		    warpY = pointerY + ((control) ? 
+					(resizeBigHeightInc * keyMult) : 
 					(pcd->heightInc * keyMult));
 		    break;
 	    }
@@ -859,11 +864,11 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
     /*
      * Don't query pointer if enable warp is off.
      */
-    if (!wmGD.enableWarp ||
+    if (wmGD.enableWarp &&
 	XQueryPointer (DISPLAY, ROOT_FOR_CLIENT(pcd), &junk_win, &junk_win,
 	       &currentX, &currentY, &junk, &junk, (unsigned int *)&junk))
     {
-	if ( (warpX != currentX) || (warpY != currentY) )
+	if ( (warpX != currentX) || (warpY != currentY) ) 
 	{
 	    SetPointerPosition (warpX, warpY, &newX, &newY);
 	    return (False);
@@ -873,7 +878,7 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
 
 } /* END OF FUNCTION HandleResizeKeyPress */
 
-
+
 /*************************************<->*************************************
  *
  *  DoFeedback (pcd, x, y, width, height, newStyle, resizing)
@@ -889,12 +894,12 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
  *  pcd		- pointer to client data
  *  x		-
  *  y		-
- *  width	-
+ *  width	- 
  *  height	-
- *  newStyle	- style flags.
+ *  newStyle	- style flags. 
  *  resizing    - check size constraints iff TRUE
- *
- *
+ *  
+ * 
  *  Outputs:
  *  -------
  *
@@ -906,30 +911,24 @@ Boolean HandleResizeKeyPress (ClientData *pcd, XEvent *pev)
  *    desired style should be popped up. If newStyle is zero, then it
  *    is assumed that the feedback window is already up and the values
  *    passed in are updates.
- *
+ * 
  *************************************<->***********************************/
 void DoFeedback (ClientData *pcd, int x, int y, unsigned int width, unsigned int height, unsigned long newStyle, Boolean resizing)
 {
-    int cx = x;
-    int cy = y;
     unsigned int cwidth, cheight;
-
-    /* compute client window coordinates from frame coordinates */
-    FrameToClient (pcd, &cx, &cy, &width, &height);
-
-    /* use frame (not client) position if user wishes it */
-    if (wmGD.positionIsFrame) {
-	cx = x;
-	cy = y;
-    }
-
+	unsigned int decor_x = pcd->clientOffset.x * 2;
+	unsigned int decor_y = pcd->clientOffset.y + pcd->clientOffset.x * 2;
     /* If resizing, make sure configuration is valid. */
     if (resizing)
     {
         FixWindowConfiguration (pcd, &width, &height,
-				 (unsigned int) pcd->widthInc,
+				 (unsigned int) pcd->widthInc, 
 				 (unsigned int) pcd->heightInc);
     }
+	
+	/* Show client window (rather than frame) size if increment is specified */
+	if(pcd->widthInc > 1 && width >= decor_x) width -= decor_x;
+	if(pcd->heightInc > 1 && height >= decor_y) height -= decor_y;
 
     /*
      * Put size in client specific units.  Do not include base into calculations
@@ -941,15 +940,15 @@ void DoFeedback (ClientData *pcd, int x, int y, unsigned int width, unsigned int
 		/ pcd->heightInc;
 
     if (newStyle) {
-	ShowFeedbackWindow (pcd->pSD, cx, cy, cwidth, cheight, newStyle);
+	ShowFeedbackWindow (pcd->pSD, x, y, cwidth, cheight, newStyle);
     }
     else {
-	UpdateFeedbackInfo (pcd->pSD, cx, cy, cwidth, cheight);
+	UpdateFeedbackInfo (pcd->pSD, x, y, cwidth, cheight);
     }
 } /* END OF FUNCTION DoFeedback  */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckVisualPlace
@@ -965,14 +964,14 @@ void DoFeedback (ClientData *pcd, int x, int y, unsigned int width, unsigned int
  *  pcd		- pointer to client data
 
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 Boolean CheckVisualPlace (ClientData *pCD, int tmpX, int tmpY)
@@ -981,49 +980,49 @@ Boolean CheckVisualPlace (ClientData *pCD, int tmpX, int tmpY)
     Window child;
     int newX;
     int newY;
-
+    
     GetClipDimensions(pCD, True);
 
 
-    /*
+    /* 
      * Get root coordinates of X and Y for icon.
      * We use root coordinates of clip window since clipX and
      * clipY are not 0, but the icon X and Y may be 0 in
      * local coordinates
      */
-
+     
     XTranslateCoordinates(DISPLAY, XtWindow(P_ICON_BOX(pCD)->bBoardWidget),
     			  ROOT_FOR_CLIENT(pCD), tmpX, tmpY,
 			  &newX, &newY, &child);
 
 
-    if (newX < clipX)
+    if (newX < clipX) 
     {
         return(False);
     }
-    if (newY < clipY)
+    if (newY < clipY) 
     {
         return(False);
     }
 
 
-    if (((int)newX) > ((int)clipX +
-    	(int)clipWidth - ((int)ICON_WIDTH(pCD))))
+    if (((int)newX) > ((int)clipX + 
+    	(int)clipWidth - ((int)ICON_WIDTH(pCD)))) 
     {
         return(False);
     }
-    if (((int)newY) > ((int)clipY +
+    if (((int)newY) > ((int)clipY + 
     	(int)clipHeight - ((int)ICON_HEIGHT(pCD))))
     {
         return(False);
     }
-
+    
     return (rval);
-
+ 
 } /* END OF FUNCTION CheckVisualPlace */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CompleteFrameConfig (pcd, pev)
@@ -1039,7 +1038,7 @@ Boolean CheckVisualPlace (ClientData *pCD, int tmpX, int tmpY)
  *  pcd		- pointer to client data
  *  pev		- pointer to event
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -1048,25 +1047,24 @@ Boolean CheckVisualPlace (ClientData *pCD, int tmpX, int tmpY)
  *  --------
  *  o This routine assumes that it is called in response to a button release
  *    event.
- *
+ * 
  *************************************<->***********************************/
 void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 {
     unsigned int tmpWidth, tmpHeight;
     int tmpX, tmpY;
     Boolean inIconBox;
-
-
+    
+    
     if (wmGD.configAction == RESIZE_CLIENT) {
 	/* release the grabs */
 	UndoGrabs();
 
 	/*
 	 * Honor the implied constrained anchor points on the window
-	 * so that the resize doesn't cause the window to move
+	 * so that the resize doesn't cause the window to move 
 	 * unexpectedly.
 	 */
-
 
 	tmpX = resizeX;
 	tmpY = resizeY;
@@ -1078,14 +1076,14 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 	tmpHeight = resizeHeight;
 
 	FixWindowConfiguration (pcd, &tmpWidth, &tmpHeight,
-				     (unsigned int) pcd->widthInc,
+				     (unsigned int) pcd->widthInc, 
 				     (unsigned int) pcd->heightInc);
 
         AdjustPos (&resizeX, &resizeY,
 		   resizeWidth, resizeHeight, tmpWidth, tmpHeight);
 
 	/* reconfigure the window(s) */
-	ProcessNewConfiguration (pcd, resizeX, resizeY,
+	ProcessNewConfiguration (pcd, resizeX, resizeY, 
 				 resizeWidth, resizeHeight, FALSE);
 
     }
@@ -1096,7 +1094,7 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 
 	/* make sure title bar is popped out */
 	if ((wmGD.configAction == MOVE_CLIENT) &&
-	    (wmGD.gadgetClient == pcd) &&
+	    (wmGD.gadgetClient == pcd) && 
 	    (wmGD.gadgetDepressed == FRAME_TITLE))
 	{
 	    PopGadgetOut (pcd, FRAME_TITLE);
@@ -1115,41 +1113,46 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 		int centerX;
 		int centerY;
 		int place;
-		IconPlacementData *pIPD;
+		IconPlacementData *pcdIPD, *pIPD, *pIPDnew;
 
-		/*
-		 * Get correct icon placement data
-		 */
-		if (inIconBox)
+		/* Current icon placement data */
+		pcdIPD = pcd->pWsList[pcd->currentWsc].IPData;
+
+		/* Get new icon placement data */
+		if (inIconBox) 
 		{
-		    pIPD = &P_ICON_BOX(pcd)->IPD;
+		    pIPDnew = pIPD = &P_ICON_BOX(pcd)->IPD;
 		    moveX -= moveIBbbX;
 		    moveY -= moveIBbbY;
 		}
 		else
 		{
-		    pIPD = &(ACTIVE_WS->IPData);
+			WmWorkspaceData *cwsd = GetWorkspaceData(
+				pcd->pSD, pcd->pWsList[pcd->currentWsc].wsID);
+
+			pIPDnew = PositionToPlacementData(cwsd, moveX, moveY);
+		    pIPD = pcdIPD ?	pcdIPD : pIPDnew;
 		}
 
-                /*
+        /*
 		 * Check to make sure that there is an unoccupied place
 		 * where the icon is being moved to:
 		 */
 
 		centerX = moveX + ICON_WIDTH(pcd) / 2;
 		centerY = moveY + ICON_HEIGHT(pcd) / 2;
-		place = CvtIconPositionToPlace (pIPD, centerX, centerY);
+		place = CvtIconPositionToPlace (pIPDnew, centerX, centerY);
 
-		if (place != ICON_PLACE(pcd))
+		if ( (pcdIPD != pIPDnew) || (place != ICON_PLACE(pcd)) )
 		{
-		    if (pIPD->placeList[place].pCD)
+		    if (pIPDnew->placeList[place].pCD)
 		    {
 			/*
 			 * Primary place occupied, try to find an unoccupied
 			 * place in the proximity.
 			 */
 
-			place = FindIconPlace (pcd, pIPD, centerX, centerY);
+			place = FindIconPlace (pcd, pIPDnew, centerX, centerY);
 			if (place == NO_ICON_PLACE)
 			{
 			    /*
@@ -1164,10 +1167,10 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 				 * Replace icon into same place - as if it
 				 * didn't move.
 				 */
-
+				
 				XMoveWindow (DISPLAY, ICON_FRAME_WIN(pcd),
 					     ICON_X(pcd), ICON_Y(pcd));
-				if ((ICON_DECORATION(pcd) &
+				if ((ICON_DECORATION(pcd) & 
 				     ICON_ACTIVE_LABEL_PART) &&
 				    (wmGD.keyboardFocus == pcd))
 				{
@@ -1178,21 +1181,21 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 			}
 		    }
 		    if ((place != NO_ICON_PLACE) &&
-			(place != ICON_PLACE(pcd)))
+				((pcdIPD != pIPDnew) || (place != ICON_PLACE(pcd))) )
 		    {
 			if (inIconBox)
 			{
-			    CvtIconPlaceToPosition (pIPD, place,
-			    			&tmpX, &tmpY);
-	    		    if( (CheckIconBoxSize (P_ICON_BOX(pcd))) &&
-				(CheckVisualPlace(pcd, tmpX, tmpY)))
+			    CvtIconPlaceToPosition (pIPD, place, &tmpX, &tmpY);
+
+    		    if( (CheckIconBoxSize (P_ICON_BOX(pcd))) &&
+					(CheckVisualPlace(pcd, tmpX, tmpY)))
 			    {
 				/*
 				 * Move the icon to the new place.
 				 */
 
-				MoveIconInfo (pIPD, ICON_PLACE(pcd), place);
-				CvtIconPlaceToPosition (pIPD, place,
+				MoveIconInfo (pIPD, ICON_PLACE(pcd), pIPD, place);
+				CvtIconPlaceToPosition (pIPD, place, 
 						&ICON_X(pcd), &ICON_Y(pcd));
 
 
@@ -1212,40 +1215,38 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 				F_Beep (NULL, pcd, (XEvent *)NULL);
 			    }
 			}
-			else
+			else /* not in icon box */
 			{
 			    /*
 			     * Move the icon to the new place.
 			     */
-			    MoveIconInfo (pIPD, ICON_PLACE(pcd), place);
-			    CvtIconPlaceToPosition (pIPD, place, &ICON_X(pcd),
+			    MoveIconInfo (pIPD, ICON_PLACE(pcd), pIPDnew, place);
+			    CvtIconPlaceToPosition (pIPDnew, place, &ICON_X(pcd), 
 						    &ICON_Y(pcd));
 
-			    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pcd),
+			    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pcd), 
 					 ICON_X(pcd), ICON_Y(pcd));
 
-			    if (pcd->pSD->moveOpaque &&
-				(ICON_DECORATION(pcd) &
-				 ICON_ACTIVE_LABEL_PART) &&
-				(wmGD.keyboardFocus == pcd))
+			    if (pcd->pSD->moveOpaque && (ICON_DECORATION(pcd) & 
+					ICON_ACTIVE_LABEL_PART) && (wmGD.keyboardFocus == pcd))
 			    {
 				MoveActiveIconText(pcd);
 				ShowActiveIconText(pcd);
 			    }
+				
+				pcd->pWsList[pcd->currentWsc].IPData = pIPDnew;
 			}
 		    }
 		}
 		else if (pcd->pSD->moveOpaque && !inIconBox)
-                {
+            {
 		    /*
 		     * Replace icon into same place - as if it
 		     * didn't move.
 		     */
-		    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pcd),
-				 ICON_X(pcd), ICON_Y(pcd));
-		    if ((ICON_DECORATION(pcd) &
-			 ICON_ACTIVE_LABEL_PART) &&
-			(wmGD.keyboardFocus == pcd))
+		    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pcd),ICON_X(pcd), ICON_Y(pcd));
+		    if ((ICON_DECORATION(pcd) & ICON_ACTIVE_LABEL_PART) &&
+					(wmGD.keyboardFocus == pcd))
 		    {
 			MoveActiveIconText(pcd);
 			ShowActiveIconText(pcd);
@@ -1266,21 +1267,30 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
 	}
 	else {	/* assume normal window frame */
 	    /* reconfigure the window(s) */
-	    ProcessNewConfiguration (pcd,
+	    ProcessNewConfiguration (pcd, 
 				     moveX,
 				     moveY,
-				     (unsigned int)
+				     (unsigned int) 
 					 (moveWidth - 2*offsetX),
-				     (unsigned int)
+				     (unsigned int) 
 					 (moveHeight - offsetX - offsetY),
 				     FALSE);
 	}
     }
 
+    else if (wmGD.configAction == MARQUEE_SELECT)
+    {
+	UndoGrabs();
+
+#ifdef DESKTOP
+	SendMarqueeSelectionNotification((pcd ? pcd->pSD : ACTIVE_PSD),
+		WM_MARQUEE_SELECT_END, marqueeX, marqueeY, marqueeWidth, marqueeHeight);
+#endif /* DESKTOP */
+    }
+
     /*
      * Clear configuration flags and data.
      */
-
     wmGD.configAction = NO_ACTION;
     wmGD.configPart = FRAME_NONE;
     wmGD.configSet = False;
@@ -1288,17 +1298,20 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
     anyMotion = FALSE;
     wmGD.movingIcon = FALSE;
 
+    if (pcd)
+    {
     /* hide the move/resize config data */
     HideFeedbackWindow(pcd->pSD);
 
     /*
      * Set the focus back to something reasonable
      */
-    RepairFocus ();
+    RepairFocus ();	
+    }
 
 } /* END OF FUNCTION CompleteFrameConfig */
 
-
+
 /*************************************<->*************************************
  *
  *  MoveOpaque (pcd, x, y, width, height)
@@ -1316,7 +1329,7 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
  *  y		- y coordinate (on root)
  *  width	- pixel width of frame
  *  height	- pixel height of frame
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -1324,7 +1337,7 @@ void CompleteFrameConfig (ClientData *pcd, XEvent *pev)
  *  Comments:
  *  --------
  *  o use MoveOutline() for icons in an icon box.
- *
+ *  
  *************************************<->***********************************/
 void MoveOpaque (ClientData *pcd, int x, int y,
 		 unsigned int width, unsigned int height)
@@ -1339,8 +1352,8 @@ void MoveOpaque (ClientData *pcd, int x, int y,
 	    /*
 	     * For now just fall back to move outline when the
 	     * icon is in the icon box
-	     */
-
+	     */   
+	    
 	    MoveOutline (x, y, width, height);
 	}
 	else
@@ -1352,64 +1365,13 @@ void MoveOpaque (ClientData *pcd, int x, int y,
     {
 	/* This is a window */
 	XMoveWindow (DISPLAY, pcd->clientFrameWin, x, y);
-
+	
     }
-
+    
     /* cleanup exposed frame parts */
     PullExposureEvents ();
-
+    
 } /* END OF FUNCTION MoveOpaque */
-
-
-
-/* thickness of outline */
-#define OUTLINE_WIDTH	2
-
-/* number of points to draw outline once */
-#define SEGS_PER_DRAW	(4*OUTLINE_WIDTH)
-
-/* number of points to flash outline (draw then erase) */
-#define SEGS_PER_FLASH	(2*SEGS_PER_DRAW)
-
-
-/*************************************<->*************************************
- *
- *  DrawSegments (dpy, win, gc, outline, nsegs)
- *
- *  Description:
- *  -----------
- *  Draw segments using either using normal X or using the ALLPLANES
- *  extension, depending on #ifdef ALLPLANES and whether the server actually
- *  supports the extension.  This is a thin wrapper around the Xlib
- *  XDrawSegments() call.
- *
- *  Inputs:
- *  ------
- *  dpy		- the X display
- *  win		- the window on which to draw
- *  gc		- the gc to use, typically whose function is GXxor
- *  outline	- array of segments
- *  nsegs	- number of segments in the outline array
- *
- *  Outputs:
- *  -------
- *  (none)
- *
- *  Comments:
- *  --------
- *  Note: no GC is used when drawing with the ALLPLANES extension;
- *  therefore, the GC parameter is ignored in that case.
- *
- *************************************<->***********************************/
-
-
-static void
-DrawSegments (Display *dpy, Window win, GC gc, XSegment *outline, int nsegs)
-{
-
-	    XDrawSegments(dpy, win, gc, outline, nsegs);
-} /* END OF FUNCTION  DrawSegments */
-
 
 /*************************************<->*************************************
  *
@@ -1427,38 +1389,124 @@ DrawSegments (Display *dpy, Window win, GC gc, XSegment *outline, int nsegs)
  *  y		- y coordinate (on root)
  *  width	- pixel width of frame
  *  height	- pixel height of frame
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *  o get display, root window ID, and xorGC out of global data.
- *
+ *  o get display, root window ID, and xorGC out of global data.  
+ * 
  *************************************<->***********************************/
 void MoveOutline (int x, int y, unsigned int width, unsigned int height)
 {
-    if (wmGD.freezeOnConfig)
-    {
-	DrawOutline (x, y, width, height);
-    }
-    else
-    {
-	FlashOutline(x, y, width, height);
-    }
+    if (wmGD.useWindowOutline)
+		WindowOutline(x,y,width,height);    
+	else
+		DrawOutline (x, y, width, height);
+
 } /* END OF FUNCTION  MoveOutline */
-
-
 
 /*************************************<->*************************************
  *
- *  FlashOutline ()
+ *  CreateOutlineWindows (pSD)
  *
  *
  *  Description:
  *  -----------
- *  flash a window outline on the root window.
+ *  create the outline windows
+ *
+ *
+ *  Inputs:
+ *  ------
+ * 
+ *  Outputs:
+ *  -------
+ *
+ *  Comments:
+ *  --------
+ *  variables are affected:
+ *      woN
+ *      woS
+ *      woE
+ *      woW
+ * 
+ *************************************<->***********************************/
+static void 
+CreateOutlineWindows (WmScreenData *pSD)
+{
+    XSetWindowAttributes xswa;
+    unsigned int xswamask;
+    int x, y, width, height;
+
+
+    x = -10;
+    y = -10;
+    width = wmGD.outlineWidth;
+    height = wmGD.outlineWidth;
+
+    xswa.override_redirect = True;    
+    xswa.backing_store = NotUseful;
+    xswa.save_under = True;
+    xswa.background_pixmap = XmGetPixmap(
+				XtScreen(pSD->screenTopLevelW),
+				"50_foreground", 
+				pSD->clientAppearance.activeTopShadowColor,
+				pSD->clientAppearance.activeBackground);
+
+    xswamask = (CWOverrideRedirect | 
+		CWBackingStore | 
+		CWBackPixmap |
+		CWSaveUnder);
+    
+    pSD->woN = XCreateWindow(DISPLAY, pSD->rootWindow, 
+		       x, y, width, height,
+		       0, 
+		       XDefaultDepth(DISPLAY,pSD->screen), 
+		       CopyFromParent,
+		       CopyFromParent, 
+		       xswamask, 
+		       &xswa);
+
+    pSD->woS = XCreateWindow(DISPLAY, pSD->rootWindow, 
+		       x, y, width, height,
+		       0, 
+		       XDefaultDepth(DISPLAY,pSD->screen), 
+		       CopyFromParent,
+		       CopyFromParent, 
+		       xswamask, 
+		       &xswa);
+
+    pSD->woE = XCreateWindow(DISPLAY, pSD->rootWindow, 
+		       x, y, width, height,
+		       0, 
+		       XDefaultDepth(DISPLAY,pSD->screen), 
+		       CopyFromParent,
+		       CopyFromParent, 
+		       xswamask, 
+		       &xswa);
+
+    pSD->woW = XCreateWindow(DISPLAY, pSD->rootWindow, 
+		       x, y, width, height,
+		       0, 
+		       XDefaultDepth(DISPLAY,pSD->screen), 
+		       CopyFromParent,
+		       CopyFromParent, 
+		       xswamask, 
+		       &xswa);
+
+} /* END OF FUNCTION  CreateOutlineWindows */
+
+
+/*************************************<->*************************************
+ *
+ *  WindowOutline ()
+ *
+ *
+ *  Description:
+ *  -----------
+ *  show an outline on the root window using windows.
  *
  *
  *  Inputs:
@@ -1467,109 +1515,98 @@ void MoveOutline (int x, int y, unsigned int width, unsigned int height)
  *  y		- y coordinate (on root)
  *  width	- pixel width of frame
  *  height	- pixel height of frame
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *  o get display, root window ID, and xorGC out of global data.
- *  o draw on root and erase "atomically"
- *  o GetConfigEvent keeps flashing the outline while it waits for input.
- *
+ *  Always unmap during move/resize of outline windows to let saveunder
+ *  stuff work. HP server's toss saveunder stuff for windows that
+ *  configure themselves while mapped.
+ * 
  *************************************<->***********************************/
-void FlashOutline (int x, int y, unsigned int width, unsigned int height)
+void WindowOutline (int x, int y, unsigned int width, unsigned int height)
 {
-    static XSegment  outline[SEGS_PER_FLASH];
+    static int  lastOutlineX = 0;
+    static int  lastOutlineY = 0;
+    static int  lastOutlineWidth = 0;
+    static int  lastOutlineHeight = 0;
+    WmScreenData *pSD = ACTIVE_PSD;
+    int iX, iY;
+    int iW, iH;
 
-    /*
-     * Do nothing if no box to draw
-     */
-    if (x == 0 && y == 0 &&
-	width == 0 && height == 0)
-	return;
-
-    /*
-     * Draw outline an even number of times (draw then erase)
-     */
-    SetOutline (outline, x, y, width, height, OUTLINE_WIDTH);
-    memcpy ( (char *) &outline[SEGS_PER_DRAW], (char *) &outline[0],
-	SEGS_PER_DRAW*sizeof(XSegment));
-
-    DrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
-			outline, SEGS_PER_FLASH);
-    XFlush(DISPLAY);
-
-} /* END OF FUNCTION  FlashOutline */
-
-
-
-/*************************************<->*************************************
- *
- *  WaitForConfigEvent (display, window, mask, x, y, width, height, pev)
- *
- *
- *  Description:
- *  -----------
- *  Block until an event matching mask arrives for window.  If an outline
- *  is given, flash it (draw, wait, erase, wait) while waiting, so that it
- *  is visible but never left on the screen when we return.
- *
- *
- *  Inputs:
- *  ------
- *  display	- pointer to display
- *  window	- window to get event relative to
- *  mask	- event mask - acceptable events to return
- *  x, y, width, height - outline to flash, or all zero for none
- *
- *  Outputs:
- *  -------
- *  *pev	- event returned.
- *
- *************************************<->***********************************/
-static void
-WaitForConfigEvent (Display *display, Window window, unsigned long mask,
-		    int x, int y, unsigned int width, unsigned int height,
-		    XEvent *pev)
-{
-    XSegment outline[SEGS_PER_DRAW];
-    struct pollfd pfd;
-
-    if (x == 0 && y == 0 && width == 0 && height == 0)
+    if (pSD->woN == (Window)0L)
     {
-	XWindowEvent (display, window, mask, pev);
-	return;
+	CreateOutlineWindows(pSD);
     }
 
-    SetOutline (outline, x, y, width, height, OUTLINE_WIDTH);
-    pfd.fd = ConnectionNumber (display);
-    pfd.events = POLLIN;
-
-    /*
-     * XCheckWindowEvent reads whatever the server has sent, so poll()
-     * only has to wake us up for new input; the timeouts drive the
-     * flashing.  Events for other windows stay queued and do not wake
-     * us up again.
-     */
-    while (!XCheckWindowEvent (display, window, mask, pev))
+    if (x == lastOutlineX && y == lastOutlineY && 
+	width == lastOutlineWidth && height == lastOutlineHeight)
     {
-	DrawSegments (display, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
-		      outline, SEGS_PER_DRAW);
-	XFlush (display);
-	(void) poll (&pfd, 1, FLASH_ON_MS);
-
-	DrawSegments (display, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
-		      outline, SEGS_PER_DRAW);
-	XFlush (display);
-
-	if (XCheckWindowEvent (display, window, mask, pev))
-	    break;
-	(void) poll (&pfd, 1, FLASH_OFF_MS);
+	return;		/* no change */
     }
 
-} /* END OF FUNCTION WaitForConfigEvent */
+    XUnmapWindow(DISPLAY, pSD->woN);
+    XUnmapWindow(DISPLAY, pSD->woS);
+    XUnmapWindow(DISPLAY, pSD->woE);
+    XUnmapWindow(DISPLAY, pSD->woW);
+
+    if ((width == 0) && (height == 0))
+    {
+	lastOutlineWidth = lastOutlineHeight = 0;
+	lastOutlineX = lastOutlineY = 0;
+    }
+    else
+    {
+	/* North */
+	iX = x;
+	iY = y;
+	iW = (int) width;
+	iH = wmGD.outlineWidth;
+	if (iW < 0) iW = 1;
+	XMoveResizeWindow (DISPLAY, pSD->woN, iX, iY, iW, iH);
+
+	/* West */
+	iX = x;
+	iY = y + wmGD.outlineWidth;
+	iW = wmGD.outlineWidth;
+	iH = (int) height - wmGD.outlineWidth;
+	if (iH < 0) iH = 1;
+	XMoveResizeWindow (DISPLAY, pSD->woW, iX, iY, iW, iH);
+
+	/* East */
+	iX = x + (int)width - wmGD.outlineWidth;
+	iY = y + wmGD.outlineWidth;
+	iW = wmGD.outlineWidth;
+	iH = (int)height - wmGD.outlineWidth;
+	if (iH < 0) iH = 1;
+	XMoveResizeWindow (DISPLAY, pSD->woE, iX, iY, iW, iH);
+
+	/* South */
+	iX = x + wmGD.outlineWidth;
+	iY = y + (int)height - wmGD.outlineWidth;
+	iW = (int)width - 2*wmGD.outlineWidth;
+	iH = wmGD.outlineWidth;
+	if (iW < 0) iW = 1;
+	XMoveResizeWindow (DISPLAY, pSD->woS, iX, iY, iW, iH);
+
+	lastOutlineX = x;
+	lastOutlineY = y;
+	lastOutlineWidth = width;
+	lastOutlineHeight = height;
+
+	XMapRaised (DISPLAY, pSD->woN);
+	XMapRaised (DISPLAY, pSD->woS);
+	XMapRaised (DISPLAY, pSD->woE);
+	XMapRaised (DISPLAY, pSD->woW);
+
+	/* cleanup exposed frame parts */
+	PullExposureEvents ();
+    }
+
+} /* END OF FUNCTION  WindowOutline */
 
 
 /*************************************<->*************************************
@@ -1588,15 +1625,15 @@ WaitForConfigEvent (Display *display, Window window, unsigned long mask,
  *  y		- y coordinate (on root)
  *  width	- pixel width of frame
  *  height	- pixel height of frame
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *  o get display, root window ID, and xorGC out of global data.
- *
+ *  o get display, root window ID, and xorGC out of global data.  
+ * 
  *************************************<->***********************************/
 void DrawOutline (int x, int y, unsigned int width, unsigned int height)
 {
@@ -1607,17 +1644,17 @@ void DrawOutline (int x, int y, unsigned int width, unsigned int height)
     XSegment  outline[SEGS_PER_DRAW];
 
 
-    if (x == lastOutlineX && y == lastOutlineY &&
-	(int)width == lastOutlineWidth && (int)height == lastOutlineHeight)
+    if (x == lastOutlineX && y == lastOutlineY && 
+	width == lastOutlineWidth && height == lastOutlineHeight)
     {
 	return;		/* no change */
     }
 
     if (lastOutlineWidth || lastOutlineHeight) {
 	SetOutline (outline, lastOutlineX, lastOutlineY, lastOutlineWidth,
-	    lastOutlineHeight, OUTLINE_WIDTH);
+	    lastOutlineHeight, wmGD.outlineWidth);
 
-    	DrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
+    	XDrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC, 
 			outline, SEGS_PER_DRAW);
     }
 
@@ -1629,15 +1666,15 @@ void DrawOutline (int x, int y, unsigned int width, unsigned int height)
     if (lastOutlineWidth || lastOutlineHeight) {
 
 	SetOutline (outline, lastOutlineX, lastOutlineY, lastOutlineWidth,
-	    lastOutlineHeight, OUTLINE_WIDTH);
+	    lastOutlineHeight, wmGD.outlineWidth);
 
-    	DrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC,
+    	XDrawSegments(DISPLAY, ACTIVE_ROOT, ACTIVE_PSD->xorGC, 
 			outline, SEGS_PER_DRAW);
     }
 } /* END OF FUNCTION  DrawOutline */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WindowIsOnScreen (pCD, dx, dy)
@@ -1655,7 +1692,7 @@ void DrawOutline (int x, int y, unsigned int width, unsigned int height)
  *  ------
  *  pCD		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  dx		- minimum x distance to move the window back to the screen
@@ -1669,10 +1706,10 @@ void DrawOutline (int x, int y, unsigned int width, unsigned int height)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-static Boolean WindowIsOnScreen (ClientData *pCD, int *dx, int *dy)
+Boolean WindowIsOnScreen (ClientData *pCD, int *dx, int *dy)
 {
   int x1 = pCD->clientX;
   int x2 = pCD->clientX + pCD->clientWidth;
@@ -1682,20 +1719,68 @@ static Boolean WindowIsOnScreen (ClientData *pCD, int *dx, int *dy)
   int screenH = DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pCD));
 
   *dx = *dy = 0;
-
+  
   if (x2 < 0)			/* right frame border off left side of screen. */
     *dx =  -x2;
   else if (x1 > screenW)	/* left frame border off right side of screen. */
     *dx = screenW - x1;
-
+  
   if (y2 < 0)			/* bottom frame border off top of screen. */
     *dy = -y2;
   else if (y1 > screenH)	/* top frame border off bottom of screen. */
     *dy = screenH - y1;
-
+  
   return ((*dx == 0) && (*dy == 0));
 }
 
+/*************************************<->*************************************
+ *
+ *  RecomputeMaxConfig (pCD)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Updates client's maximized configuration position and size according
+ *  to current decorations and xinerama screen the client resides on.
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pCD = pointer to client data (identifies client window)
+ *
+ *************************************<->***********************************/
+void RecomputeMaxConfig(ClientData *pCD)
+{
+	XineramaScreenInfo si;
+ 
+    int frmWidth = pCD->clientOffset.x * 2;
+    int frmHeight = pCD->clientOffset.x + pCD->clientOffset.y;
+    
+   	if(!GetXineramaScreenFromLocation(pCD->clientX, pCD->clientY, &si)) {
+        si.width = DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pCD));
+        si.height = DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pCD));
+    }
+
+    pCD->oldMaxWidth = pCD->maxWidth;
+    pCD->maxWidth = si.width - frmWidth;
+    pCD->oldMaxHeight = pCD->maxHeight;
+    pCD->maxHeight = si.height - frmHeight;
+
+    if(pCD->maxWidth > pCD->maxWidthLimit)
+	    pCD->maxWidth = pCD->maxWidthLimit;
+
+    if(pCD->maxHeight > pCD->maxHeightLimit)
+	    pCD->maxHeight = pCD->maxHeightLimit;
+
+    pCD->maxWidth -= ((pCD->maxWidth - pCD->baseWidth) % pCD->widthInc);
+    pCD->maxHeight -= ((pCD->maxHeight - pCD->baseHeight) % pCD->heightInc);
+
+	pCD->maxX = pCD->clientX;
+	pCD->maxY = pCD->clientY;
+
+    PlaceFrameOnScreen(pCD, &pCD->maxX, &pCD->maxY,
+	    pCD->maxWidth, pCD->maxHeight);
+}
 
 
 /*************************************<->*************************************
@@ -1718,14 +1803,14 @@ static Boolean WindowIsOnScreen (ClientData *pCD, int *dx, int *dy)
  *  height	- height of client window
  *  clientRequest	- true if configuration requested by client program
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width, unsigned int height, Boolean clientRequest)
@@ -1733,19 +1818,21 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
     unsigned int changedValues = 0;
     int          xoff = 0, yoff = 0;
     int          dx, dy;
+	int          oldX = pCD->clientX - pCD->clientOffset.x;
+	int          oldY = pCD->clientY - pCD->clientOffset.y;
     Boolean      originallyOnScreen = WindowIsOnScreen(pCD, &dx, &dy);
     Boolean newMax = False;
     Boolean toNewMax = False;
+	int nxs;
+	
+	GetXineramaScreenCount(&nxs);
 
     /*
      * Fix the configuration values to be compatible with the configuration
      * constraints for this class of windows.
      */
-
-
-
     FixWindowConfiguration (pCD, &width, &height,
-				 (unsigned int) pCD->widthInc,
+				 (unsigned int) pCD->widthInc, 
 				 (unsigned int) pCD->heightInc);
 
     if ((pCD->maxWidth != pCD->oldMaxWidth) ||
@@ -1759,22 +1846,22 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 
     /*
      * If the configuration has changed, update client data
-     *
+     * 
      * Changes in width or height cause maximized windows to return to
      * normal state and update normal geometry (x, y, width, height)
      */
-    if (pCD->maxConfig)
+    if (pCD->maxConfig) 
     {
 	if (newMax &&
-	    (pCD->maxWidth == (int)width) &&
-	    (pCD->maxHeight == (int)height))
+	    (pCD->maxWidth == width) &&
+	    (pCD->maxHeight == height))
 	{
 	    /* we're changing to the new max size */
 	    toNewMax = True;
 	}
 
-	changedValues |= ((int)width != pCD->oldMaxWidth) ? CWWidth : 0;
-	changedValues |= ((int)height != pCD->oldMaxHeight) ? CWHeight : 0;
+	changedValues |= (width != pCD->oldMaxWidth) ? CWWidth : 0;
+	changedValues |= (height != pCD->oldMaxHeight) ? CWHeight : 0;
 
 	if (!toNewMax && (changedValues & CWWidth)) {
 	    /*
@@ -1809,7 +1896,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 	}
     }
     else {
-	if ((int)width != pCD->clientWidth)
+	if (width != pCD->clientWidth)
 	{
 	    /*
 	     * Hacked to update maxWidth for 'vertical' max clients
@@ -1823,7 +1910,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 
 	}
 
-	if ((int)height != pCD->clientHeight)
+	if (height != pCD->clientHeight)
 	{
 	    /*
 	     * Hacked to update maxHeight for 'horizontal' max client
@@ -1838,10 +1925,9 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
     }
 
     /*
-     * If positionIsFrame or user initiated configuration request,
-     * then adjust client position to by frame_width and frame_height.
+     * Adjust client position for user initiated requests.
      */
-    if (wmGD.positionIsFrame || (!clientRequest))
+    if (!clientRequest)
     {
 	xoff = pCD->clientOffset.x;
 	yoff = pCD->clientOffset.y;
@@ -1871,12 +1957,15 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 	    else
 		pCD->maxY = y + yoff;
 	}
-	else if (!toNewMax && (changedValues & (CWWidth | CWHeight)))
+	else if (!toNewMax && (changedValues & (CWWidth | CWHeight))) 
 	{
 	    pCD->clientY = pCD->maxY;
 	}
     }
-    else {
+	else {
+	/*
+	 * Update client coordinates if necessary.
+	 */ 
 	if (x + xoff != pCD->clientX) {
 	    changedValues |= CWX;
 	    pCD->clientX = x + xoff;
@@ -1885,6 +1974,17 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 	if (y + yoff != pCD->clientY) {
 	    changedValues |= CWY;
 	    pCD->clientY = y + yoff;
+	}
+	
+	/* If Xinerama is active and the client was moved to another
+	 * screen, update its maximized config dimensions */
+	if((nxs > 1) && !toNewMax && (changedValues & (CWX|CWY))){
+		XineramaScreenInfo prev_xs, cur_xs;
+		if( (GetXineramaScreenFromLocation(oldX, oldY, &prev_xs) &&
+			GetXineramaScreenFromLocation(x, y, &cur_xs) &&
+			(prev_xs.screen_number != cur_xs.screen_number)) ) {
+				RecomputeMaxConfig(pCD);
+		}
 	}
     }
 
@@ -1911,7 +2011,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 
     if (changedValues & (CWWidth | CWHeight))
     {
-	if (pCD->maxConfig)
+	if (pCD->maxConfig) 
 	{
 	    if (!toNewMax)
 	    {
@@ -1939,13 +2039,13 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 	    }
 	  else
 	    {
-	      XMoveWindow (DISPLAY, pCD->clientFrameWin,
+	      XMoveWindow (DISPLAY, pCD->clientFrameWin, 
 			   pCD->maxX - offsetX,
 			   pCD->maxY - offsetY);
 	    }
 	  /* End fix 5217 */
 	}
-	else
+	else 
 	{
             if (clientRequest)
             {
@@ -1966,7 +2066,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
     /*
      * Send a configure notify  message if appropriate:
      *   1. rejected client configuration request.
-     *   2. client request and move without resize
+     *   2. client request and move without resize 
      */
 
 
@@ -1981,7 +2081,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
      * has changed size
      */
 
-    if ((pCD->clientFlags & ICON_BOX) &&
+    if ((pCD->clientFlags & ICON_BOX) && 
 	(changedValues & (CWWidth | CWHeight)))
     {
 	CheckIconBoxResize(pCD, changedValues, width, height);
@@ -1990,7 +2090,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
 } /* END OF FUNCTION ProcessNewConfiguration */
 
 
-
+
 /*************************************<->*************************************
  *
  *  StartResizeConfig (pcd, pev)
@@ -1998,14 +2098,14 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
  *
  *  Description:
  *  -----------
- *  Start resize of client window
+ *  Start resize of client window 
  *
  *
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data
  *  pev		- pointer to event
- *
+ * 
  *  Outputs:
  *  -------
  *  return	- true if configuration can begin, else false
@@ -2013,7 +2113,7 @@ void ProcessNewConfiguration (ClientData *pCD, int x, int y, unsigned int width,
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
@@ -2024,7 +2124,7 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
     int junk, junkX, junkY;
 
     /*
-     *	Do our grabs
+     *	Do our grabs 
      */
     if (!configGrab)
     {
@@ -2032,12 +2132,12 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
 
 	if (pev)
 	{
-	    grabbed = DoGrabs (grab_win, ConfigCursor((int) wmGD.configPart),
+	    grabbed = DoGrabs (grab_win, ConfigCursor((int) wmGD.configPart), 
 			PGRAB_MASK, pev->xbutton.time, pcd, True);
 	}
 	else
 	{
-	    grabbed = DoGrabs (grab_win, ConfigCursor((int) wmGD.configPart),
+	    grabbed = DoGrabs (grab_win, ConfigCursor((int) wmGD.configPart), 
 			PGRAB_MASK, CurrentTime, pcd, True);
 	}
 	if (!grabbed)
@@ -2052,8 +2152,8 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
 	return (True);
     }
 
-    /*
-     * Set up static variables for succeeding events
+    /* 
+     * Set up static variables for succeeding events 
      */
     if (!XQueryPointer (DISPLAY, ROOT_FOR_CLIENT(pcd), &junk_win, &junk_win,
 		   &pointerX, &pointerY, &junk, &junk, (unsigned int *)&junk))
@@ -2068,7 +2168,7 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
     offsetX = pcd->clientOffset.x;
     offsetY = pcd->clientOffset.y;
 
-    /*
+    /* 
      * get window geometry information and convert to frame coordinates
      */
     if (pcd->maxConfig) {
@@ -2097,11 +2197,6 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
     junkX = junkY = 0;
     ClientToFrame(pcd, &junkX, &junkY, &minWidth, &minHeight);
 
-    /*
-     * Hack to use maxHeightLimit and maxWidthLimit as the real max when
-     * maximumClientSize is set to 'horizontal' or 'vertical', since
-     * pCD->maxHeight and pCD->maxWidth is fiddle to on reconfiguration.
-     */
     maxWidth = pcd->maxWidthLimit;
     maxHeight = pcd->maxHeightLimit;
     junkX = junkY = 0;
@@ -2113,19 +2208,19 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
     tmp_inc = big_inc - big_inc%pcd->widthInc;
     if (tmp_inc > 5*pcd->widthInc)
 	resizeBigWidthInc = tmp_inc;
-    else
+    else 
 	resizeBigWidthInc = 5*pcd->widthInc;
 
     tmp_inc = big_inc - big_inc%pcd->heightInc;
     if (tmp_inc > 5*pcd->heightInc)
 	resizeBigHeightInc = tmp_inc;
-    else
+    else 
 	resizeBigHeightInc = 5*pcd->heightInc;
 
     /* pop up feedback window */
     if (wmGD.showFeedback & WM_SHOW_FB_RESIZE)
     {
-	DoFeedback (pcd, resizeX, resizeY, resizeWidth, resizeHeight,
+	DoFeedback (pcd, resizeX, resizeY, resizeWidth, resizeHeight, 
 		    FB_SIZE, TRUE /* do size checks */);
     }
 
@@ -2138,7 +2233,7 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
 } /* END OF FUNCTION StartResizeConfig */
 
 
-
+
 /*************************************<->*************************************
  *
  *  StartClientResize (pcd, pev)
@@ -2153,16 +2248,16 @@ Boolean StartResizeConfig (ClientData *pcd, XEvent *pev)
  *  ------
  *  pcd		- pointer to client data
  *  pev		- pointer to event
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *  o This should only be called as the result of a Resize function
+ *  o This should only be called as the result of a Resize function 
  *    being selected from the system menu.
- *
+ * 
  *************************************<->***********************************/
 void StartClientResize (ClientData *pcd, XEvent *pev)
 {
@@ -2189,14 +2284,14 @@ void StartClientResize (ClientData *pcd, XEvent *pev)
 	ForceOnScreen(SCREEN_FOR_CLIENT(pcd), &pointerX, &pointerY);
 	if (wmGD.enableWarp)
 	{
-	    XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd),
+	    XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd), 
 		     0, 0, 0, 0, pointerX, pointerY);
 	}
     }
 
 } /* END OF FUNCTION StartClientResize  */
 
-
+
 /*************************************<->*************************************
  *
  *  StartClientMove (pcd, pev)
@@ -2211,7 +2306,7 @@ void StartClientResize (ClientData *pcd, XEvent *pev)
  *  ------
  *  pcd		- pointer to client data
  *  pev		- pointer to event
- *
+ * 
  *  Outputs:
  *  -------
  *  Return	- True if configuration was initiated, else False
@@ -2219,9 +2314,9 @@ void StartClientResize (ClientData *pcd, XEvent *pev)
  *
  *  Comments:
  *  --------
- *  o This should only be called as the result of a Move function
+ *  o This should only be called as the result of a Move function 
  *    being selected from the system menu.
- *
+ * 
  *************************************<->***********************************/
 Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 {
@@ -2243,12 +2338,12 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 
 	if (pev)
 	{
-	    grabbed = DoGrabs (grab_win, wmGD.configCursor,
+	    grabbed = DoGrabs (grab_win, wmGD.configCursor, 
 			PGRAB_MASK, pev->xbutton.time, pcd, False);
 	}
 	else
 	{
-	    grabbed = DoGrabs (grab_win, wmGD.configCursor,
+	    grabbed = DoGrabs (grab_win, wmGD.configCursor, 
 			PGRAB_MASK, CurrentTime, pcd, False);
 	}
 	if (!grabbed)
@@ -2259,8 +2354,8 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 	configGrab = TRUE;
     }
 
-    /*
-     * Set up static variables for succeeding events if we're not
+    /* 
+     * Set up static variables for succeeding events if we're not 
      * entering with a motion event. If we are, we assume that the
      * preMove variables have been setup.
      */
@@ -2271,7 +2366,7 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
     }
     else if ((pev && (pev->type != MotionNotify)) || !pev)
     {
-	if (!XQueryPointer (DISPLAY, ROOT_FOR_CLIENT(pcd),
+	if (!XQueryPointer (DISPLAY, ROOT_FOR_CLIENT(pcd), 
 		   &junk_win, &junk_win,
 		   &(wmGD.preMoveX), &(wmGD.preMoveY),
 		   &junk, &junk, (unsigned int *)&junk))
@@ -2300,8 +2395,8 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 	if (pcd->pSD->useIconBox && P_ICON_BOX(pcd))
 	{
 	    /* get root coords of icon box bulletin board */
-	    XTranslateCoordinates(DISPLAY,
-	        XtWindow(P_ICON_BOX(pcd)->bBoardWidget), ROOT_FOR_CLIENT(pcd),
+	    XTranslateCoordinates(DISPLAY, 
+	        XtWindow(P_ICON_BOX(pcd)->bBoardWidget), ROOT_FOR_CLIENT(pcd), 
 	        0, 0, &moveIBbbX, &moveIBbbY, &child);
 
 	    moveX += moveIBbbX;
@@ -2314,7 +2409,7 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 	    HideActiveIconText ((WmScreenData *)NULL);
 	}
     }
-    else
+    else 
     {
 	if (pcd->maxConfig) {	/* maximized */
 	    moveWidth = pcd->maxWidth;
@@ -2345,11 +2440,11 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 	moveLastPointerX = moveX + moveWidth/2;
 	moveLastPointerY = moveY + moveHeight/2;
 
-	ForceOnScreen (SCREEN_FOR_CLIENT(pcd),
+	ForceOnScreen (SCREEN_FOR_CLIENT(pcd), 
 		       &moveLastPointerX, &moveLastPointerY);
 	if (wmGD.enableWarp)
 	{
-	    XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd), 0, 0, 0, 0,
+	    XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd), 0, 0, 0, 0, 
 		moveLastPointerX, moveLastPointerY);
 	}
     }
@@ -2357,15 +2452,15 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
     /* pop up feedback window */
     if ( !wmGD.movingIcon && (wmGD.showFeedback & WM_SHOW_FB_MOVE))
     {
-	DoFeedback (pcd, moveX, moveY, moveWidth, moveHeight,
+	DoFeedback (pcd, moveX, moveY, moveWidth, moveHeight, 
 		    FB_POSITION, FALSE /* no size checks */);
     }
-
+    
     /* set configuring data */
     wmGD.configAction = MOVE_CLIENT;
     if (pev && pev->type != KeyPress)
 	wmGD.configButton = pev->xbutton.button;
-    else
+    else 
 	wmGD.configButton = 0;
 
 
@@ -2373,36 +2468,6 @@ Boolean StartClientMove (ClientData *pcd, XEvent *pev)
 
 
 } /* END OF FUNCTION StartClientMove */
-
-
-/*************************************<->*************************************
- *
- *  SetGrabServer ()
- *
- *
- *  Description:
- *  -----------
- *  Sets Boolean grabServer to False
- *
- *  Inputs:
- *  ------
- *  None
- *
- *  Outputs:
- *  -------
- *  None
- *
- *  Comments
- *  -------
- *  This will only get called when an automated test is running. The
- *  purpose of this is to prevent mwm from grbbing the server, since
- *  this confuses the automation input synthesis code
- *
- *************************************<->***********************************/
-void SetGrabServer (void)
-{
-    grabServer = FALSE;
-}
 
 
 /*************************************<->*************************************
@@ -2421,25 +2486,32 @@ void SetGrabServer (void)
  *  cursor	- cursor shape to attach to the pointer
  *  pmask	-
  *  grabTime	- time stamp
- *  alwaysGrab  -
+ *  alwaysGrab  - 
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTime, ClientData *pCD, Boolean alwaysGrab)
 {
 
-    if (pCD->pSD->useIconBox && wmGD.movingIcon && P_ICON_BOX(pCD))
+    Window root;
+
+    if (pCD)
+	root = ROOT_FOR_CLIENT(pCD);
+    else
+	root = RootWindow (DISPLAY, ACTIVE_PSD->screen);
+
+    if (pCD && pCD->pSD->useIconBox && wmGD.movingIcon && P_ICON_BOX(pCD))
     {
 	/*
 	 * Confine the pointer to the icon box clip window
 	 */
-	if (XGrabPointer(DISPLAY,
+	if (XGrabPointer(DISPLAY, 
 			 grab_win,
 			 FALSE,			/* owner_events */
 			 pmask,
@@ -2449,7 +2521,7 @@ Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTi
 			 XtWindow(P_ICON_BOX(pCD)->clipWidget),
 			 cursor,
 			 grabTime) != GrabSuccess)
-	{
+	{	
 	    return(FALSE);
 	}
     }
@@ -2458,13 +2530,13 @@ Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTi
 	/*
 	 * Just confine the pointer to the root window
 	 */
-	if (XGrabPointer(DISPLAY,
+	if (XGrabPointer(DISPLAY, 
 			 grab_win,
 			 FALSE,			/* owner_events */
 			 pmask,
 			 GrabModeAsync,		/* pointer_mode */
 			 GrabModeAsync,		/* keyboard_mode */
-			 ROOT_FOR_CLIENT(pCD),		/* confine_to window */
+			 root,
 			 cursor,
 			 grabTime) != GrabSuccess)
 	{
@@ -2473,12 +2545,12 @@ Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTi
     }
 
     /*
-     * Don't grab keyboard away from menu widget to prevent
+     * Don't grab keyboard away from menu widget to prevent 
      * hosing of traversal.
      */
-    if (!wmGD.menuActive)
+    if (!wmGD.menuActive) 
     {
-	if ((XGrabKeyboard(DISPLAY,
+	if ((XGrabKeyboard(DISPLAY, 
 			   grab_win,
 			   FALSE,			/* owner_events */
 			   GrabModeAsync,		/* pointer_mode */
@@ -2489,28 +2561,22 @@ Boolean DoGrabs (Window grab_win, Cursor cursor, unsigned int pmask, Time grabTi
 	    return(FALSE);
 	}
     }
-
-
-	/*
-	 * If running automation version of mwm, do not grab the server, since
-	 * this will confuse the automation input synthesis code.
-	 */
-if (grabServer == TRUE)
-{
-    if (wmGD.freezeOnConfig)
+    
+   
+    if (!wmGD.useWindowOutline) 
     {
-	if ((pCD->pSD->moveOpaque && alwaysGrab) ||
-	    (!(pCD->pSD->moveOpaque)))
+
+	if (!pCD || ((pCD->pSD->moveOpaque && alwaysGrab) ||
+	           (!(pCD->pSD->moveOpaque))))
 	{
 	    XGrabServer(DISPLAY);
-	}
+        }
     }
-}
-
+    
     return(TRUE);
 } /* END OF FUNCTION DoGrabs   */
 
-
+
 /*************************************<->*************************************
  *
  *  UndoGrabs ()
@@ -2524,13 +2590,13 @@ if (grabServer == TRUE)
  *  Inputs:
  *  ------
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void UndoGrabs (void)
 {
@@ -2539,12 +2605,12 @@ void UndoGrabs (void)
     XSync (DISPLAY, FALSE /*don't discard events*/);
 
     /* give up grabs */
-    if (wmGD.freezeOnConfig) {
-	XUngrabServer(DISPLAY);
+    if (!wmGD.useWindowOutline) {
+		XUngrabServer(DISPLAY);
     }
 
     /*
-     * Don't Ungrab keyboard away from menu widget to prevent
+     * Don't Ungrab keyboard away from menu widget to prevent 
      * hosing of traversal.
      */
     if (!wmGD.menuActive)
@@ -2556,7 +2622,7 @@ void UndoGrabs (void)
 } /* END OF FUNCTION UndoGrabs  */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CancelFrameConfig (pcd)
@@ -2571,14 +2637,14 @@ void UndoGrabs (void)
  *  ------
  *  pcd 	- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void CancelFrameConfig (ClientData *pcd)
 {
@@ -2587,6 +2653,8 @@ void CancelFrameConfig (ClientData *pcd)
     UndoGrabs();
 
     /* turn off feedback window */
+    if (pcd)
+    {
     HideFeedbackWindow(pcd->pSD);
 
     /* make sure title bar is popped out */
@@ -2598,7 +2666,7 @@ void CancelFrameConfig (ClientData *pcd)
     }
     if ((pcd->pSD->moveOpaque) &&
 	(wmGD.configAction == MOVE_CLIENT))
-
+	
     {
 	if ((pcd->clientState == MINIMIZED_STATE) &&
 	    (!(pcd->pSD->useIconBox && P_ICON_BOX(pcd))))
@@ -2616,14 +2684,22 @@ void CancelFrameConfig (ClientData *pcd)
 	}
 	else if (! wmGD.movingIcon) /* we are not moving in the iconbox */
 	{
-	    XMoveWindow (DISPLAY, pcd->clientFrameWin,
+	    XMoveWindow (DISPLAY, pcd->clientFrameWin, 
 			 opaqueMoveX, opaqueMoveY);
 	}
     }
+    }
+    if (wmGD.configAction == MARQUEE_SELECT)
+    {
+#ifdef DESKTOP
+       SendMarqueeSelectionNotification(ACTIVE_PSD, WM_MARQUEE_SELECT_CANCEL, 
+			    marqueeX, marqueeY, 0, 0);
+#endif /* DESKTOP */
+    }
 
     /* replace pointer if no motion events received */
-    if (!anyMotion && wmGD.enableWarp) {
-	XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd),
+    if (pcd && !anyMotion && wmGD.enableWarp) {
+	XWarpPointer(DISPLAY, None, ROOT_FOR_CLIENT(pcd), 
 			 0, 0, 0, 0, wmGD.preMoveX, wmGD.preMoveY);
     }
     anyMotion = FALSE;
@@ -2634,13 +2710,13 @@ void CancelFrameConfig (ClientData *pcd)
     wmGD.configSet = False;
     configGrab = FALSE;
     wmGD.movingIcon = FALSE;
-
+    
     /* set the focus back to a reasonable window */
-    RepairFocus ();
+    RepairFocus ();	
 } /* END OF FUNCTION  CancelFrameConfig */
 
 
-
+
 /*************************************<->*************************************
  *
  *  CheckEatButtonRelease (pcd, pev)
@@ -2655,7 +2731,7 @@ void CancelFrameConfig (ClientData *pcd)
  *  ------
  *  pcd  - pointer to client data
  *  pev	 - pointer to key event that caused cancel
- *
+ * 
  *  Outputs:
  *  -------
  *  none
@@ -2663,29 +2739,38 @@ void CancelFrameConfig (ClientData *pcd)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void
 CheckEatButtonRelease (ClientData *pcd, XEvent *pev)
 {
     Window grab_win;
+    Window root;
 
+    if (pcd != (ClientData *)NULL)
+	root = ROOT_FOR_CLIENT(pcd);
+    else
+	root = RootWindow (DISPLAY, ACTIVE_PSD->screen);
+
+    if (pcd == (ClientData *) NULL)
+	grab_win = root;
+    else
     grab_win = GrabWin(pcd, pev);
 
     if ((pev->type == KeyPress || pev->type == KeyRelease) &&
 	(pev->xbutton.state & ButtonMask))
     {
 	/*
-	 * Some buttons are down...
+	 * Some buttons are down... 
 	 * Set up conditions to wait for these buttons to go up.
 	 */
-	if (XGrabPointer(DISPLAY,
+	if (XGrabPointer(DISPLAY, 
 			 grab_win,
 			 False,			/* owner_events */
 			 ButtonReleaseMask,
 			 GrabModeAsync,		/* pointer_mode */
 			 GrabModeAsync,		/* keyboard_mode */
-			 ROOT_FOR_CLIENT(pcd),	/* confine_to window */
+			 root,			/* confine_to window */
 			 wmGD.configCursor,
 			 pev->xbutton.time) == GrabSuccess)
 	{
@@ -2694,7 +2779,7 @@ CheckEatButtonRelease (ClientData *pcd, XEvent *pev)
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  EatButtonRelease (releaseButtons)
@@ -2708,7 +2793,7 @@ CheckEatButtonRelease (ClientData *pcd, XEvent *pev)
  *  Inputs:
  *  ------
  *  releaseButtons = button mask of button releases to eat
- *
+ * 
  *  Outputs:
  *  -------
  *  none
@@ -2716,7 +2801,7 @@ CheckEatButtonRelease (ClientData *pcd, XEvent *pev)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void
 EatButtonRelease (unsigned int releaseButtons)
@@ -2726,12 +2811,14 @@ EatButtonRelease (unsigned int releaseButtons)
 
     while (releaseButtons)
     {
+	PullExposureEvents ();
+
 	XMaskEvent (DISPLAY, ButtonReleaseMask, &event);
 
 	if (event.type == ButtonRelease)
 	{
 	    /* look at the state after this button is released */
-	    new_state =
+	    new_state = 
 		event.xbutton.state & ~ButtonStateBit(event.xbutton.button);
 
 	    if (!(new_state & releaseButtons))
@@ -2748,7 +2835,7 @@ EatButtonRelease (unsigned int releaseButtons)
 }
 
 
-
+
 /*************************************<->*************************************
  *
  *  ButtonStateBit (button)
@@ -2762,17 +2849,17 @@ EatButtonRelease (unsigned int releaseButtons)
  *  Inputs:
  *  ------
  *  button = button number (Button1, Button2, etc.)
- *
+ * 
  *  Outputs:
  *  -------
- *  Return = bit used in xbutton state field
+ *  Return = bit used in xbutton state field 
  *		(Button1Mask, Button2Mask,...)
  *
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 unsigned int
 ButtonStateBit (unsigned int button)
@@ -2806,7 +2893,7 @@ ButtonStateBit (unsigned int button)
     return (rval);
 
 }
-
+
 /*************************************<->*************************************
  *
  *  ConfigCursor (frame_part)
@@ -2820,15 +2907,15 @@ ButtonStateBit (unsigned int button)
  *  Inputs:
  *  ------
  *  frame_part	- frame part id
- *
+ * 
  *  Outputs:
  *  -------
- *  return	- cursor to use
+ *  return	- cursor to use 
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 Cursor ConfigCursor (int frame_part)
 {
@@ -2867,7 +2954,7 @@ Cursor ConfigCursor (int frame_part)
 
 } /* END OF FUNCTION ConfigCursor  */
 
-
+
 /*************************************<->*************************************
  *
  *  ReGrabPointer (grab_win, grabTime)
@@ -2880,20 +2967,20 @@ Cursor ConfigCursor (int frame_part)
  *
  *  Inputs:
  *  ------
- *  grab_win	-
+ *  grab_win	- 
  *  grabTime	- time stamp
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void ReGrabPointer (Window grab_win, Time grabTime)
 {
-    XGrabPointer(DISPLAY,
+    XGrabPointer(DISPLAY, 
 		 grab_win,
 		 FALSE,			/* owner_events */
 		 PGRAB_MASK,
@@ -2906,7 +2993,7 @@ void ReGrabPointer (Window grab_win, Time grabTime)
 } /* END OF FUNCTION  ReGrabPointer */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetPointerResizePart (pcd, pev)
@@ -2923,7 +3010,7 @@ void ReGrabPointer (Window grab_win, Time grabTime)
  *  pcd 	- pointer to client data
  *  pev		- pointer to event
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return	- TRUE if wmGD.configPart is a valid resize part
@@ -3039,7 +3126,7 @@ Boolean SetPointerResizePart (ClientData *pcd, XEvent *pev)
 
 } /* END OF FUNCTION  SetPointerResizePart */
 
-
+
 /*************************************<->*************************************
  *
  *  ResizeType (pcd, pev)
@@ -3047,7 +3134,7 @@ Boolean SetPointerResizePart (ClientData *pcd, XEvent *pev)
  *
  *  Description:
  *  -----------
- *  Returns a resize part ID for an event outside of the current
+ *  Returns a resize part ID for an event outside of the current 
  *  resize area.
  *
  *
@@ -3056,7 +3143,7 @@ Boolean SetPointerResizePart (ClientData *pcd, XEvent *pev)
  *  pcd 	- pointer to client data
  *  pev		- pointer to event
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -3077,8 +3164,8 @@ int ResizeType (ClientData *pcd, XEvent *pev)
     /* if inside all resize areas, then forget it */
     if ( (x > resizeX) &&
 	 (y > resizeY) &&
-	 (x < (resizeX + (int)resizeWidth - 1)) &&
-	 (y < (resizeY + (int)resizeHeight - 1)) )
+	 (x < (resizeX + resizeWidth - 1)) &&
+	 (y < (resizeY + resizeHeight - 1)) )
     {
 	return(FRAME_NONE);
     }
@@ -3087,48 +3174,48 @@ int ResizeType (ClientData *pcd, XEvent *pev)
     if (x <= resizeX) {
 	if (y < resizeY + (int)pcd->frameInfo.cornerHeight)
 	    return (FRAME_RESIZE_NW);
-	else if (y >= resizeY + (int)resizeHeight -(int)pcd->frameInfo.cornerHeight)
+	else if (y >= resizeY + resizeHeight -(int)pcd->frameInfo.cornerHeight)
 	    return (FRAME_RESIZE_SW);
-	else
+	else 
 	    return (FRAME_RESIZE_W);
-    }
+    } 
 
     /* right side */
-    if (x >= resizeX + (int)resizeWidth - 1) {
+    if (x >= resizeX + resizeWidth - 1) {
 	if (y < resizeY + (int)pcd->frameInfo.cornerHeight)
 	    return (FRAME_RESIZE_NE);
-	else if (y >= resizeY + (int)resizeHeight -(int)pcd->frameInfo.cornerHeight)
+	else if (y >= resizeY + resizeHeight -(int)pcd->frameInfo.cornerHeight)
 	    return (FRAME_RESIZE_SE);
-	else
+	else 
 	    return (FRAME_RESIZE_E);
-    }
+    } 
 
     /* top side */
     if (y <= resizeY) {
 	if (x < resizeX + (int)pcd->frameInfo.cornerWidth)
 	    return (FRAME_RESIZE_NW);
-	else if (x >= resizeX + (int)resizeWidth - (int)pcd->frameInfo.cornerWidth)
+	else if (x >= resizeX + resizeWidth - (int)pcd->frameInfo.cornerWidth)
 	    return (FRAME_RESIZE_NE);
-	else
+	else 
 	    return (FRAME_RESIZE_N);
-    }
+    } 
 
     /* bottom side */
-    if (y >= resizeY + (int)resizeHeight - 1) {
+    if (y >= resizeY + resizeHeight - 1) {
 	if (x < resizeX + (int)pcd->frameInfo.cornerWidth)
 	    return (FRAME_RESIZE_SW);
-	else if (x >= resizeX + (int)resizeWidth - (int)pcd->frameInfo.cornerWidth)
+	else if (x >= resizeX + resizeWidth - (int)pcd->frameInfo.cornerWidth)
 	    return (FRAME_RESIZE_SE);
-	else
+	else 
 	    return (FRAME_RESIZE_S);
-    }
+    } 
 
     return(FRAME_NONE);
 
 } /* END OF FUNCTION  ResizeType */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FixFrameValues (pcd, pfX, pfY, pfWidth, pfHeight, resizing)
@@ -3149,7 +3236,7 @@ int ResizeType (ClientData *pcd, XEvent *pev)
  *  pfHeight	- pointer to frame height
  *  resizing      - check size constraints iff TRUE
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  *pfX	- fixed up frame x-coord
@@ -3162,9 +3249,9 @@ int ResizeType (ClientData *pcd, XEvent *pev)
  *  --------
  *  1. This could be more efficient
  *  2. Interactive resize with aspect ratio constraints may cause part of the
- *     outline to disappear off screen.  The critical case is when the title
- *     bar disappears ABOVE the screen.
- *
+ *     outline to disappear off screen.  The critical case is when the title 
+ *     bar disappears ABOVE the screen. 
+ * 
  *************************************<->***********************************/
 
 void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth, unsigned int *pfHeight, Boolean resizing)
@@ -3173,14 +3260,14 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
     unsigned int oWidth, oHeight;
 
 
-    /*
+    /* 
      * Fix size if resizing and not icon.
      */
 
     if (resizing && !wmGD.movingIcon)
     {
 	FrameToClient(pcd, pfX, pfY, pfWidth, pfHeight);
-
+    
 	oWidth = *pfWidth;
 	oHeight = *pfHeight;
 
@@ -3191,8 +3278,8 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
 	ClientToFrame(pcd, pfX, pfY, pfWidth, pfHeight);
     }
 
-    /*
-     * Don't move if we'd end up totally offscreen
+    /* 
+     * Don't move if we'd end up totally offscreen 
      */
 
     if (wmGD.movingIcon)
@@ -3207,7 +3294,7 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
 
     if (wmGD.movingIcon && P_ICON_BOX(pcd))
     {
-	/*
+	/* 
 	 *  Constrain outline to icon box
 	 */
 	/* left edge of outline */
@@ -3237,8 +3324,8 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
     }
     else
     {
-	/*
-	 * keep outline on screen
+	/* 
+	 * keep outline on screen 
 	 */
 
 
@@ -3255,18 +3342,18 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
 	}
 
 	/* keep left border on screen */
-	if (*pfX > (DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pcd)) -
+	if (*pfX > (DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pcd)) - 
 	    (int) lswidth))
 	{
-	    *pfX = DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pcd)) -
+	    *pfX = DisplayWidth(DISPLAY, SCREEN_FOR_CLIENT(pcd)) - 
 		(int) lswidth;
 	}
 
 	/* keep top border on screen */
-	if (*pfY > (DisplayHeight(DISPLAY,SCREEN_FOR_CLIENT(pcd)) -
+	if (*pfY > (DisplayHeight(DISPLAY,SCREEN_FOR_CLIENT(pcd)) - 
 	    (int) lswidth))
 	{
-	    *pfY = DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pcd)) -
+	    *pfY = DisplayHeight(DISPLAY, SCREEN_FOR_CLIENT(pcd)) - 
 		 (int) lswidth;
 	}
     }
@@ -3274,7 +3361,7 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
 } /* END OF FUNCTION FixFrameValues */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ForceOnScreen (screen, pX, pY)
@@ -3290,7 +3377,7 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
  *  screen	- screen number
  *  pX		- pointer to x-coord
  *  pY		- pointer to y-coord
- *
+ * 
  *  Outputs:
  *  -------
  *  *pX		- x-coord (on screen)
@@ -3300,7 +3387,7 @@ void FixFrameValues (ClientData *pcd, int *pfX, int *pfY, unsigned int *pfWidth,
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 void ForceOnScreen (int screen, int *pX, int *pY)
 {
@@ -3316,7 +3403,7 @@ void ForceOnScreen (int screen, int *pX, int *pY)
 
 } /* END OF FUNCTION  ForceOnScreen  */
 
-
+
 /*************************************<->*************************************
  *
  *  SetPointerPosition (newX, newY, actualX, actualY)
@@ -3324,7 +3411,7 @@ void ForceOnScreen (int screen, int *pX, int *pY)
  *
  *  Description:
  *  -----------
- *  Attempt to set the pointer to position at newX, newY.
+ *  Attempt to set the pointer to position at newX, newY. 
  *
  *
  *  Inputs:
@@ -3332,7 +3419,7 @@ void ForceOnScreen (int screen, int *pX, int *pY)
  *  newX	- X-coordinate to set pointer at
  *  newY	- Y-coordinate to set pointer at
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  *actualX	- actual X-coord of pointer on return
@@ -3340,7 +3427,7 @@ void ForceOnScreen (int screen, int *pX, int *pY)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void SetPointerPosition (int newX, int newY, int *actualX, int *actualY)
 {
@@ -3352,7 +3439,7 @@ void SetPointerPosition (int newX, int newY, int *actualX, int *actualY)
      */
     if (wmGD.enableWarp)
     {
-	XWarpPointer(DISPLAY, None, ACTIVE_ROOT,
+	XWarpPointer(DISPLAY, None, ACTIVE_ROOT, 
 	     0, 0, 0, 0, newX, newY);
     }
 
@@ -3362,8 +3449,8 @@ void SetPointerPosition (int newX, int newY, int *actualX, int *actualY)
      * NOTE: if we are not warping, we don't want to do the Query pointer,
      *       hence enableWarp is tested first.
      */
-    if (!wmGD.enableWarp ||
-        !XQueryPointer (DISPLAY, ACTIVE_ROOT, &junk_win, &junk_win,
+    if (!wmGD.enableWarp || 
+        !XQueryPointer (DISPLAY, ACTIVE_ROOT, &junk_win, &junk_win, 
 		actualX, actualY, &junk, &junk, (unsigned int *)&junk))
 
     {
@@ -3375,10 +3462,10 @@ void SetPointerPosition (int newX, int newY, int *actualX, int *actualY)
 } /* END OF FUNCTION SetPointerPositio  */
 
 
-
+
 /*************************************<->*************************************
  *
- *  GetConfigEvent (display, window, mask, curX, curY, oX, oY,
+ *  GetConfigEvent (display, window, mask, curX, curY, oX, oY, 
  *     oWidth, oHeight, pev,)
  *
  *
@@ -3399,14 +3486,14 @@ void SetPointerPosition (int newX, int newY, int *actualX, int *actualY)
  *  oY		- Y value of outline
  *  oWidth	- width of outline
  *  oHeight	- height of outline
- *
+ * 
  *  Outputs:
  *  -------
  *  *pev	- event returned.
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void GetConfigEvent (Display *display, Window window, unsigned long mask, int curX, int curY, int oX, int oY, unsigned oWidth, unsigned oHeight, XEvent *pev)
 {
@@ -3418,8 +3505,8 @@ void GetConfigEvent (Display *display, Window window, unsigned long mask, int cu
 
     while (!eventToReturn)
     {
-	/*
-	 * Suck up pointer motion events
+	/* 
+	 * Suck up pointer motion events 
 	 */
 	gotEvent = False;
 	while (XCheckWindowEvent(display, window, mask, pev))
@@ -3431,64 +3518,56 @@ void GetConfigEvent (Display *display, Window window, unsigned long mask, int cu
 
 	if (!gotEvent)
 	{
-	    /*
-	     * Block until the next event.  The pointer is grabbed with
-	     * PointerMotionHintMask, so a motion hint arrives as soon as
-	     * the pointer moves; there is no need to poll its position.
-	     * If the server is not grabbed, flash the frame outline while
-	     * waiting (unless moving opaquely).
+	    /* 
+	     * Wait for next event on window 
 	     */
 
-	    if (!wmGD.freezeOnConfig && !wmGD.pActiveSD->moveOpaque
-		)
-		WaitForConfigEvent (display, window, mask,
-				    oX, oY, oWidth, oHeight, pev);
-	    else
-		XWindowEvent (display, window, mask, pev);
+	    XWindowEvent (display, window, mask, pev);
+	    gotEvent = True;
 	}
 
-	eventToReturn = True;
-	if (pev->type == MotionNotify &&
-	    pev->xmotion.is_hint == NotifyHint)
+	if (gotEvent)
 	{
-	    /*
-	     * "Ack" the motion notify hint.  This also asks the server
-	     * for the next hint.
-	     */
-	    if ((XQueryPointer (display, window, &root_ret,
-		    &child_ret, &root_x, &root_y, &win_x,
-		    &win_y, &mask_ret)) &&
-		((root_x != curX) ||
-		 (root_y != curY)))
+	    eventToReturn = True;
+	    if (pev->type == MotionNotify &&
+		pev->xmotion.is_hint == NotifyHint)
 	    {
-		/*
-		 * The query pointer values say that the pointer
-		 * moved to a new location.
+		/* 
+		 * "Ack" the motion notify hint 
 		 */
-		pev->xmotion.window = root_ret;
-		pev->xmotion.subwindow = child_ret;
-		pev->xmotion.x = root_x;
-		pev->xmotion.y = root_y;
-		pev->xmotion.x_root = root_x;
-		pev->xmotion.y_root = root_y;
+		if ((XQueryPointer (display, window, &root_ret, 
+			&child_ret, &root_x, &root_y, &win_x, 
+			&win_y, &mask_ret)) &&
+		    ((root_x != curX) ||
+		     (root_y != curY)))
+		{
+		    /*
+		     * The query pointer values say that the pointer
+		     * moved to a new location.
+		     */
+		    pev->xmotion.window = root_ret;
+		    pev->xmotion.subwindow = child_ret;
+		    pev->xmotion.x = root_x;
+		    pev->xmotion.y = root_y;
+		    pev->xmotion.x_root = root_x;
+		    pev->xmotion.y_root = root_y;
 
-	    }
-	    else {
-		/*
-		 * Query failed or the pointer did not move: wait
-		 * for the next event.  Change curX to force the
-		 * position to be returned on the first successful
-		 * query.
-		 */
-		eventToReturn = False;
-		curX++;
+		}
+		else {
+		    /*
+		     * Query failed. Change curX to force position
+		     * to be returned on first sucessful query.
+		     */
+		    eventToReturn = False;
+		    curX++;
+		}
 	    }
 	}
     } /* end while */
 
 } /* END OF FUNCTION GetConfigEvent  */
 
-
+
 /*************************************<->*************************************
  *
  *  SetOutline (pOutline, x, y, width, height, fatness)
@@ -3507,15 +3586,15 @@ void GetConfigEvent (Display *display, Window window, unsigned long mask, int cu
  *  width	- width of outline.
  *  height	- height of outline.
  *  fatness	- pixel-width of outline
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *  o Be sure that pOutline points to a big enough area of memory
+ *  o Be sure that pOutline points to a big enough area of memory 
  *    for the outline to be set!
- *
+ * 
  *************************************<->***********************************/
 
 void SetOutline (XSegment *pOutline, int x, int y, unsigned int width, unsigned int height, int fatness)
@@ -3556,7 +3635,7 @@ void SetOutline (XSegment *pOutline, int x, int y, unsigned int width, unsigned 
 
 } /* END OF FUNCTION SetOutline  */
 
-
+
 /*************************************<->*************************************
  *
  *  AdjustPos (pX, pY, oWidth, oHeight, nWidth, nHeight)
@@ -3574,19 +3653,19 @@ void SetOutline (XSegment *pOutline, int x, int y, unsigned int width, unsigned 
  *  oWidth, oHeight -- original dimensions
  *  nWidth, nHeight -- new dimensions
  *  wmGD.configPart
- *
+ * 
  *  Outputs:
  *  -------
  *  pX, pY -- pointers to adjusted positions
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void AdjustPos (int *pX, int *pY, unsigned int oWidth, unsigned int oHeight, unsigned int nWidth, unsigned int nHeight)
 {
-    switch (wmGD.configPart)
+    switch (wmGD.configPart) 
     {
         case FRAME_RESIZE_NW:
 	    /* anchor lower right corner */
@@ -3633,7 +3712,7 @@ void AdjustPos (int *pX, int *pY, unsigned int oWidth, unsigned int oHeight, uns
 } /* END OF FUNCTION AdjustPos */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GrabWin (pcd, pev)
@@ -3651,17 +3730,17 @@ void AdjustPos (int *pX, int *pY, unsigned int oWidth, unsigned int oHeight, uns
  *
  *  Outputs:
  *  -------
- *  Return 	- window
+ *  Return 	- window 
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 Window GrabWin (ClientData *pcd, XEvent *pev)
 {
     Window grab_win;
-
+    
     /*
      * The grab window is the icon if the client is minimized
      * or if the event was on a "normalized" icon in the icon box.
@@ -3695,29 +3774,412 @@ Window GrabWin (ClientData *pcd, XEvent *pev)
 
 } /* END OF FUNCTION GrabWin */
 
+
 /*************************************<->*************************************
  *
- *  WmKeycodeToKeysym ()
+ *  HandleMarqueeSelect (pSD, event)
  *
  *
  *  Description:
- *  Used insted of depricated function of Xlib XKeycodeToKeysym.
+ *  -----------
+ *  Does a marquee selection on the root window
  *
+ *
+ *  Inputs:
+ *  ------
+ *
+ *  Outputs:
+ *  -------
+ *
+ *  Comments:
+ *  --------
+ *  Selection info is dumped into a root window property:
+ *    _MWM_MARQUEE_SELECTION
+ * 
  *************************************<->***********************************/
-KeySym WmKeycodeToKeysym(Display *display, KeyCode keycode)
- { int keysyms_per_keycode = 0;
-   int min_keycode = 0;
-   int max_keycode = 0;
-   /* Allowable keycodes range */
-   XDisplayKeycodes(display, &min_keycode, &max_keycode);
-   KeySym keysym = NoSymbol;
+void
+HandleMarqueeSelect (WmScreenData *pSD, XEvent *pev)
+{
+    Window grab_win;
+    Boolean bDone;
+    XEvent event;
 
-   if ((keycode >= min_keycode) && (keycode <= max_keycode))
-     { KeySym *keysymTab = XGetKeyboardMapping(display, keycode, 1, &keysyms_per_keycode);
-       if ((keysymTab != NULL) && (keysyms_per_keycode > 0))
-         { keysym = keysymTab[0];
-           XFree(keysymTab);
-         }
-     }
-   return keysym;
- }
+    grab_win = RootWindow (DISPLAY, pSD->screen);
+    bDone = False;
+
+    while (!bDone && (wmGD.configAction == MARQUEE_SELECT))
+    {
+	if (!pev) 	/* first time through will already have event */
+	{
+	    pev = &event;
+
+	    GetConfigEvent(DISPLAY, grab_win, CONFIG_MASK, 
+		pointerX, pointerY, resizeX, resizeY,
+		resizeWidth, resizeHeight, &event);
+	}
+
+	if (pev->type == MotionNotify)
+	{
+	    pointerX = pev->xmotion.x_root;
+	    pointerY = pev->xmotion.y_root;
+	    UpdateMarqueeSelectData (pSD);
+	}
+	else if (pev->type == KeyPress) {
+
+	    /* 
+	     * Handle key event. 
+	     */
+	    bDone = HandleMarqueeKeyPress (pSD, pev);
+	}
+	else if (pev->type == ButtonRelease) {
+
+	    /*
+	     *  Update (x,y) to the location of the button release
+	     */
+	    pointerX = pev->xbutton.x_root;
+	    pointerY = pev->xbutton.y_root;
+	    UpdateMarqueeSelectData (pSD);
+	    CompleteFrameConfig ((ClientData *)NULL, pev);
+	    bDone = True;
+	}
+	else  {
+	    pev = NULL;
+	    continue;			/* ignore this event */
+	}
+
+	if (!bDone)
+	{
+	    MoveOutline (marqueeX, marqueeY, marqueeWidth, marqueeHeight);
+	}
+
+	pev = NULL;	/* reset event pointer */
+
+    }  /* end while */
+
+} /* END OF FUNCTION HandleMarqueeSelect */
+
+
+/*************************************<->*************************************
+ *
+ *  StartMarqueeSelect ()
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Start marquee selection on root window
+ *
+ *
+ *  Inputs:
+ *  ------
+ * 
+ *  Outputs:
+ *  -------
+ *
+ *
+ *  Comments:
+ *  --------
+ * 
+ *************************************<->***********************************/
+void
+StartMarqueeSelect(WmScreenData *pSD, XEvent *pev)
+{
+    Window grab_win, junk_win;
+    Boolean grabbed;
+    int junk;
+
+    if (!pSD->bMarqueeSelectionInitialized)
+    {
+	/* 
+	 * If we haven't initialized the marquee selection messaging
+	 * then do so here before we do any grabs. Sending a dummy
+	 * message will do.
+	 *
+	 * (If we move off of ICCCM messaging, then this can go away.)
+	 */
+#ifdef DESKTOP
+	SendMarqueeSelectionNotification(pSD, WM_MARQUEE_SELECT_END, 0, 0, 0, 0);
+#endif  /* DESKTOP */
+	pSD->bMarqueeSelectionInitialized = True;
+    }
+
+    /*
+     *	Do our grabs 
+     */
+    if (!configGrab)
+    {
+	grab_win = RootWindow (DISPLAY, pSD->screen);
+
+	if (pev)
+	{
+	    grabbed = DoGrabs (grab_win, wmGD.configCursor, 
+			PGRAB_MASK, pev->xbutton.time, NULL, True);
+	}
+	else
+	{
+	    grabbed = DoGrabs (grab_win, wmGD.configCursor, 
+			PGRAB_MASK, CurrentTime, NULL, True);
+	}
+	if (!grabbed)
+	{
+	    return;
+	}
+	configGrab = TRUE;
+    }
+    else
+    {
+	/* continue with the configuration in progress (!!!) */
+	return;
+    }
+
+    /* 
+     * Set up static variables for succeeding events 
+     */
+    if ((pev->type == ButtonPress) || (pev->type == ButtonRelease))
+    {
+	pointerX = pev->xbutton.x_root;
+	pointerY = pev->xbutton.y_root;
+    }
+    else if (!XQueryPointer (DISPLAY, pSD->rootWindow,
+			&junk_win, &junk_win,
+		   	&pointerX, &pointerY, 
+			&junk, &junk, (unsigned int *)&junk))
+    {
+	CancelFrameConfig ((ClientData *)NULL);	/* release grabs */
+	return;
+    }
+
+    /* save start values to see where we came from */
+    marqueeX = startX = pointerX;
+    marqueeY = startY = pointerY;
+    marqueeWidth0 = marqueeWidth = 0;
+    marqueeHeight0 = marqueeHeight = 0;
+    marqueeAnchor = ANCHOR_NW;
+
+    /* set configuring data */
+    wmGD.configAction = MARQUEE_SELECT;
+    wmGD.configButton = pev ? pev->xbutton.button: 0;
+
+#ifdef DESKTOP
+    SendMarqueeSelectionNotification(pSD, WM_MARQUEE_SELECT_BEGIN, 
+	    marqueeX, marqueeY, marqueeWidth, marqueeHeight);
+#endif  /* DESKTOP */
+} /* END OF FUNCTION StartMarqueeSelect  */
+
+
+/*************************************<->*************************************
+ *
+ *  UpdateMarqueeSelectData ()
+ *
+ *
+ *  Description:
+ *  -----------
+ *
+ *  Inputs:
+ *  ------
+ *  pSD		- pointer to screen data
+ * 
+ *  Outputs:
+ *  -------
+ *
+ *
+ *  Comments:
+ *  --------
+ *************************************<->***********************************/
+void UpdateMarqueeSelectData (WmScreenData *pSD)
+{
+    /* validate and update anchor point and marquee data */
+    
+    switch (marqueeAnchor) 
+    {
+      case ANCHOR_NW:
+	marqueeWidth = pointerX - marqueeX;
+	marqueeHeight = pointerY - marqueeY;
+
+	if (marqueeWidth < 0)
+	{
+	    marqueeWidth = -marqueeWidth;
+	    marqueeX = pointerX;
+
+	    if (marqueeHeight < 0)
+	    {
+		marqueeHeight = -marqueeHeight;
+		marqueeY = pointerY;
+		marqueeAnchor = ANCHOR_SE;
+	    }
+	    else
+	    {
+		marqueeAnchor = ANCHOR_NE;
+	    }
+	}
+	else if (marqueeHeight < 0)
+	{
+	    marqueeHeight = -marqueeHeight;
+	    marqueeY = pointerY;
+	    marqueeAnchor = ANCHOR_SW;
+	}
+	break;
+
+      case ANCHOR_NE:
+	marqueeWidth += marqueeX - pointerX;
+	marqueeHeight = pointerY - marqueeY;
+	marqueeX = pointerX;
+
+	if (marqueeWidth < 0)
+	{
+	    marqueeWidth = -marqueeWidth;
+	    marqueeX = pointerX - marqueeWidth;
+
+	    if (marqueeHeight < 0)
+	    {
+		marqueeHeight = -marqueeHeight;
+		marqueeY = pointerY;
+		marqueeAnchor = ANCHOR_SW;
+	    }
+	    else
+	    {
+		marqueeAnchor = ANCHOR_NW;
+	    }
+	}
+	else if (marqueeHeight < 0)
+	{
+	    marqueeHeight = -marqueeHeight;
+	    marqueeY = pointerY;
+	    marqueeAnchor = ANCHOR_SE;
+	}
+	break;
+
+      case ANCHOR_SE:
+	marqueeWidth += marqueeX - pointerX;
+	marqueeHeight += marqueeY - pointerY;
+	marqueeX = pointerX;
+	marqueeY = pointerY;
+
+	if (marqueeWidth < 0)
+	{
+	    marqueeWidth = -marqueeWidth;
+	    marqueeX = pointerX - marqueeWidth;
+
+	    if (marqueeHeight < 0)
+	    {
+		marqueeHeight = -marqueeHeight;
+		marqueeY = pointerY - marqueeHeight;
+		marqueeAnchor = ANCHOR_NW;
+	    }
+	    else
+	    {
+		marqueeAnchor = ANCHOR_SW;
+	    }
+	}
+	else if (marqueeHeight < 0)
+	{
+	    marqueeHeight = -marqueeHeight;
+	    marqueeY = pointerY - marqueeHeight;
+	    marqueeAnchor = ANCHOR_NE;
+	}
+	break;
+
+      case ANCHOR_SW:
+	marqueeWidth = pointerX - marqueeX;
+	marqueeHeight += marqueeY - pointerY;
+	marqueeY = pointerY;
+
+	if (marqueeWidth < 0)
+	{
+	    marqueeWidth = -marqueeWidth;
+	    marqueeX = pointerX;
+
+	    if (marqueeHeight < 0)
+	    {
+		marqueeHeight = -marqueeHeight;
+		marqueeY = pointerY - marqueeHeight;
+		marqueeAnchor = ANCHOR_NE;
+	    }
+	    else
+	    {
+		marqueeAnchor = ANCHOR_SE;
+	    }
+	}
+	else if (marqueeHeight < 0)
+	{
+	    marqueeHeight = -marqueeHeight;
+	    marqueeY = pointerY - marqueeHeight;
+	    marqueeAnchor = ANCHOR_NW;
+	}
+	break;
+    }
+
+    if ((wmGD.marqueeSelectGranularity > 0) &&
+        ((ABS(marqueeWidth-marqueeWidth0) > wmGD.marqueeSelectGranularity) ||
+	 (ABS(marqueeHeight-marqueeHeight0)>wmGD.marqueeSelectGranularity)))
+    {
+#ifdef DESKTOP
+	SendMarqueeSelectionNotification(pSD, WM_MARQUEE_SELECT_CONTINUE, 
+		marqueeX, marqueeY, marqueeWidth, marqueeHeight);
+#endif /* DESKTOP */
+	marqueeWidth0 = marqueeWidth;
+	marqueeHeight0 = marqueeHeight;
+    }
+}
+
+
+/*************************************<->*************************************
+ *
+ *  HandleMarqueeKeyPress (pSD, pev)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  Handles keypress events during resize of window
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pSD 	- pointer to screen data
+ *  pev		- pointer to event
+ *
+ * 
+ *  Outputs:
+ *  -------
+ *  Return	- True if this event completes (or cancels) resizing 
+ * 
+ * 
+ *  Comments: 
+ *  --------
+ * 
+ *************************************<->***********************************/
+Boolean HandleMarqueeKeyPress (WmScreenData *pSD, XEvent *pev)
+{
+    KeySym keysym;
+    int keyMult;
+    XEvent KeyEvent;
+
+    /*
+     * Compress repeated keys 
+     */
+    keyMult = 1;
+    while (keyMult <= 10 && 
+	      XCheckIfEvent (DISPLAY, &KeyEvent, IsRepeatedKeyEvent, 
+	      (char *) pev))
+    {
+	  keyMult++;
+    }
+
+    keysym = XkbKeycodeToKeysym (DISPLAY, pev->xkey.keycode, 0, 0);
+
+    switch (keysym) {
+
+	case XK_Return:
+	    CompleteFrameConfig ((ClientData *)NULL, pev);
+	    return (True);
+
+	case XK_Escape:
+	    CancelFrameConfig ((ClientData *)NULL);
+	    CheckEatButtonRelease ((ClientData *)NULL, pev);
+	    return (True);
+
+	default:
+	    return (False);		/* ignore this key */
+
+    } /* end switch(keysym) */
+
+} /* END OF FUNCTION HandleResizeKeyPress */

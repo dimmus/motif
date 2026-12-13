@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,31 +20,17 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2
-*/
+*/ 
 
-
-extern void CreateActiveIconTextWindow (WmScreenData *pSD);
-extern void DrawIconTitle (ClientData *pcd);
-extern void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth,
-			       unsigned int *pLabelHeight,
-			       unsigned int *pImageHeight);
-extern void GetIconTitleBox (ClientData *pcd, XRectangle *pBox);
-extern void HideActiveIconText (WmScreenData *pSD);
-extern void IconExposureProc (ClientData *pcd, Boolean clearFirst);
-extern void InitIconSize (WmScreenData *pSD);
-extern Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd);
-extern void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset);
-extern void MoveActiveIconText (ClientData *pcd);
-extern void PaintActiveIconText (ClientData *pcd, Boolean erase);
-extern void PutBoxInIconBox (ClientData *pCD, int *px, int *py,
-			     unsigned int *width, unsigned int *height);
-extern void PutBoxOnScreen (int screen, int *px, int *py, unsigned int width,
-			    unsigned int height);
-extern void RedisplayIconTitle (ClientData *pcd);
-extern void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset);
-extern void ShowActiveIcon (ClientData *pcd);
-extern void ShowActiveIconText (ClientData *pcd);
-extern void ShowInactiveIcon (ClientData *pcd, Boolean refresh);
+void CreateActiveIconTextWindow (WmScreenData *pSD);
+void HideActiveIconText (WmScreenData *pSD);
+void IconExposureProc (ClientData *pcd, Boolean clearFirst);
+void InitIconSize (WmScreenData *pSD);
+Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd);
+void MoveActiveIconText (ClientData *pcd);
+void PaintActiveIconText (ClientData *pcd, Boolean erase);
+void RedisplayIconTitle (ClientData *pcd);
+void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset);
+void ShowActiveIcon (ClientData *pcd);
+void ShowActiveIconText (ClientData *pcd);
+void ShowInactiveIcon (ClientData *pcd, Boolean refresh);

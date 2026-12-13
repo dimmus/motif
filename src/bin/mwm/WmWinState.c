@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.1
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -48,7 +45,8 @@
 #include "WmProperty.h"
 #include "WmWinInfo.h"
 #include "WmWinList.h"
-
+#include "WmWrkspace.h"
+#include "WmEwmh.h"
 
 /*
  * Function Declarations:
@@ -65,7 +63,7 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState, Time s
  */
 extern int firstTime;
 
-
+
 /******************************<->*************************************
  *
  *  SetClientState (pCD, newState, setTime)
@@ -87,7 +85,7 @@ extern int firstTime;
  *
  *  setTime = timestamp for state setting operations
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD.clientState = new client state
@@ -97,6 +95,7 @@ extern int firstTime;
 void SetClientState (ClientData *pCD, int newState, Time setTime)
 {
 	SetClientStateWithEventMask(pCD, newState, setTime, (unsigned int)0);
+	
 } /* END OF FUNCTION SetClientState */
 
 void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, unsigned int event_mask)
@@ -104,6 +103,7 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
     ClientData *pcdLeader;
     int currentState;
     WmScreenData *pSD = PSD_FOR_CLIENT(pCD);
+    Boolean notShowing = (newState & UNSEEN_STATE);
 
     currentState = pCD->clientState;
     if (currentState == newState)
@@ -112,7 +112,6 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	return;
     }
 
-
     /*
      * Undo the old state and setup the new state.  If this is a transient
      * window then insure that it is put in a state that is compatible
@@ -120,6 +119,8 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
      */
 
     pcdLeader = (pCD->transientLeader) ? FindTransientTreeLeader (pCD) : pCD;
+    SetClientWsIndex (pCD);
+
 
     if (pCD->transientLeader)
     {
@@ -127,6 +128,11 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    (newState != WITHDRAWN_STATE))
 	{
 	    newState = MINIMIZED_STATE;
+
+	    if (notShowing)
+	    {
+		newState |= UNSEEN_STATE;
+	    }
 	}
 	else if ((newState == MINIMIZED_STATE) &&
 		 (pcdLeader->clientState != MINIMIZED_STATE))
@@ -134,10 +140,22 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    if (currentState == WITHDRAWN_STATE)
 	    {
 		newState = NORMAL_STATE;
+
+	    if (notShowing)
+	    {
+		newState |= UNSEEN_STATE;
+	    }
+
 	    }
 	    else
 	    {
 		newState = currentState;
+
+	    if (notShowing)
+	    {
+		newState |= UNSEEN_STATE;
+	    }
+
 	    }
 	}
 	if (newState == currentState)
@@ -149,7 +167,7 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
     switch (newState)
     {
 
-	case WITHDRAWN_STATE:
+    case UNSEEN_STATE | WITHDRAWN_STATE:
 	{
 	    /*
 	     * Free window manager resources (frame and icon).  The
@@ -164,6 +182,8 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	case MAXIMIZED_STATE:
 	{
 	    SetupWindowStateWithEventMask (pCD, newState, setTime, event_mask);
+	    XMapWindow (DISPLAY, pCD->client);
+	    XMapWindow (DISPLAY, pCD->clientFrameWin);
 	    break;
 	}
 
@@ -209,7 +229,7 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 		    }
 		    else
 		    {
-		        Do_Focus_Key (NULL, setTime,
+		        Do_Focus_Key (NULL, setTime, 
 				ALWAYS_SET_FOCUS | WORKSPACE_IF_NULL);
 		    }
 
@@ -227,9 +247,19 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	     * Display the icon for the minimized client.
 	     */
 
-	    if (ICON_FRAME_WIN(pCD))
+	    if (ICON_FRAME_WIN(pCD)) 
 	    {
-		ShowIconForMinimizedClient (pSD->pActiveWS, pCD);
+
+		if (pCD->clientState & UNSEEN_STATE)
+		{
+		    if (pCD->iconWindow)
+		    {
+			XMapWindow (DISPLAY, pCD->iconWindow);
+		    }
+		    XMapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
+		}
+
+		ShowAllIconsForMinimizedClient (pCD);
 	    }
 
 	    SetClientWMState (pCD, IconicState, MINIMIZED_STATE);
@@ -244,13 +274,13 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 		     */
 		    HideActiveIconText((WmScreenData *)NULL);
 		    pSD->activeLabelParent = ACTIVE_ROOT;
-		    XReparentWindow(DISPLAY, ACTIVE_ICON_TEXT_WIN ,
+		    XReparentWindow(DISPLAY, ACTIVE_ICON_TEXT_WIN , 
 				ACTIVE_ROOT, 0, 0 );
 		}
 		if (ICON_FRAME_WIN(pCD))
 		{
-		    /*
-		     * force icon appearance in icon box to change
+		    /* 
+		     * force icon appearance in icon box to change 
 		     */
 		    IconExposureProc (pCD, True);
 		}
@@ -258,12 +288,64 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
 	    break;
 	}
 
+    case UNSEEN_STATE | NORMAL_STATE:
+    case UNSEEN_STATE | MAXIMIZED_STATE:
+    case UNSEEN_STATE | MINIMIZED_STATE:
+	{
+	    if (wmGD.keyboardFocus == pCD)
+	    {
+		/*
+		 * Give up the keyboard focus 
+		 */
+		Do_Focus_Key ((ClientData *)NULL, 
+			CurrentTime, ALWAYS_SET_FOCUS);
+		SetKeyboardFocus (NULL, 0);
+	    }
+
+	    if (!(pCD->clientState & UNSEEN_STATE) &&
+		 (((pCD->clientState & ~UNSEEN_STATE) == NORMAL_STATE) ||
+		  ((pCD->clientState & ~UNSEEN_STATE) == MAXIMIZED_STATE)))
+	    {
+		/* unmap main client and all transients */
+		UnmapClients (pcdLeader, event_mask);
+
+	    }
+      
+	    if (pCD->clientFrameWin) 
+	    {
+		if (!P_ICON_BOX(pCD))
+		{
+		    if (ICON_FRAME_WIN(pCD))
+		    {
+			XUnmapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
+		    }
+		    if (pCD->iconWindow)
+			XUnmapWindow (DISPLAY, pCD->iconWindow);
+		} 
+	    }
+
+	    switch (newState & ~UNSEEN_STATE)
+	    {
+	    case MINIMIZED_STATE:
+		SetClientWMState (pCD, IconicState, newState);
+		break;
+
+	    case NORMAL_STATE:
+	    case MAXIMIZED_STATE:
+	    default:
+		SetClientWMState (pCD, NormalState, newState);
+		break;
+	    }
+        }
+	break;
     }
+
+	UpdateEwmhClientState(pCD);
 
 } /* END OF FUNCTION SetClientStateWithEventMask */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetupWindowStateWithEventMask (pCD, newState, setTime, event_mask)
@@ -285,18 +367,18 @@ void SetClientStateWithEventMask (ClientData *pCD, int newState, Time setTime, u
  *  setTime = timestamp for state setting operations
  *
  *  event_mask = what to grab to prevent stray events going somewhere
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD.clientState = new client state
  *
  *************************************<->***********************************/
 
-static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
+static void SetupWindowStateWithEventMask (ClientData *pCD, int newState, 
 	Time setTime, unsigned int event_mask)
 {
     int currentState;
-    WmWorkspaceData *pWS = PSD_FOR_CLIENT(pCD)->pActiveWS;
+    int wsI, iplace;
     WmScreenData *pSD = PSD_FOR_CLIENT(pCD);
 
     currentState = pCD->clientState;
@@ -317,14 +399,14 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 	     * what the new configuration is.
 	     */
 
-	    ConfigureNewState (pCD);
+	    ConfigureNewState (pCD); 
 	}
     }
     else /* MAXIMIZED_STATE */
     {
 	if (pCD->maxConfig == False)
 	{
-	    ConfigureNewState (pCD);
+	    ConfigureNewState (pCD); 
         }
     }
 
@@ -333,7 +415,7 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 	Boolean clearIconFocus;
 
 	/*
-	 * give up keyboard focus
+	 * give up keyboard focus 
 	 */
 
 	if ((wmGD.keyboardFocus == pCD) ||
@@ -359,16 +441,16 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 
 	if (ICON_FRAME_WIN(pCD))
 	{
-	    if (pSD->useIconBox && P_ICON_BOX(pCD) &&
+	    if (pSD->useIconBox && P_ICON_BOX(pCD) && 
 		!(pCD->clientFlags & ICON_BOX))
 	    {
 	        ShowClientIconState(pCD, newState);
 	    }
-	    else
+	    else 
 	    {
 		Boolean doGrab = False;
     		if (event_mask)
-		doGrab = (Success == XGrabPointer
+		doGrab = (Success == XGrabPointer 
 			(DISPLAY, DefaultRootWindow(DISPLAY),
 			False, event_mask, GrabModeAsync, GrabModeAsync,
 			None, None, CurrentTime));
@@ -378,15 +460,22 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 		    XUnmapWindow (DISPLAY, pCD->iconWindow);
 	        }
     		if (event_mask && doGrab)
-		{
+        	{
 			XEvent event;
 			XMaskEvent(DISPLAY, event_mask, &event);
 			XUngrabPointer(DISPLAY,CurrentTime);
-		}
-	        if ((wmGD.iconAutoPlace) && (ICON_PLACE(pCD) != NO_ICON_PLACE))
+        	}
+
+	        if (wmGD.iconAutoPlace) 
 	        {
-		    pWS->IPData.placeList[ICON_PLACE(pCD)].pCD =
-			NULL;
+	        for (wsI = 0; wsI < pCD->numInhabited; wsI++)
+		    {
+			iplace = pCD->pWsList[wsI].iconPlace;
+			if (iplace != NO_ICON_PLACE)
+			{
+				pCD->pWsList[wsI].IPData->placeList[iplace].pCD = NULL;
+			}
+		    }
 	        }
 	    }
 
@@ -412,10 +501,12 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 	     */
 
 	    pCD->clientState = newState;
+	    wmGD.bSuspendSecondaryRestack = True;
 	    F_Raise (NULL, pCD, NULL);
+	    wmGD.bSuspendSecondaryRestack = False;
 	}
 
-	if ( (!(pCD->clientFlags & ICON_BOX)) ||
+	if ( (!(pCD->clientFlags & ICON_BOX)) || 
 	     ((pCD->clientFlags & ICON_BOX) && (!(firstTime))) )
 	{
 	    MapClientWindows (pCD);
@@ -449,8 +540,8 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
     if ( pSD->useIconBox &&  P_ICON_BOX(pCD) &&
 	 (!(pCD->clientFlags & ICON_BOX)) && (ICON_FRAME_WIN(pCD)))
     {
-	/*
-	 * force icon appearance in icon box to change
+	/* 
+	 * force icon appearance in icon box to change 
 	 */
 
 	IconExposureProc (pCD, True);
@@ -460,7 +551,7 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  ConfigureNewState (pcd)
@@ -474,7 +565,7 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
  *  Inputs:
  *  ------
  *  pcd		- pointer to client data
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -482,7 +573,7 @@ static void SetupWindowStateWithEventMask (ClientData *pCD, int newState,
  *  Comments:
  *  --------
  *  o This is only good for going between NORMAL and MAXIMIZED state.
- *
+ * 
  *************************************<->***********************************/
 
 void ConfigureNewState (ClientData *pcd)
@@ -492,13 +583,13 @@ void ConfigureNewState (ClientData *pcd)
 	pcd->maxConfig = FALSE;
 	RegenerateClientFrame(pcd);
 	XResizeWindow (DISPLAY, pcd->client,
-			   (unsigned int) pcd->clientWidth,
+			   (unsigned int) pcd->clientWidth, 
 			   (unsigned int) pcd->clientHeight);
     }
     else
     {
 	XResizeWindow (DISPLAY, pcd->client,
-			   (unsigned int) pcd->maxWidth,
+			   (unsigned int) pcd->maxWidth, 
 			   (unsigned int) pcd->maxHeight);
 	pcd->maxConfig = TRUE;
 	RegenerateClientFrame(pcd);
@@ -518,7 +609,7 @@ void ConfigureNewState (ClientData *pcd)
 } /* END OF FUNCTION ConfigureNewState */
 
 
-
+
 /*************************************<->*************************************
  *
  *  UnmapClients (pCD, event_mask)
@@ -566,7 +657,7 @@ static void UnmapClients (ClientData *pCD, unsigned int event_mask)
 		False, event_mask, GrabModeAsync, GrabModeAsync,
 		None, None, CurrentTime));
     /* unmap this primary window */
-    XUnmapWindow (DISPLAY, pCD->clientFrameWin);
+    XUnmapWindow (DISPLAY, pCD->clientFrameWin); 
     XUnmapWindow (DISPLAY, pCD->client);
     if (event_mask && doGrab)
 	{
@@ -579,7 +670,7 @@ static void UnmapClients (ClientData *pCD, unsigned int event_mask)
 } /* END OF FUNCTION UnmapClients */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetClientWMState (pCD, wmState, mwmState)
@@ -602,34 +693,42 @@ static void UnmapClients (ClientData *pCD, unsigned int event_mask)
 
 void SetClientWMState (ClientData *pCD, int wmState, int mwmState)
 {
-    ClientData *pNext;
+	ClientData *pNext;
+	Boolean bToUnseen;
 
-    pNext = pCD->transientChildren;
-    while (pNext)
+	bToUnseen = (mwmState & UNSEEN_STATE) != 0;
+	mwmState &= ~UNSEEN_STATE;
+
+	SetClientWsIndex (pCD);
+	pNext = pCD->transientChildren;
+	while (pNext)
     {
-	if (pNext->transientChildren)
-	{
-	    SetClientWMState (pNext, wmState, mwmState);
-	}
+		if (pNext->transientChildren)
+	    	SetClientWMState (pNext, wmState, mwmState);
 
-	SetWMState (pNext->client, wmState, ICON_FRAME_WIN(pNext));
-	if (pNext->maxConfig && mwmState == NORMAL_STATE)
-	{
-	    pNext->clientState = MAXIMIZED_STATE;
-	}
-	else
-	{
-	    pNext->clientState = mwmState;
-	}
-	pNext = pNext->transientSiblings;
+    	SetClientWsIndex (pNext);
+		SetWMState (pNext->client, wmState, ICON_FRAME_WIN(pNext));
+
+		if (pNext->maxConfig && mwmState == NORMAL_STATE)
+	    	pNext->clientState = MAXIMIZED_STATE;
+		else if (!pNext->maxConfig && mwmState == MAXIMIZED_STATE)
+	    	pNext->clientState = NORMAL_STATE;
+		else
+	    	pNext->clientState = mwmState;
+
+		if (bToUnseen) pNext->clientState |= UNSEEN_STATE;
+
+		pNext = pNext->transientSiblings;
     }
 
     SetWMState (pCD->client, wmState, ICON_FRAME_WIN(pCD));
     pCD->clientState = mwmState;
 
+    if (bToUnseen) pCD->clientState |= UNSEEN_STATE;
+
 } /* END OF FUNCTION SetClientWMState */
 
-
+
 /*************************************<->*************************************
  *
  *  MapClientWindows (pCD)
@@ -644,7 +743,7 @@ void SetClientWMState (ClientData *pCD, int wmState, int mwmState)
  *  Inputs:
  *  ------
  *  pCD	= pointer to  client data
- *
+ * 
  *************************************<->***********************************/
 
 void MapClientWindows (ClientData *pCD)
@@ -675,7 +774,7 @@ void MapClientWindows (ClientData *pCD)
 } /* END OF FUNCTION MapClientWindows */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ShowIconForMinimizedClient (pWS, pCD)
@@ -686,7 +785,7 @@ void MapClientWindows (ClientData *pCD)
  *  This function shows the icon for the specified client.  If the icon
  *  is in an icon box then the "minimized" icon is displayed.  If the icon
  *  is on the root window it is mapped.
- *
+ * 
  *
  *  Inputs:
  *  ------
@@ -698,39 +797,47 @@ void MapClientWindows (ClientData *pCD)
 void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 {
     WmScreenData *pSD = PSD_FOR_CLIENT(pCD);
-
+		
     /*
-     * Handle auto-placement for root icons (icons not in an icon
-     * box).
+     * Handle auto-placement for root icons (icons not in an icon box).
      */
     if (wmGD.iconAutoPlace && !P_ICON_BOX(pCD))
     {
-        if ((ICON_PLACE(pCD) == NO_ICON_PLACE) ||
-	    ((pWS->IPData.placeList[ICON_PLACE(pCD)].pCD) &&
-	     (pWS->IPData.placeList[ICON_PLACE(pCD)].pCD != pCD)))
+		IconPlacementData *ipd = pCD->pWsList[pCD->currentWsc].IPData;
+    
+	    if ( !ipd || (ICON_PLACE(pCD) == NO_ICON_PLACE) ||
+	    ((ipd->placeList[ICON_PLACE(pCD)].pCD) &&
+	     (ipd->placeList[ICON_PLACE(pCD)].pCD != pCD)))
         {
-            /*
-             * Icon place not defined or occupied by another client,
+        /*
+         * Icon place not defined or occupied by another client,
 	     * find a free place to put the icon.
-             */
-
-	    if ((ICON_PLACE(pCD) = GetNextIconPlace (&pWS->IPData))
-		== NO_ICON_PLACE)
+         */
+		if(!ipd) {
+			ipd = PositionToPlacementData(pWS, pCD->clientX, pCD->clientY);
+		}
+		
+	    if ((ICON_PLACE(pCD) = GetNextIconPlace(ipd)) == NO_ICON_PLACE)
 	    {
-	        ICON_PLACE(pCD) =
-		    CvtIconPositionToPlace (&pWS->IPData,
-							 pCD->clientX,
-			               	                 pCD->clientY);
+	        ICON_PLACE(pCD) = 
+		    CvtIconPositionToPlace(ipd, pCD->clientX, pCD->clientY);
 	    }
-	    CvtIconPlaceToPosition (&pWS->IPData, ICON_PLACE(pCD),
+	    CvtIconPlaceToPosition (ipd, ICON_PLACE(pCD), 
 				    &ICON_X(pCD), &ICON_Y(pCD));
-
-	    XMoveWindow (DISPLAY, ICON_FRAME_WIN(pCD),
-		ICON_X(pCD), ICON_Y(pCD));
-
         }
 
-        pWS->IPData.placeList[ICON_PLACE(pCD)].pCD = pCD;
+        ipd->placeList[ICON_PLACE(pCD)].pCD = pCD;
+		pCD->pWsList[pCD->currentWsc].IPData = ipd;
+    }
+
+    /*
+     * If icon on root window and this workspace is active, the
+     * make sure it's in the right place.
+     */
+    if ((pWS == pSD->pActiveWS) && !P_ICON_BOX(pCD))
+    {
+	XMoveWindow (DISPLAY, ICON_FRAME_WIN(pCD), 
+	    ICON_X(pCD), ICON_Y(pCD));
     }
 
     if (pCD->iconWindow)
@@ -747,7 +854,7 @@ void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 	XWindowChanges windowChanges;
 
 	/*
-	 * Map the icon on the screen at the appropriate place in the
+	 * Map the icon on the screen at the appropriate place in the 
 	 * window stack.
 	 */
 
@@ -758,7 +865,7 @@ void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 	    {
 		if (pSD->lastClient->type == MINIMIZED_STATE)
 		{
-		    windowChanges.sibling =
+		    windowChanges.sibling = 
 			ICON_FRAME_WIN(pSD->lastClient->pCD);
 		}
 		else
@@ -769,7 +876,7 @@ void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 		windowChanges.stack_mode = Below;
 		XConfigureWindow (DISPLAY, ICON_FRAME_WIN(pCD),
 		    		  (CWSibling | CWStackMode), &windowChanges);
-		MoveEntryInList (pWS, &pCD->iconEntry,
+		MoveEntryInList (pWS, &pCD->iconEntry, 
 		    False /*on bottom*/, NULL);
 	    }
 	}
@@ -783,8 +890,54 @@ void ShowIconForMinimizedClient (WmWorkspaceData *pWS, ClientData *pCD)
 			     &pCD->clientEntry);
 	}
 
-	XMapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
+    if (pWS == pSD->pActiveWS)
+	{
+	    XMapWindow (DISPLAY, ICON_FRAME_WIN(pCD));
+	}
     }
 
 } /* END OF FUNCTION ShowIconForMinimizedClient */
 
+
+/*************************************<->*************************************
+ *
+ *  ShowAllIconsForMinimizedClient (pCD)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function places icons in all the workspaces for the minimized
+ *  client. Since there is only one clientState per client (not per
+ *  workspace), this loops over all workspace in which the client
+ *  resides and places an icon in each.
+ * 
+ *
+ *  Inputs:
+ *  ------
+ *  pCD	= pointer to  client data
+ *
+ *  Comments:
+ *  ---------
+ *  This operates by setting up the currentWsc index for each workspace
+ *  and calling ShowIconForMinimizedClient, which makes heavy use of
+ *  the macros that use the currentWsc index.
+ *
+ *************************************<->***********************************/
+
+void ShowAllIconsForMinimizedClient (ClientData *pCD)
+{
+    int saveWsc = pCD->currentWsc;
+    int tmpWsc;
+    WmWorkspaceData *pWS;
+
+    for (tmpWsc = 0; tmpWsc < pCD->numInhabited; tmpWsc++)
+    {
+	pCD->currentWsc = tmpWsc;
+	pWS = GetWorkspaceData (PSD_FOR_CLIENT(pCD),
+				    pCD->pWsList[tmpWsc].wsID);
+	ShowIconForMinimizedClient(pWS, pCD);
+    }
+    
+    pCD->currentWsc = saveWsc;
+
+} /* END OF FUNCTION ShowAllIconsForMinimizedClient */

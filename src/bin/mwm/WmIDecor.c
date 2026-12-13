@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -42,7 +39,20 @@
 #include "WmIconBox.h"
 #include "WmMenu.h"
 #include "WmWinInfo.h"
+#include "WmWrkspace.h"
+#include "WmXinerama.h"
 
+static void PutIconLabelOnScreen(int screen, int icon_x, int icon_y,
+    int *px, int *py, unsigned int width, unsigned int height);
+
+static void DrawIconTitle (ClientData *pcd);
+static void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, 
+			       unsigned int *pLabelHeight, 
+			       unsigned int *pImageHeight);
+static void GetIconTitleBox (ClientData *pcd, XRectangle *pBox);
+static void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset);
+static void PutBoxInIconBox (ClientData *pCD, int *px, int *py, 
+			     unsigned int *width, unsigned int *height);
 
 
 /*
@@ -53,12 +63,12 @@ static unsigned int activeIconTextHeight = 1;
 static RList *pActiveIconTopRects = NULL;
 static RList *pActiveIconBotRects = NULL;
 
-static int  iconShrinkX;
+static int  iconShrinkX; 
 static int  iconShrinkY;
 static unsigned int iconShrinkWidth;
 static unsigned int iconShrinkHeight;
 
-
+
 /*************************************<->*************************************
  *
  *  MakeIcon (pWS, pcd)
@@ -74,7 +84,7 @@ static unsigned int iconShrinkHeight;
  *  pWS		- pointer to workspace data
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return 	- TRUE if success, FALSE if failure.
@@ -82,8 +92,8 @@ static unsigned int iconShrinkHeight;
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
@@ -92,6 +102,9 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
     unsigned long attr_mask;
     int xOffset;
     int yOffset;
+
+    WsClientData *pWsc = GetWsClientData (pWS, pcd);
+
 
 
     /*
@@ -116,30 +129,30 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
 	window_attribs.event_mask |= EnterWindowMask | LeaveWindowMask;
     }
 
-    /*
+    /* 
      * Use background pixmap if one is specified, otherwise set the
-     * appropriate background color.
+     * appropriate background color. 
      */
 
     if (ICON_APPEARANCE(pcd).backgroundPixmap)
     {
 	attr_mask |= CWBackPixmap;
-	window_attribs.background_pixmap =
+	window_attribs.background_pixmap = 
 			    ICON_APPEARANCE(pcd).backgroundPixmap;
     }
     else
     {
 	attr_mask |= CWBackPixel;
-	window_attribs.background_pixel =
+	window_attribs.background_pixel = 
 				ICON_APPEARANCE(pcd).background;
     }
-
-    if ((!pcd->pSD->useIconBox) || (pcd->clientFlags & ICON_BOX))
+   
+    if ((!pcd->pSD->useIconBox) || (pcd->clientFlags & (CLIENT_WM_CLIENTS)))
     {
-	pcd->iconFrameWin = XCreateWindow (DISPLAY,
+	pWsc->iconFrameWin = XCreateWindow (DISPLAY,
 			       ROOT_FOR_CLIENT(pcd),	/* parent */
-			       pcd->iconX,
-			       pcd->iconY,
+			       pWsc->iconX,
+			       pWsc->iconY,
 			       (unsigned int) ICON_WIDTH(pcd),
 			       (unsigned int) ICON_HEIGHT(pcd),
 			       0,		/* border width */
@@ -148,50 +161,48 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
 			       CopyFromParent,	/* visual */
 			       attr_mask,
 			       &window_attribs);
-
     }
     else
     {
-        /*
-         * Insert the icon into the icon box.
-         * Don't make icon in the box for any icon box (or any WM window)
-	 * OR any client that doesn't have the MWM_FUNC_MINIMIZE bit set
-	 * in pcd->clientFunctions
-         */
+		/*
+		 * Insert the icon into the icon box.
+		 * Don't make icon in the box for any icon box (or any WM window)
+		 * OR any client that doesn't have the MWM_FUNC_MINIMIZE bit set
+		 * in pcd->clientFunctions
+		 */
 
-        if ((pcd->pSD->useIconBox) &&
-	    (!(pcd->clientFlags & ICON_BOX)) &&
-	    (pcd->clientFunctions & MWM_FUNC_MINIMIZE) )
-        {
-            if (!InsertIconIntoBox(pWS->pIconBox, pcd))
-		XtWarning(((char *)GETMESSAGE(30, 1, "Could not make icon to go in icon box")));
+		if ((pcd->pSD->useIconBox) && 
+			(!(pcd->clientFlags & CLIENT_WM_CLIENTS)) &&
+			(pcd->clientFunctions & MWM_FUNC_MINIMIZE) ) {
 
-	}
+    		if(!InsertIconIntoBox(pWS->pIconBox, pcd))
+			Warning(((char *)GETMESSAGE(30, 1, "Could not make icon to go in icon box")));
+		}
 
     }
 
 
     /* make space for the top/bottom changing shadow rectangles */
 
-    if ((pcd->piconTopShadows =
+    if ((pcd->piconTopShadows = 
 	    AllocateRList ((unsigned)NUM_BOTH_TOP_RECTS)) == NULL)
     {
 	/* Out of memory! */
-	XtWarning (((char *)GETMESSAGE(30, 2, "Insufficient memory for icon creation")));
+	Warning (((char *)GETMESSAGE(30, 2, "Insufficient memory for icon creation")));
 	return(FALSE);
     }
-
-    if ((pcd->piconBottomShadows =
+    
+    if ((pcd->piconBottomShadows = 
 	 AllocateRList ((unsigned)NUM_BOTH_BOTTOM_RECTS)) == NULL)
     {
 	/* Out of memory! */
-	XtWarning (((char *)GETMESSAGE(30, 3, "Insufficient memory for icon creation")));
+	Warning (((char *)GETMESSAGE(30, 3, "Insufficient memory for icon creation")));
 	return(FALSE);
     }
 
 
     /*
-     * Adjust for icons in the box
+     * Adjust for icons in the box 
      * Don't adjust the icon for the icon box itself
      */
 
@@ -210,43 +221,44 @@ Boolean MakeIcon (WmWorkspaceData *pWS, ClientData *pcd)
     /*
      * Reparent the icon window if there is one
      */
-    if ((ICON_DECORATION(pcd) & ICON_IMAGE_PART) &&
+    if ((ICON_DECORATION(pcd) & ICON_IMAGE_PART) && 
 	(pcd->iconWindow))
     {
-	ReparentIconWindow (pcd, xOffset, yOffset);
+		ReparentIconWindow (pcd, xOffset, yOffset);
     }
 
-    MakeIconShadows (pcd, xOffset, yOffset);
+    if(pcd->piconTopShadows->used == 0)
+	    MakeIconShadows (pcd, xOffset, yOffset);
 
-    return(TRUE);
+    return TRUE;
 
 } /* END OF FUNCTION MakeIcon */
 
 
-
+
 /*************************************<->*************************************
  *
  *  MakeIconShadows (pcd, xOffset, yOffset)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
-{
+static void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
+{        
 
     /*
      * Handle different icon styles
      */
-
-    switch (ICON_DECORATION(pcd) & (ICON_LABEL_PART | ICON_IMAGE_PART))
+    
+    switch (ICON_DECORATION(pcd) & (ICON_LABEL_PART | ICON_IMAGE_PART)) 
     {
 	case ICON_LABEL_PART:
 	    BevelRectangle (pcd->piconTopShadows, 	/* label */
-			    pcd->piconBottomShadows,
+			    pcd->piconBottomShadows, 
 			    0 + xOffset, (int)ICON_IMAGE_HEIGHT(pcd) + yOffset,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_LABEL_HEIGHT(pcd),
 			    ICON_EXTERNAL_SHADOW_WIDTH,
 			    ICON_EXTERNAL_SHADOW_WIDTH,
@@ -256,9 +268,9 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 
 	case ICON_IMAGE_PART:
 	    BevelRectangle (pcd->piconTopShadows, 	/* image outside */
-			    pcd->piconBottomShadows,
+			    pcd->piconBottomShadows, 
 			    0 + xOffset, 0 + yOffset,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_IMAGE_HEIGHT(pcd),
 			    ICON_EXTERNAL_SHADOW_WIDTH,
 			    ICON_EXTERNAL_SHADOW_WIDTH,
@@ -267,12 +279,12 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 
 	    if (wmGD.frameStyle == WmRECESSED)
 		BevelRectangle (pcd->piconBottomShadows, /* image inside */
-			    pcd->piconTopShadows,
+			    pcd->piconTopShadows, 
 			    ICON_INNER_X_OFFSET + xOffset,
 			    ICON_INNER_Y_OFFSET + yOffset,
-			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).width +
+			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).width + 
 				4*ICON_INTERNAL_SHADOW_WIDTH),
-			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).height +
+			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).height + 
 				4*ICON_INTERNAL_SHADOW_WIDTH),
 			    ICON_INTERNAL_SHADOW_WIDTH,
 			    ICON_INTERNAL_SHADOW_WIDTH,
@@ -285,9 +297,9 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 	    if (wmGD.frameStyle == WmSLAB)
 	    {
 		BevelRectangle (pcd->piconTopShadows, 	/* image outside */
-			    pcd->piconBottomShadows,
+			    pcd->piconBottomShadows, 
 			    0 + xOffset, 0 + yOffset,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) (ICON_IMAGE_HEIGHT(pcd) +
 					    ICON_LABEL_HEIGHT(pcd)),
 			    ICON_EXTERNAL_SHADOW_WIDTH,
@@ -298,9 +310,9 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 	    else
 	    {
 		BevelRectangle (pcd->piconTopShadows, 	/* image outside */
-			    pcd->piconBottomShadows,
-			    0 + xOffset, 0 + yOffset,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    pcd->piconBottomShadows, 
+			    0 + xOffset, 0 + yOffset, 
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_IMAGE_HEIGHT(pcd),
 			    ICON_EXTERNAL_SHADOW_WIDTH,
 			    ICON_EXTERNAL_SHADOW_WIDTH,
@@ -310,12 +322,12 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 
 	    if (wmGD.frameStyle == WmRECESSED)
 		BevelRectangle (pcd->piconBottomShadows, /* image inside */
-			    pcd->piconTopShadows,
+			    pcd->piconTopShadows, 
 			    ICON_INNER_X_OFFSET + xOffset,
 			    ICON_INNER_Y_OFFSET + yOffset,
-			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).width +
+			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).width + 
 				4*ICON_INTERNAL_SHADOW_WIDTH),
-			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).height +
+			    (unsigned int) (ICON_IMAGE_MAXIMUM(pcd).height + 
 				4*ICON_INTERNAL_SHADOW_WIDTH),
 			    ICON_INTERNAL_SHADOW_WIDTH,
 			    ICON_INTERNAL_SHADOW_WIDTH,
@@ -324,9 +336,9 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 
 	    if (wmGD.frameStyle == WmRECESSED)
 		BevelRectangle (pcd->piconTopShadows, 	/* label */
-			    pcd->piconBottomShadows,
+			    pcd->piconBottomShadows, 
 			    0 + xOffset, (int)ICON_IMAGE_HEIGHT(pcd) + yOffset,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_LABEL_HEIGHT(pcd),
 			    ICON_INTERNAL_SHADOW_WIDTH,
 			    ICON_EXTERNAL_SHADOW_WIDTH,
@@ -342,7 +354,7 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  IconExposureProc (pcd, expose)
@@ -357,13 +369,13 @@ void MakeIconShadows (ClientData *pcd, int xOffset, int yOffset)
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void IconExposureProc (ClientData *pcd, Boolean expose)
@@ -393,7 +405,7 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 	xOffset = 0;
         yOffset = 0;
     }
-
+    
     /* get appropriate GCs */
 
     if ((wmGD.keyboardFocus == pcd) && (pcd->clientState == MINIMIZED_STATE))
@@ -415,11 +427,11 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 
 	if (expose)
 	{
-	    XClearArea (DISPLAY,
-			    ICON_FRAME_WIN(pcd),
-			    IB_MARGIN_WIDTH,
-			    IB_MARGIN_HEIGHT,
-			    (unsigned int) ICON_WIDTH(pcd),
+	    XClearArea (DISPLAY, 
+			    ICON_FRAME_WIN(pcd), 
+			    IB_MARGIN_WIDTH, 
+			    IB_MARGIN_HEIGHT, 
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_HEIGHT(pcd), False);
 	}
 
@@ -432,23 +444,23 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 	    if (pcd->piconTopShadows)
 	    {
 
-	        XFillRectangles (DISPLAY,
-				    ICON_FRAME_WIN(pcd),
+	        XFillRectangles (DISPLAY, 
+				    ICON_FRAME_WIN(pcd), 
 				    topGC,
 				    pcd->piconTopShadows->prect,
 				    pcd->piconTopShadows->used);
 	    }
 
 	    if (pcd->piconBottomShadows)
-	    {
+	    { 
 	        XFillRectangles (DISPLAY,
-				    ICON_FRAME_WIN(pcd),
+				    ICON_FRAME_WIN(pcd), 
 				    botGC,
 				    pcd->piconBottomShadows->prect,
 				    pcd->piconBottomShadows->used);
 	    }
 	}
-	else
+	else 
 	{
 	    shrinkRects[0].x = IB_MARGIN_WIDTH;
 	    shrinkRects[0].y = IB_MARGIN_HEIGHT;
@@ -470,15 +482,15 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 	    shrinkRects[3].width = (unsigned int) ICON_WIDTH(pcd);
 	    shrinkRects[3].height = iconShrinkY - IB_MARGIN_HEIGHT;
 
-	    XFillRectangles (DISPLAY,
-			    ICON_FRAME_WIN(pcd),
+	    XFillRectangles (DISPLAY, 
+			    ICON_FRAME_WIN(pcd), 
 			    SHRINK_WRAP_GC(pcd),
 			    &shrinkRects[0], 4);
-
+			    
 	}
 
     }
-    else
+    else 
     {
 	/* draw shadowing */
 
@@ -491,17 +503,17 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 	    if (pcd->piconTopShadows->prect)
 	    {
 
-		XFillRectangles (DISPLAY,
-				ICON_FRAME_WIN(pcd),
+		XFillRectangles (DISPLAY, 
+				ICON_FRAME_WIN(pcd), 
 				topGC,
 				pcd->piconTopShadows->prect,
 				pcd->piconTopShadows->used);
 	    }
 
 	    if (pcd->piconBottomShadows->prect)
-	    {
+	    { 
 		XFillRectangles (DISPLAY,
-				ICON_FRAME_WIN(pcd),
+				ICON_FRAME_WIN(pcd), 
 				botGC,
 				pcd->piconBottomShadows->prect,
 				pcd->piconBottomShadows->used);
@@ -521,8 +533,8 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 	DrawIconTitle (pcd);
     }
 
-    /*
-     * Draw image if no icon window (client has to redraw that!)
+    /* 
+     * Draw image if no icon window (client has to redraw that!) 
      *  OR if using the iconbox, draw the default image where
      *  the icon window was.
      */
@@ -530,7 +542,7 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
     if (expose &&
 	((!pcd->iconWindow && (ICON_DECORATION(pcd) & ICON_IMAGE_PART)) ||
          (ACTIVE_PSD->useIconBox && P_ICON_BOX(pcd) &&
-		pcd->iconWindow &&
+		pcd->iconWindow && 
 		pcd->clientState != MINIMIZED_STATE &&
 		(ICON_DECORATION(pcd) & ICON_IMAGE_PART))))
     {
@@ -540,7 +552,7 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 	}
 	else
 	{
-	    image = pcd->iconPixmap;
+	    image = pcd->ewmhIconPixmap?pcd->ewmhIconPixmap:pcd->iconPixmap;
 	}
 
 	if (image)
@@ -551,11 +563,11 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 
 		if (pcd->clientState != MINIMIZED_STATE)
 		{
-		    dest_x = ICON_IMAGE_X_OFFSET
+		    dest_x = ICON_IMAGE_X_OFFSET 
 			    + ICON_INTERNAL_SHADOW_WIDTH
 			    + xOffset;
 
-		    dest_y = ICON_IMAGE_Y_OFFSET
+		    dest_y = ICON_IMAGE_Y_OFFSET 
 			    + ICON_INTERNAL_SHADOW_WIDTH
 			    + yOffset;
 		    if (wmGD.frameStyle == WmSLAB)
@@ -563,7 +575,7 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 			/* less beveling in this style */
 			dest_x -= ICON_INTERNAL_SHADOW_WIDTH;
 			dest_y -= ICON_INTERNAL_SHADOW_WIDTH;
-		    }
+		    } 
 
 		    width = ICON_IMAGE_MAXIMUM(pcd).width;
 		    height= ICON_IMAGE_MAXIMUM(pcd).height;
@@ -571,19 +583,19 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 		    {
 			width += 2;
 			height += 2;
-		    }
-		    XCopyArea (DISPLAY, image,
-				ICON_FRAME_WIN(pcd),
+		    } 
+		    XCopyArea (DISPLAY, image, 
+				ICON_FRAME_WIN(pcd), 
 				iconGC,
-		                ICON_INTERNAL_SHADOW_WIDTH,
-				ICON_INTERNAL_SHADOW_WIDTH,
+		                ICON_INTERNAL_SHADOW_WIDTH, 
+				ICON_INTERNAL_SHADOW_WIDTH, 
 				width, height, dest_x, dest_y);
 
 		    if (FADE_NORMAL_ICON(pcd))
 		    {
 			iconGC = FADE_ICON_GC(pcd);
-			XFillRectangle (DISPLAY,
-				    ICON_FRAME_WIN(pcd),
+			XFillRectangle (DISPLAY, 
+				    ICON_FRAME_WIN(pcd), 
 				    iconGC,
 				    dest_x, dest_y,
 				    width, height);
@@ -592,17 +604,17 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 		}
 		else
 		{
-		    dest_x = ICON_IMAGE_X_OFFSET
+		    dest_x = ICON_IMAGE_X_OFFSET 
 			    + xOffset;
 
-		    dest_y = ICON_IMAGE_Y_OFFSET
+		    dest_y = ICON_IMAGE_Y_OFFSET 
 			    + yOffset;
 		    if (wmGD.frameStyle == WmSLAB)
 		    {
 			/* less beveling in this style */
 			dest_x -= ICON_INTERNAL_SHADOW_WIDTH;
 			dest_y -= ICON_INTERNAL_SHADOW_WIDTH;
-		    }
+		    } 
 
 		    width = ICON_IMAGE_MAXIMUM(pcd).width
 		    	    + (2 * ICON_INTERNAL_SHADOW_WIDTH);
@@ -614,9 +626,9 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 			width += 2;
 			height += 2;
 		    }
-	            XCopyArea (DISPLAY, image,
-				ICON_FRAME_WIN(pcd),
-				iconGC, 0, 0, width, height,
+	            XCopyArea (DISPLAY, image, 
+				ICON_FRAME_WIN(pcd), 
+				iconGC, 0, 0, width, height, 
 				dest_x, dest_y);
 
 		}
@@ -636,29 +648,26 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
 		    dest_y = ICON_INNER_Y_OFFSET;
 		    width += 2;
 		    height += 2;
-		}
-		else
+		} 
+		else 
 		{
 		    dest_x = ICON_INNER_X_OFFSET + ICON_INTERNAL_SHADOW_WIDTH;
 		    dest_y = ICON_INNER_Y_OFFSET + ICON_INTERNAL_SHADOW_WIDTH;
 		}
-		XCopyArea (DISPLAY, image,
-			    ICON_FRAME_WIN(pcd),
-			    iconGC, 0, 0, width, height,
+
+		XCopyArea (DISPLAY, image, 
+			    ICON_FRAME_WIN(pcd), 
+			    iconGC, 0, 0, width, height, 
 			    dest_x, dest_y);
-
-
 	    }
-
 	}
     }
-
 
 } /* END OF FUNCTION IconExposureProc */
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetIconTitleBox (pcd, pBox)
@@ -680,10 +689,10 @@ void IconExposureProc (ClientData *pcd, Boolean expose)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
+static void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
 {
     int xOffset;
     int yOffset;
@@ -707,15 +716,15 @@ void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
     if ((P_ICON_BOX(pcd)) && (pcd->clientState != MINIMIZED_STATE))
     {
 	/* move label up to enhance shrink wrap effect */
-	pBox->x = ICON_EXTERNAL_SHADOW_WIDTH
+	pBox->x = ICON_EXTERNAL_SHADOW_WIDTH 
 		+ ICON_IMAGE_LEFT_PAD
 		+ (2 * ICON_INTERNAL_SHADOW_WIDTH)
 		+ ICON_IMAGE_LEFT_PAD
 		+ xOffset;
 
-	pBox->y = ICON_IMAGE_HEIGHT(pcd)
+	pBox->y = ICON_IMAGE_HEIGHT(pcd) 
 		+  yOffset
-                + ((ICON_IMAGE_HEIGHT(pcd) > 0)
+                + ((ICON_IMAGE_HEIGHT(pcd) > 0) 
 			? - ICON_IMAGE_BOTTOM_PAD
 			: ICON_EXTERNAL_SHADOW_WIDTH)
 		+  ((ICON_IMAGE_HEIGHT(pcd) >0)
@@ -731,34 +740,34 @@ void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
 
 
 
-	pBox->width = ICON_IMAGE_MAXIMUM(pcd).width
-			+ ((wmGD.frameStyle == WmSLAB) ? 2 : 0)
+	pBox->width = ICON_IMAGE_MAXIMUM(pcd).width 
+			+ ((wmGD.frameStyle == WmSLAB) ? 2 : 0) 
 			- ICON_IMAGE_LEFT_PAD
 			- ICON_EXTERNAL_SHADOW_WIDTH;
 
-	pBox->height = TEXT_HEIGHT(ICON_APPEARANCE(pcd).font);
+	pBox->height = ICON_APPEARANCE(pcd).fontHeight;
 
     }
     else if ((P_ICON_BOX(pcd)) && (pcd->clientState == MINIMIZED_STATE))
     {
-	pBox->x = ICON_EXTERNAL_SHADOW_WIDTH
+	pBox->x = ICON_EXTERNAL_SHADOW_WIDTH 
 		+ ICON_IMAGE_LEFT_PAD
 		+ (2 * ICON_INTERNAL_SHADOW_WIDTH)
 		+ ICON_IMAGE_LEFT_PAD
 		+ xOffset;
 
-	pBox->y = ICON_IMAGE_HEIGHT(pcd)
+	pBox->y = ICON_IMAGE_HEIGHT(pcd) 
 		+  yOffset
-                + ((ICON_IMAGE_HEIGHT(pcd) > 0)
-			? ICON_INTERNAL_SHADOW_WIDTH
+                + ((ICON_IMAGE_HEIGHT(pcd) > 0) 
+			? ICON_INTERNAL_SHADOW_WIDTH 
 			: ICON_EXTERNAL_SHADOW_WIDTH)
 		+  WM_TOP_TITLE_PADDING ;
 
-	pBox->width = ICON_IMAGE_MAXIMUM(pcd).width
-			+ ((wmGD.frameStyle == WmSLAB) ? 2 : 0)
+	pBox->width = ICON_IMAGE_MAXIMUM(pcd).width 
+			+ ((wmGD.frameStyle == WmSLAB) ? 2 : 0) 
 			- ICON_IMAGE_LEFT_PAD;
 
-	pBox->height = TEXT_HEIGHT(ICON_APPEARANCE(pcd).font);
+	pBox->height = ICON_APPEARANCE(pcd).fontHeight;
 
 	if (wmGD.frameStyle == WmSLAB)
 	{
@@ -771,7 +780,7 @@ void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
     }
     else
     {
-	pBox->x = ICON_EXTERNAL_SHADOW_WIDTH
+	pBox->x = ICON_EXTERNAL_SHADOW_WIDTH 
 		+ WM_TOP_TITLE_PADDING
 		+ xOffset;
 
@@ -780,16 +789,16 @@ void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
 	    /* account for less beveling in this style */
 	    yOffset -= ICON_INTERNAL_SHADOW_WIDTH;
 	}
-	pBox->y = ICON_IMAGE_HEIGHT(pcd)
-		+  WM_TOP_TITLE_PADDING
+	pBox->y = ICON_IMAGE_HEIGHT(pcd) 
+		+  WM_TOP_TITLE_PADDING 
 		+  yOffset
-                + ((ICON_IMAGE_HEIGHT(pcd) > 0)
-			? ICON_INTERNAL_SHADOW_WIDTH
+                + ((ICON_IMAGE_HEIGHT(pcd) > 0) 
+			? ICON_INTERNAL_SHADOW_WIDTH 
 			: ICON_EXTERNAL_SHADOW_WIDTH);
 
-	pBox->width = ICON_WIDTH(pcd) - 2 * ICON_EXTERNAL_SHADOW_WIDTH -
+	pBox->width = ICON_WIDTH(pcd) - 2 * ICON_EXTERNAL_SHADOW_WIDTH - 
 		  WM_TOP_TITLE_PADDING - WM_BOTTOM_TITLE_PADDING;
-	pBox->height = TEXT_HEIGHT(ICON_APPEARANCE(pcd).font);
+	pBox->height = ICON_APPEARANCE(pcd).fontHeight;
 
     }
 
@@ -797,7 +806,7 @@ void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
 } /* END OF FUNCTION GetIconTitleBox */
 
 
-
+
 /*************************************<->*************************************
  *
  *  DrawIconTitle (pcd)
@@ -817,53 +826,49 @@ void GetIconTitleBox (ClientData *pcd, XRectangle *pBox)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
-void DrawIconTitle (ClientData *pcd)
+static void DrawIconTitle (ClientData *pcd)
 {
     XRectangle textBox;
     GC iconGC;
-
-
+    
+    
     GetIconTitleBox (pcd, &textBox);
 
     /* get appropriate GCs */
-    if ((ACTIVE_PSD->useIconBox && !(pcd->clientFlags & ICON_BOX)) ||
-	!(wmGD.keyboardFocus == pcd))
+    if ((ACTIVE_PSD->useIconBox && !(pcd->clientFlags & CLIENT_WM_CLIENTS)) || 
+	!(wmGD.keyboardFocus == pcd)) 
     {
 	iconGC = ICON_APPEARANCE(pcd).inactiveGC;
     }
-    else
+    else 
     {
 	iconGC = ICON_APPEARANCE(pcd).activeGC;
     }
 
-    /*
-     * Dim text if this is in the icon box and the client is mapped
+    /* 
+     * Dim text if this is in the icon box and the client is mapped 
      */
 
-    if ((ACTIVE_PSD->useIconBox) &&
+    if ((ACTIVE_PSD->useIconBox) && 
 	(P_ICON_BOX(pcd)) &&
-	(FADE_NORMAL_ICON(pcd)) &&
+	(FADE_NORMAL_ICON(pcd)) && 
 	(!(pcd->clientState == MINIMIZED_STATE)))
     {
 	    iconGC = FADE_ICON_TEXT_GC(pcd);
     }
 
-
-
-
-    /* paint the text */
-    WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd), ICON_APPEARANCE(pcd).fontList,
-		   pcd->iconTitle, iconGC,
-		   textBox.x, textBox.y, textBox.width, &textBox);
+    WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd), ICON_APPEARANCE(pcd).renderTable,
+		   pcd->ewmhIconTitle ? pcd->ewmhIconTitle : pcd->iconTitle, iconGC, 
+		   textBox.x, textBox.y, textBox.width, &textBox, True);
 
 } /* END OF FUNCTION DrawIconTitle */
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  RedisplayIconTitle (pcd)
@@ -883,7 +888,7 @@ void DrawIconTitle (ClientData *pcd)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void RedisplayIconTitle (ClientData *pcd)
@@ -905,46 +910,45 @@ void RedisplayIconTitle (ClientData *pcd)
 	/* get the box that the text sits in */
 	GetIconTitleBox (pcd, &textBox);
 
-	/*
-	 * Get appropriate GCs
-	 * Dim text if this is in the icon box and the client is mapped
+	/* 
+	 * Get appropriate GCs 
+	 * Dim text if this is in the icon box and the client is mapped 
 	 */
 	if ((ACTIVE_PSD->useIconBox && (P_ICON_BOX(pcd)) &&
-	    !(pcd->clientFlags & ICON_BOX)) ||
-	    !(wmGD.keyboardFocus == pcd))
+	    !(pcd->clientFlags & CLIENT_WM_CLIENTS)) || 
+	    !(wmGD.keyboardFocus == pcd)) 
 	{
 	    iconGC = ICON_APPEARANCE(pcd).inactiveGC;
 	}
-	else
+	else 
 	{
 	    iconGC = ICON_APPEARANCE(pcd).activeGC;
 	}
 
-	if ((ACTIVE_PSD->useIconBox) &&
+	if ((ACTIVE_PSD->useIconBox) && 
 	    (P_ICON_BOX(pcd)) &&
-	    (FADE_NORMAL_ICON(pcd)) &&
+	    (FADE_NORMAL_ICON(pcd)) && 
 	    (!(pcd->clientState == MINIMIZED_STATE)))
 	{
 	    iconGC = FADE_ICON_TEXT_GC(pcd);
 	}
 
 	/* out with the old */
-	XClearArea (DISPLAY,
-	    ICON_FRAME_WIN(pcd),
+	XClearArea (DISPLAY, 
+	    ICON_FRAME_WIN(pcd), 
 	    textBox.x, textBox.y,
-	    (unsigned int) textBox.width, (unsigned int) textBox.height,
+	    (unsigned int) textBox.width, (unsigned int) textBox.height, 
 	    FALSE);
 
 	/* in with the new */
-	WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd),
-		       ICON_APPEARANCE(pcd).fontList,
-		       pcd->iconTitle, iconGC,
-		       textBox.x, textBox.y, textBox.width, &textBox);
-
-	/*
+	WmDrawXmString(DISPLAY, ICON_FRAME_WIN(pcd), 
+		       ICON_APPEARANCE(pcd).renderTable,
+		       pcd->ewmhIconTitle ? pcd->ewmhIconTitle : pcd->iconTitle, iconGC, 
+		       textBox.x, textBox.y, textBox.width, &textBox, True);
+	/* 
 	 * Erase & paint text in the active icon text window
 	 */
-	if ((wmGD.keyboardFocus == pcd) &&
+	if ((wmGD.keyboardFocus == pcd) && 
 	    (ICON_DECORATION(pcd) & ICON_ACTIVE_LABEL_PART))
 	{
 	    PaintActiveIconText (pcd, True);
@@ -953,7 +957,7 @@ void RedisplayIconTitle (ClientData *pcd)
 } /* END OF FUNCTION  RedisplayIconTitle */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetIconDimensions (pSD, &pWidth, &pLabelHeight, &pImageHeight)
@@ -969,27 +973,28 @@ void RedisplayIconTitle (ClientData *pcd)
  *  pSD		  - pointer to screen data
  *  pWidth	  - pointer to width of frame
  *  pLabelHeight  - pointer to height of label part of icon
- *  pImageHeight  - pointer to height of image part of icon
+ *  pImageHeight  - pointer to height of image part of icon 
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  *pWidth	  - width of frame
  *  *pLabelHeight - height of label part of icon
- *  *pImageHeight - height of image part of icon
+ *  *pImageHeight - height of image part of icon 
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
-void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *pLabelHeight, unsigned int *pImageHeight)
+static void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth,
+    unsigned int *pLabelHeight, unsigned int *pImageHeight)
 {
     /*
      * The icon width is always keyed to the icon image maximum regardless
      * of whether an icon image part appears or not.
      */
-    *pWidth = pSD->iconImageMaximum.width +
+    *pWidth = pSD->iconImageMaximum.width + 
 		((wmGD.frameStyle == WmSLAB) ? 2 : 0) +
 		ICON_IMAGE_LEFT_PAD +
 		ICON_IMAGE_RIGHT_PAD +
@@ -1001,14 +1006,14 @@ void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *p
 	*pWidth -= 2 * ICON_INTERNAL_SHADOW_WIDTH;
     }
 
-    switch (pSD->iconDecoration & (ICON_IMAGE_PART | ICON_LABEL_PART))
+    switch (pSD->iconDecoration & (ICON_IMAGE_PART | ICON_LABEL_PART)) 
     {
 	case ICON_LABEL_PART:
 	    *pImageHeight = 0;
 
 	    *pLabelHeight = ICON_EXTERNAL_SHADOW_WIDTH            +
 			    WM_TOP_TITLE_PADDING                  +
-			    TEXT_HEIGHT(pSD->iconAppearance.font) +
+			    pSD->iconAppearance.fontHeight +
 			    WM_BOTTOM_TITLE_PADDING               +
 			    ICON_EXTERNAL_SHADOW_WIDTH;
 	    break;
@@ -1018,7 +1023,7 @@ void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *p
 			    ICON_IMAGE_TOP_PAD           +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
-			    pSD->iconImageMaximum.height +
+			    pSD->iconImageMaximum.height + 
 			    ((wmGD.frameStyle == WmSLAB) ? 2 : 0) +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
@@ -1040,7 +1045,7 @@ void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *p
 			    ICON_IMAGE_TOP_PAD           +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
-			    pSD->iconImageMaximum.height +
+			    pSD->iconImageMaximum.height + 
 			    ((wmGD.frameStyle == WmSLAB) ? 2 : 0) +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
 			    ICON_INTERNAL_SHADOW_WIDTH   +
@@ -1049,13 +1054,13 @@ void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *p
 
 	    *pLabelHeight = ICON_INTERNAL_SHADOW_WIDTH            +
 			    WM_TOP_TITLE_PADDING                  +
-			    TEXT_HEIGHT(pSD->iconAppearance.font) +
+			    pSD->iconAppearance.fontHeight +
 			    WM_BOTTOM_TITLE_PADDING               +
 			    ICON_EXTERNAL_SHADOW_WIDTH;
 	    if (wmGD.frameStyle == WmSLAB)
 	    {
 		/*
-		 * In this style there is less beveling and no
+		 * In this style there is less beveling and no 
 		 * etching between the icon image and label.
 		 */
 		*pImageHeight -= 3 * ICON_INTERNAL_SHADOW_WIDTH;
@@ -1067,11 +1072,11 @@ void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *p
 	default:
 	    *pLabelHeight = *pImageHeight = 0;
 	    break;
-
+	    
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  InitIconSize (pSD)
@@ -1085,38 +1090,38 @@ void GetIconDimensions (WmScreenData *pSD, unsigned int *pWidth, unsigned int *p
  *  Inputs:
  *  ------
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void InitIconSize (WmScreenData *pSD)
 {
     Cardinal label, image;
 
-    GetIconDimensions (pSD, (unsigned int *)&(pSD->iconWidth),
+    GetIconDimensions (pSD, (unsigned int *)&(pSD->iconWidth), 
 	&label, &image);
-
+    
     pSD->iconHeight = label+image;
 
     pSD->iconImageHeight = image;
     pSD->iconLabelHeight = label;
 
 
-    iconShrinkX =   IB_MARGIN_WIDTH
+    iconShrinkX =   IB_MARGIN_WIDTH 
 		  + ICON_EXTERNAL_SHADOW_WIDTH
 		  + ICON_IMAGE_LEFT_PAD
 		  + 2 * ICON_INTERNAL_SHADOW_WIDTH;
 
-
+		
     iconShrinkY =   IB_MARGIN_HEIGHT
-		  + ICON_EXTERNAL_SHADOW_WIDTH
+		  + ICON_EXTERNAL_SHADOW_WIDTH 
 		  + ((pSD->iconDecoration & ICON_IMAGE_PART)
-			? (ICON_IMAGE_TOP_PAD +
+			? (ICON_IMAGE_TOP_PAD + 
 			    (2 * ICON_INTERNAL_SHADOW_WIDTH))
 			: (WM_TOP_TITLE_PADDING));
     if (wmGD.frameStyle == WmSLAB)
@@ -1136,10 +1141,10 @@ void InitIconSize (WmScreenData *pSD)
 
 
 
-    switch (pSD->iconDecoration & (ICON_IMAGE_PART | ICON_LABEL_PART))
+    switch (pSD->iconDecoration & (ICON_IMAGE_PART | ICON_LABEL_PART)) 
     {
 	case ICON_LABEL_PART:
-	    iconShrinkHeight = TEXT_HEIGHT(pSD->iconAppearance.font);
+	    iconShrinkHeight = pSD->iconAppearance.fontHeight;
 	    break;
 
 	case ICON_IMAGE_PART:
@@ -1165,10 +1170,10 @@ void InitIconSize (WmScreenData *pSD)
 
     }
 
-
+    
 } /* END OF FUNCTION InitIconSize */
 
-
+
 /*************************************<->*************************************
  *
  *  ShowActiveIcon (pcd)
@@ -1183,15 +1188,15 @@ void InitIconSize (WmScreenData *pSD)
  *  ------
  *  pcd		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void ShowActiveIcon (ClientData *pcd)
@@ -1201,34 +1206,35 @@ void ShowActiveIcon (ClientData *pcd)
 
     if (ICON_FRAME_WIN(pcd))
     {
-	/*
+	/* 
 	 * Use background pixmap if one is specified, otherwise set the
-	 * appropriate background color.
+	 * appropriate background color. 
 	 */
 
 	if (ICON_APPEARANCE(pcd).activeBackgroundPixmap)
 	{
 	    attr_mask = CWBackPixmap;
-	    window_attribs.background_pixmap =
+	    window_attribs.background_pixmap = 
 				ICON_APPEARANCE(pcd).activeBackgroundPixmap;
 	}
 	else
 	{
 	    attr_mask = CWBackPixel;
-	    window_attribs.background_pixel =
+	    window_attribs.background_pixel = 
 				ICON_APPEARANCE(pcd).activeBackground;
 	}
-
+	
 
 	/* set active window attributes */
-	XChangeWindowAttributes (DISPLAY,
-				ICON_FRAME_WIN(pcd),
+	XChangeWindowAttributes (DISPLAY, 
+				ICON_FRAME_WIN(pcd), 
 				attr_mask, &window_attribs);
 
 	/* clear the frame to the right background */
-	if ((!ACTIVE_PSD->useIconBox) ||
+	if ((!ACTIVE_PSD->useIconBox) || 
 	    (P_ICON_BOX(pcd) == NULL))
 	{
+#ifndef MOTIF_ONE_DOT_ONE
 	    if (ICON_DECORATION(pcd) & ICON_IMAGE_PART)
 	    {
 		Dimension dheight, dwidth;
@@ -1251,7 +1257,7 @@ void ShowActiveIcon (ClientData *pcd)
 		}
 
 		XmeClearBorder (DISPLAY, ICON_FRAME_WIN(pcd),
-				ICON_EXTERNAL_SHADOW_WIDTH,
+				ICON_EXTERNAL_SHADOW_WIDTH, 
 				ICON_EXTERNAL_SHADOW_WIDTH,
 				dwidth,
 				dheight,
@@ -1260,13 +1266,16 @@ void ShowActiveIcon (ClientData *pcd)
 
 	    if (ICON_DECORATION(pcd) & ICON_LABEL_PART)
 	    {
-		XClearArea (DISPLAY,
-			    ICON_FRAME_WIN(pcd),
-			    0,
+		XClearArea (DISPLAY, 
+			    ICON_FRAME_WIN(pcd), 
+			    0, 
 			    ICON_IMAGE_HEIGHT(pcd),
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_HEIGHT(pcd), False);
 	    }
+#else
+	    XClearWindow (DISPLAY, ICON_FRAME_WIN(pcd));
+#endif
 	}
 	else
 	{
@@ -1274,21 +1283,21 @@ void ShowActiveIcon (ClientData *pcd)
 	     * clear only area of real frame, not highlight area
 	     */
 
-	    XClearArea (DISPLAY,
-			    ICON_FRAME_WIN(pcd),
+	    XClearArea (DISPLAY, 
+			    ICON_FRAME_WIN(pcd), 
 			    IB_MARGIN_WIDTH,
 			    IB_MARGIN_HEIGHT,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_HEIGHT(pcd), False);
 	}
 
 
-	/*
+	/* 
 	 * Put up a big icon text label.
 	 */
 
 	if (ICON_DECORATION(pcd) & ICON_ACTIVE_LABEL_PART)
-
+	    
 	{
 	    if (wmGD.activeIconTextDisplayed)
 		PaintActiveIconText(pcd, True);
@@ -1297,14 +1306,18 @@ void ShowActiveIcon (ClientData *pcd)
 	}
 
 	/* simulate exposure of window */
+#ifndef MOTIF_ONE_DOT_ONE
 	IconExposureProc(pcd, False);
+#else
+	IconExposureProc(pcd, True);
+#endif
 
     }
 
 } /* END OF FUNCTION ShowActiveIcon */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ShowInactiveIcon (pcd, refresh)
@@ -1333,48 +1346,52 @@ void ShowInactiveIcon (ClientData *pcd, Boolean refresh)
 	/* pass in screen to fix multiscreen bug [P3385] */
 	HideActiveIconText(pcd->pSD);
     }
-
+   
     if (ICON_FRAME_WIN(pcd))
     {
-	/*
+	/* 
 	 * Use background pixmap if one is specified, otherwise set the
-	 * appropriate background color.
+	 * appropriate background color. 
 	 */
 
 	if (ICON_APPEARANCE(pcd).backgroundPixmap)
 	{
 	    attr_mask |= CWBackPixmap;
-	    window_attribs.background_pixmap =
+	    window_attribs.background_pixmap = 
 				ICON_APPEARANCE(pcd).backgroundPixmap;
 	}
 	else
 	{
 	    attr_mask |= CWBackPixel;
-	    window_attribs.background_pixel =
+	    window_attribs.background_pixel = 
 				ICON_APPEARANCE(pcd).background;
 	}
-
+	
 
 	/* set active window attributes */
-	XChangeWindowAttributes (DISPLAY, ICON_FRAME_WIN(pcd), attr_mask,
+	XChangeWindowAttributes (DISPLAY, ICON_FRAME_WIN(pcd), attr_mask, 
 				 &window_attribs);
 
 
 	if (refresh)
 	{
 	    /* clear the frame to the right background */
-	    if ((!ACTIVE_PSD->useIconBox) ||
+	    if ((!ACTIVE_PSD->useIconBox) || 
 	        (P_ICON_BOX(pcd) == NULL))
 	    {
+#ifndef MOTIF_ONE_DOT_ONE
 		XmeClearBorder (DISPLAY, ICON_FRAME_WIN(pcd),
 				0, 0,
 				ICON_WIDTH(pcd), ICON_IMAGE_HEIGHT(pcd), 4);
 
-		XClearArea (DISPLAY,
-			    ICON_FRAME_WIN(pcd),
+		XClearArea (DISPLAY, 
+			    ICON_FRAME_WIN(pcd), 
 			    0, ICON_IMAGE_HEIGHT(pcd),
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_HEIGHT(pcd), False);
+#else
+		XClearWindow (DISPLAY, ICON_FRAME_WIN(pcd));
+#endif
 	    }
 	    else
 	    {
@@ -1382,17 +1399,21 @@ void ShowInactiveIcon (ClientData *pcd, Boolean refresh)
 	         * clear only area of real frame, not highlight area
 	         */
 
-	        XClearArea (DISPLAY,
-			    ICON_FRAME_WIN(pcd),
+	        XClearArea (DISPLAY, 
+			    ICON_FRAME_WIN(pcd), 
 	    	    	    IB_MARGIN_WIDTH,
 			    IB_MARGIN_HEIGHT,
-			    (unsigned int) ICON_WIDTH(pcd),
+			    (unsigned int) ICON_WIDTH(pcd), 
 			    (unsigned int) ICON_HEIGHT(pcd), False);
 	    }
-
+	
 
         /* simulate exposure of window */
+#ifndef MOTIF_ONE_DOT_ONE
 	    IconExposureProc(pcd, False);
+#else
+	    IconExposureProc(pcd, True);
+#endif
 	}
 
     }
@@ -1400,7 +1421,7 @@ void ShowInactiveIcon (ClientData *pcd, Boolean refresh)
 } /* END OF FUNTION ShowInactiveIcon  */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ReparentIconWindow (pcd, xOffset, yOffset)
@@ -1417,14 +1438,14 @@ void ShowInactiveIcon (ClientData *pcd, Boolean refresh)
  *  xOffset     - adjusts for icons in the iconBox
  *  yOffset     - adjusts for icons in the iconBox
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
 {
@@ -1437,11 +1458,11 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
     /*
      * Check if window size is too big
      */
-    XGetGeometry (DISPLAY, pcd->iconWindow, &root, &x, &y, &width, &height,
+    XGetGeometry (DISPLAY, pcd->iconWindow, &root, &x, &y, &width, &height, 
 		  &bw, &depth);
 
     /*
-     * strip off previous window border and set window geometry to
+     * strip off previous window border and set window geometry to 
      * fit inside icon frame
      */
     if (width != 0) {
@@ -1453,26 +1474,26 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
 	mask = 0;
     }
 
-    if ((int)width > ((ICON_IMAGE_MAXIMUM(pcd).width) +
+    if (width > ((ICON_IMAGE_MAXIMUM(pcd).width) +
 		 ((wmGD.frameStyle == WmSLAB) ? 2 : 0)))
     {
 	width = windowChanges.width = ICON_IMAGE_MAXIMUM(pcd).width +
 				     ((wmGD.frameStyle == WmSLAB) ? 2 : 0);
 	mask |= CWWidth;
     }
-    else if ((int)width < ICON_IMAGE_MINIMUM(pcd).width) {
+    else if (width < ICON_IMAGE_MINIMUM(pcd).width) {
 	width = windowChanges.width = ICON_IMAGE_MINIMUM(pcd).width;
 	mask |= CWWidth;
     }
 
-    if ((int)height > ((ICON_IMAGE_MAXIMUM(pcd).height) +
+    if (height > ((ICON_IMAGE_MAXIMUM(pcd).height) +
 		 ((wmGD.frameStyle == WmSLAB) ? 2 : 0)))
     {
 	height = windowChanges.height = ICON_IMAGE_MAXIMUM(pcd).height +
 				     ((wmGD.frameStyle == WmSLAB) ? 2 : 0);
 	mask |= CWHeight;
     }
-    else if ((int)height < ICON_IMAGE_MINIMUM(pcd).height) {
+    else if (height < ICON_IMAGE_MINIMUM(pcd).height) {
 	height = windowChanges.height = ICON_IMAGE_MINIMUM(pcd).height;
 	mask |= CWHeight;
     }
@@ -1503,10 +1524,10 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
      */
 } /* END OF FUNCTION ReparentIconWindow */
 
-
+
 /*************************************<->*************************************
  *
- *  PutBoxOnScreen (screen, px, py, width, height)
+ *  PutIconLabelOnScreen (screen, icon_x, icon_y, px, py, width, height)
  *
  *
  *  Description:
@@ -1517,11 +1538,13 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
  *  Inputs:
  *  ------
  *  screen 	- screen we're talking about
+ *  icon_x
+ *  icon_y  - upper left icon coordinates
  *  px		- pointer to x-coord
  *  py		- pointer to y-coord
  *  width	- width of box
  *  height	- height of box
- *
+ * 
  *  Outputs:
  *  -------
  *  *px		- new x-coord
@@ -1530,27 +1553,35 @@ void ReparentIconWindow (ClientData *pcd, int xOffset, int yOffset)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
-void PutBoxOnScreen (int screen, int *px, int *py, unsigned int width, unsigned int height)
+static void PutIconLabelOnScreen (int screen, int icon_x, int icon_y,
+    int *px, int *py, unsigned int width, unsigned int height)
 {
+    XineramaScreenInfo xsi = { 0 };
+    
+    if(!GetXineramaScreenFromLocation(icon_x, icon_y, &xsi)) {
+        xsi.width = DisplayWidth (DISPLAY, screen);
+        xsi.height = DisplayHeight (DISPLAY, screen);
+    }
+
     /*
      * Place active label text nicely on screen
      */
 
-    if (*px+(int)width+1 > DisplayWidth (DISPLAY, screen))
-	*px -= (*px+width+1) - DisplayWidth (DISPLAY, screen);
+    if ((*px + width + 1) > (xsi.x_org + xsi.width))
+        *px -= (*px + width + 1) - (xsi.x_org + xsi.width);
 
-    if (*py+(int)height+1 > DisplayHeight (DISPLAY, screen))
-	*py -= (*py+height+1) - DisplayHeight (DISPLAY, screen);
+    if ((*py + height + 1) > (xsi.y_org + xsi.height))
+        *py -= (*py + height + 1) - (xsi.y_org + xsi.height);
 
-    if (*px < 1) *px = 1;
+    if (*px < xsi.x_org + 1) *px = xsi.x_org + 1;
 
-    if (*py < 1) *py = 1;
+    if (*py < xsi.y_org + 1) *py = xsi.y_org + 1;
 
-} /* END OF FUNCTION PutBoxOnScreen */
+} /* END OF FUNCTION PutIconLabelOnScreen */
 
-
+
 /*************************************<->*************************************
  *
  *  PutBoxInIconBox (pCD, px, py, width, height)
@@ -1560,7 +1591,7 @@ void PutBoxOnScreen (int screen, int *px, int *py, unsigned int width, unsigned 
  *  -----------
  *  Changes the position of the passed box so that it is not
  *  clipped by the bulletin board
- *
+ *  
  *
  *
  *  Inputs:
@@ -1570,7 +1601,7 @@ void PutBoxOnScreen (int screen, int *px, int *py, unsigned int width, unsigned 
  *  py		- pointer to y-coord
  *  width	- width of box
  *  height	- height of box
- *
+ * 
  *  Outputs:
  *  -------
  *  *px		- new x-coord
@@ -1579,9 +1610,10 @@ void PutBoxOnScreen (int screen, int *px, int *py, unsigned int width, unsigned 
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
-void PutBoxInIconBox (ClientData *pCD, int *px, int *py, unsigned int *width, unsigned int *height)
+static void PutBoxInIconBox (ClientData *pCD, int *px, int *py,
+    unsigned int *width, unsigned int *height)
 {
 
     int i;
@@ -1601,10 +1633,10 @@ void PutBoxInIconBox (ClientData *pCD, int *px, int *py, unsigned int *width, un
     clipWidth = (int) bBoardWidth;
     clipHeight = (int) bBoardHeight;
 
-    if (*px + (int)*width-1 > clipWidth)
+    if (*px + *width-1 > clipWidth)
 	*px -= (*px + *width-1) - clipWidth;
 
-    if (*py + (int)*height-1 > clipHeight)
+    if (*py + *height-1 > clipHeight)
 	*py -= (*py + *height-1) - clipHeight;
 
     if (*px < 0) *px = 0;
@@ -1614,7 +1646,7 @@ void PutBoxInIconBox (ClientData *pCD, int *px, int *py, unsigned int *width, un
 
 } /* END OF FUNCTION PutBoxInIconBox */
 
-
+
 /*************************************<->*************************************
  *
  *  CreateActiveIconTextWindow (pSD)
@@ -1627,13 +1659,13 @@ void PutBoxInIconBox (ClientData *pCD, int *px, int *py, unsigned int *width, un
  *  Inputs:
  *  ------
  *  pSD		- pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void CreateActiveIconTextWindow (WmScreenData *pSD)
@@ -1646,24 +1678,24 @@ void CreateActiveIconTextWindow (WmScreenData *pSD)
     window_attribs.event_mask =  ExposureMask;
     window_attribs.cursor = wmGD.workspaceCursor;
 
-    /*
+    /* 
      * Use background pixmap if one is specified, otherwise set the
-     * appropriate background color.
+     * appropriate background color. 
      */
 
     if (pSD->iconAppearance.activeBackgroundPixmap)
     {
 	attr_mask |= CWBackPixmap;
-	window_attribs.background_pixmap =
+	window_attribs.background_pixmap = 
 				pSD->iconAppearance.activeBackgroundPixmap;
     }
     else
     {
 	attr_mask |= CWBackPixel;
-	window_attribs.background_pixel =
+	window_attribs.background_pixel = 
 				pSD->iconAppearance.activeBackground;
     }
-
+	
 
     pSD->activeIconTextWin = XCreateWindow (DISPLAY,
 				       pSD->rootWindow,	/* parent */
@@ -1676,13 +1708,13 @@ void CreateActiveIconTextWindow (WmScreenData *pSD)
 				       attr_mask,
 				       &window_attribs);
 
-
+    
     pSD->activeLabelParent = pSD->rootWindow;
 
 } /* END OF FUNCTION CreateActiveIconTextWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PaintActiveIconText (pcd, erase)
@@ -1696,14 +1728,14 @@ void CreateActiveIconTextWindow (WmScreenData *pSD)
  *  ------
  *  pcd		- pointer to client data
  *  erase	- if true, then erase the area before repainting
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void PaintActiveIconText (ClientData *pcd, Boolean erase)
 {
@@ -1721,7 +1753,7 @@ void PaintActiveIconText (ClientData *pcd, Boolean erase)
     /* draw shadowing */
 
     if (pActiveIconTopRects) {
-	XFillRectangles (DISPLAY,
+	XFillRectangles (DISPLAY, 
 			 pcd->pSD->activeIconTextWin,
 			 topGC,
 			 pActiveIconTopRects->prect,
@@ -1745,20 +1777,19 @@ void PaintActiveIconText (ClientData *pcd, Boolean erase)
     if (erase)
     {
 	XClearArea (DISPLAY, pcd->pSD->activeIconTextWin, textBox.x, textBox.y,
-		    (unsigned int) textBox.width,
-		    (unsigned int) textBox.height,
+		    (unsigned int) textBox.width, 
+		    (unsigned int) textBox.height, 
 		    FALSE);
     }
 
-    WmDrawXmString(DISPLAY, pcd->pSD->activeIconTextWin,
-		   ICON_APPEARANCE(pcd).fontList,
-		   pcd->iconTitle, iconGC,
-		   textBox.x, textBox.y, textBox.width, &textBox);
-
+    WmDrawXmString(DISPLAY, pcd->pSD->activeIconTextWin, 
+		   ICON_APPEARANCE(pcd).renderTable,
+		   pcd->ewmhIconTitle ? pcd->ewmhIconTitle : pcd->iconTitle, iconGC, 
+		   textBox.x, textBox.y, textBox.width, &textBox, True);
 
 } /* END OF FUNCTION PaintActiveIconText */
 
-
+
 /*************************************<->*************************************
  *
  *  ShowActiveIconText (pcd)
@@ -1770,14 +1801,14 @@ void PaintActiveIconText (ClientData *pcd, Boolean erase)
  *
  *  Inputs:
  *  ------
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void ShowActiveIconText (ClientData *pcd)
 {
@@ -1785,13 +1816,14 @@ void ShowActiveIconText (ClientData *pcd)
     XSetWindowAttributes window_attribs;
     XWindowChanges windowChanges;
     unsigned int mask;
-    int x, y;
+    int x, y; 
+    int icon_x, icon_y;
     unsigned int junk;
     Window root;
     Dimension dWidth, dHeight;
 
 
-    /*
+    /* 
      * put up a big icon text label
      */
     if (pcd->pSD->activeIconTextWin) {
@@ -1805,51 +1837,52 @@ void ShowActiveIconText (ClientData *pcd)
 
 	/* set up geometry for the window */
 
-	XmStringExtent (ICON_APPEARANCE(pcd).fontList, pcd->iconTitle,
+	XmStringExtent (ICON_APPEARANCE(pcd).renderTable,
+		pcd->ewmhIconTitle?pcd->ewmhIconTitle:pcd->iconTitle,
 			&dWidth, &dHeight);
 
-	activeIconTextHeight =  (unsigned int) dHeight +
+	activeIconTextHeight =  (unsigned int) dHeight + 
 	          WM_BOTTOM_TITLE_PADDING +
 		  2*ICON_EXTERNAL_SHADOW_WIDTH;
 
 	activeIconTextWidth = (unsigned int) dWidth;
 
-	if (activeIconTextWidth < (1.2 * ICON_WIDTH(pcd)))
+	if (activeIconTextWidth < (1.2 * ICON_WIDTH(pcd))) 
 	{
 	    activeIconTextWidth = 1.2 * ICON_WIDTH(pcd);
 	}
 
 	activeIconTextWidth += 2*ICON_EXTERNAL_SHADOW_WIDTH;
 
-	XGetGeometry (DISPLAY,
-			(Drawable) ICON_FRAME_WIN(pcd),
-			&root, &x, &y,
-		        &junk, &junk, &junk, &junk);
+	XGetGeometry (DISPLAY, 
+			(Drawable) ICON_FRAME_WIN(pcd), 
+			&root, &icon_x, &icon_y, &junk, &junk, &junk, &junk);
 
 
-	y += ICON_IMAGE_HEIGHT(pcd);
-	x -= (activeIconTextWidth - ICON_WIDTH(pcd))/2;
+	y = icon_y + ICON_IMAGE_HEIGHT(pcd);
+	x = icon_x - (activeIconTextWidth - ICON_WIDTH(pcd))/2;
 
 
 
 	if (!(P_ICON_BOX(pcd)))
 	{
-	    /*
+	    /* 
 	     * This is a normal icon
 	     */
-	    PutBoxOnScreen (SCREEN_FOR_CLIENT(pcd), &x, &y,
+	    PutIconLabelOnScreen (SCREEN_FOR_CLIENT(pcd),
+            icon_x, icon_y, &x, &y, 
 		    activeIconTextWidth, activeIconTextHeight);
 	    if (ACTIVE_LABEL_PARENT(pcd) != root)
 	    {
-		XReparentWindow(DISPLAY, pcd->pSD->activeIconTextWin ,
+		XReparentWindow(DISPLAY, pcd->pSD->activeIconTextWin , 
 				root, x, y );
 		ACTIVE_LABEL_PARENT(pcd) = root;
 	    }
-
+	    
 	}
 	else
 	{
-	    /*
+	    /* 
 	     * This is an icon in an icon box
 	     */
 	    x = x + IB_MARGIN_WIDTH;
@@ -1860,11 +1893,11 @@ void ShowActiveIconText (ClientData *pcd)
 		y -= activeIconTextHeight;
 	    }
 
-	    PutBoxInIconBox (pcd, &x, &y,
+	    PutBoxInIconBox (pcd, &x, &y, 
 				&activeIconTextWidth, &activeIconTextHeight);
 	    if (ACTIVE_LABEL_PARENT(pcd) != pcd->client)
 	    {
-		XReparentWindow(DISPLAY, pcd->pSD->activeIconTextWin ,
+		XReparentWindow(DISPLAY, pcd->pSD->activeIconTextWin , 
 		    XtWindow(P_ICON_BOX(pcd)->bBoardWidget),
 		    x, y );
 		ACTIVE_LABEL_PARENT(pcd) = pcd->client;
@@ -1872,27 +1905,27 @@ void ShowActiveIconText (ClientData *pcd)
 	}
 
 
-	mask = CWX | CWY | CWWidth | CWHeight;
+	mask = CWX | CWY | CWWidth | CWHeight; 
 	windowChanges.x = x;
 	windowChanges.y = y;
 	windowChanges.width = activeIconTextWidth;
 	windowChanges.height = activeIconTextHeight;
-	XConfigureWindow (DISPLAY, pcd->pSD->activeIconTextWin, mask,
+	XConfigureWindow (DISPLAY, pcd->pSD->activeIconTextWin, mask, 
 			  &windowChanges);
 
 	/* bevel the rectangle around the edges */
-	if ((pActiveIconTopRects && pActiveIconBotRects) ||
-	    ((pActiveIconTopRects =
+	if ((pActiveIconTopRects && pActiveIconBotRects) || 
+	    ((pActiveIconTopRects = 
 		 AllocateRList((unsigned)4*ICON_EXTERNAL_SHADOW_WIDTH)) &&
-	     (pActiveIconBotRects =
+	     (pActiveIconBotRects = 
 		 AllocateRList((unsigned)4*ICON_EXTERNAL_SHADOW_WIDTH))))
 	{
 	    pActiveIconTopRects->used = 0;
 	    pActiveIconBotRects->used = 0;
-	    BevelRectangle (pActiveIconTopRects,
-			    pActiveIconBotRects,
-			    0, 0,
-			    activeIconTextWidth,
+	    BevelRectangle (pActiveIconTopRects, 	
+			    pActiveIconBotRects, 
+			    0, 0, 
+			    activeIconTextWidth, 
 			    activeIconTextHeight,
 			    ICON_EXTERNAL_SHADOW_WIDTH,
 			    ICON_EXTERNAL_SHADOW_WIDTH,
@@ -1904,12 +1937,12 @@ void ShowActiveIconText (ClientData *pcd)
 	wmGD.activeIconTextDisplayed = True;
 
 	/* save context for this window */
-	XSaveContext (DISPLAY, pcd->pSD->activeIconTextWin,
-	    wmGD.windowContextType, (XtPointer) pcd);
+	XSaveContext (DISPLAY, pcd->pSD->activeIconTextWin, 
+	    wmGD.windowContextType, (XPointer) pcd);
     }
 } /* END OF FUNCTION ShowActiveIconText */
 
-
+
 /*************************************<->*************************************
  *
  *  HideActiveIconText ()
@@ -1922,14 +1955,14 @@ void ShowActiveIconText (ClientData *pcd)
  *
  *  Inputs:
  *  ------
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void HideActiveIconText (WmScreenData *pSD)
 {
@@ -1938,22 +1971,22 @@ void HideActiveIconText (WmScreenData *pSD)
     if ((pSD && pSD->activeIconTextWin) || ACTIVE_ICON_TEXT_WIN)
     {
 	/* disassociate the big label window with this client */
-	XDeleteContext (DISPLAY,
-			pSD
+	XDeleteContext (DISPLAY, 
+			pSD 
 			 ? pSD->activeIconTextWin
-			 : ACTIVE_PSD->activeIconTextWin,
+			 : ACTIVE_PSD->activeIconTextWin, 
 			wmGD.windowContextType);
 
 	/* hide the big label */
 	XUnmapWindow (DISPLAY,
-		      pSD
+		      pSD 
 		       ? pSD->activeIconTextWin
 		       : ACTIVE_PSD->activeIconTextWin);
 	wmGD.activeIconTextDisplayed = False;
     }
 }
 
-
+
 /*************************************<->*************************************
  *
  *  MoveActiveIconText (pcd)
@@ -1965,61 +1998,61 @@ void HideActiveIconText (WmScreenData *pSD)
  *
  *  Inputs:
  *  ------
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void MoveActiveIconText (ClientData *pcd)
 {
-    int x, y;
+    int x, y, icon_x, icon_y; 
     unsigned int junk;
     Window root;
     Dimension dWidth, dHeight;
-
-
-    /*
+    
+    
+    /* 
      * put up a big icon text label
      */
     if (pcd->pSD->activeIconTextWin && wmGD.activeIconTextDisplayed) {
 	/* set up geometry for the window */
 
-	XmStringExtent (ICON_APPEARANCE(pcd).fontList, pcd->iconTitle,
-			&dWidth, &dHeight);
+	XmStringExtent (ICON_APPEARANCE(pcd).renderTable,
+		pcd->ewmhIconTitle?pcd->ewmhIconTitle:pcd->iconTitle,
+		&dWidth, &dHeight);
 
 	activeIconTextHeight =  (unsigned int) dHeight +
 	          WM_BOTTOM_TITLE_PADDING +
 		  2 * ICON_EXTERNAL_SHADOW_WIDTH;
-
+	
 	activeIconTextWidth = (unsigned int) dWidth;
 
-	if (activeIconTextWidth < (1.2 * ICON_WIDTH(pcd)))
+	if (activeIconTextWidth < (1.2 * ICON_WIDTH(pcd))) 
 	{
 	    activeIconTextWidth = 1.2 * ICON_WIDTH(pcd);
 	}
-
+	
 	activeIconTextWidth += 2 * ICON_EXTERNAL_SHADOW_WIDTH;
 
-	XGetGeometry (DISPLAY,
-			(Drawable) ICON_FRAME_WIN(pcd),
-			&root, &x, &y,
-		        &junk, &junk, &junk, &junk);
+	XGetGeometry (DISPLAY, (Drawable) ICON_FRAME_WIN(pcd), 
+			&root, &icon_x, &icon_y, &junk, &junk, &junk, &junk);
 
-
-	y += ICON_IMAGE_HEIGHT(pcd);
-        x -= (activeIconTextWidth - ICON_WIDTH(pcd))/2;
+	
+	y = icon_y + ICON_IMAGE_HEIGHT(pcd);
+    x = icon_x - (activeIconTextWidth - ICON_WIDTH(pcd))/2;
 
 	if (!(P_ICON_BOX(pcd)))
 	{
 	    /* This is a normal icon */
-	    PutBoxOnScreen (SCREEN_FOR_CLIENT(pcd), &x, &y,
-		activeIconTextWidth, activeIconTextHeight);
+	    PutIconLabelOnScreen(SCREEN_FOR_CLIENT(pcd),
+            icon_x, icon_y, &x, &y, 
+            activeIconTextWidth, activeIconTextHeight);
 	}
-	else
+	else 
 	{
 	    /* icon box */
 	    x = x + IB_MARGIN_WIDTH;
@@ -2030,11 +2063,13 @@ void MoveActiveIconText (ClientData *pcd)
 		y -= activeIconTextHeight;
 	    }
 
-	    PutBoxInIconBox (pcd, &x, &y,
+	    PutBoxInIconBox (pcd, &x, &y, 
 			     &activeIconTextWidth, &activeIconTextHeight);
 	}
-
+	
 	XMoveWindow(DISPLAY, pcd->pSD->activeIconTextWin, x, y );
 
     }
 }  /* END OF FUNCTION  MoveActiveIconText */
+
+

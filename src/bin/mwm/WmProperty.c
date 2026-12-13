@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -32,6 +29,7 @@
 #include "WmGlobal.h"
 #include "WmICCC.h"
 #include <stdio.h>
+#include <Xm/AtomMgr.h>
 
 /*
  * include extern functions
@@ -48,7 +46,7 @@
  */
 
 #include "WmProperty.h"
-
+String WmXmStringToString(XmString xmString); /* In WmIconBox.c */
 
 /*
  * Global Variables:
@@ -56,8 +54,9 @@
 
 static SizeHints sizeHints;
 
+#define CLAMP_SIZE(s) (((s) > BIGSIZE) ? BIGSIZE : (s))
 
-
+
 /*************************************<->*************************************
  *
  *  SizeHints *
@@ -75,7 +74,7 @@ static SizeHints sizeHints;
  *  ------
  *  pCD = (client)
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = A pointer to a filled out SizeHints structure is returned.
@@ -84,7 +83,7 @@ static SizeHints sizeHints;
  *
  *************************************<->***********************************/
 
-SizeHints *
+SizeHints * 
 GetNormalHints(
         ClientData *pCD )
 
@@ -130,29 +129,24 @@ GetNormalHints(
 	sizeHints.y = property->y;
 	sizeHints.width = property->width;
 	sizeHints.height = property->height;
-	sizeHints.min_width = property->minWidth;
-	sizeHints.min_height = property->minHeight;
-	sizeHints.max_width = property->maxWidth;
-	sizeHints.max_height = property->maxHeight;
-	sizeHints.width_inc = property->widthInc;
-	sizeHints.height_inc = property->heightInc;
-	sizeHints.min_aspect.x = (int)property->minAspectX;
-	sizeHints.min_aspect.y = (int)property->minAspectY;
-	sizeHints.max_aspect.x = (int)property->maxAspectX;
-	sizeHints.max_aspect.y = (int)property->maxAspectY;
+	sizeHints.min_width = CLAMP_SIZE(property->minWidth);
+	sizeHints.min_height = CLAMP_SIZE(property->minHeight);
+	sizeHints.max_width = CLAMP_SIZE(property->maxWidth);
+	sizeHints.max_height = CLAMP_SIZE(property->maxHeight);
+	sizeHints.width_inc = CLAMP_SIZE(property->widthInc);
+	sizeHints.height_inc = CLAMP_SIZE(property->heightInc);
+	sizeHints.min_aspect.x = CLAMP_SIZE((int)property->minAspectX);
+	sizeHints.min_aspect.y = CLAMP_SIZE((int)property->minAspectY);
+	sizeHints.max_aspect.x = CLAMP_SIZE((int)property->maxAspectX);
+	sizeHints.max_aspect.y = CLAMP_SIZE((int)property->maxAspectY);
 
-
-	if (nitems < PROP_SIZE_HINTS_ELEMENTS)
+	if (nitems == (PROP_SIZE_HINTS_ELEMENTS - 3))
 	{
 	    /*
-	     *  This is ICCC_R2.  (A property with 16 or 17 elements is
-	     *  treated the same way.)  The base size and gravity fields
-	     *  are missing or incomplete: do not read them, and drop the
-	     *  flags so that stale values are never used.
+	     *  This is ICCC_R2.
 	     */
 
 	    sizeHints.icccVersion = ICCC_R2;
-	    sizeHints.flags &= ~(P_BASE_SIZE | P_WIN_GRAVITY);
 	}
 	else
 	{
@@ -161,12 +155,11 @@ GetNormalHints(
 	     */
 
 	    sizeHints.icccVersion = ICCC_CURRENT;
-	    sizeHints.base_width = property->baseWidth;
-	    sizeHints.base_height = property->baseHeight;
+	    sizeHints.base_width = CLAMP_SIZE(property->baseWidth);
+	    sizeHints.base_height = CLAMP_SIZE(property->baseHeight);
 	    sizeHints.win_gravity = property->winGravity;
 	}
     }
-
 
     /*
      * Free the property data buffer:
@@ -188,7 +181,7 @@ GetNormalHints(
 } /* END OF FUNCTION GetNormalHints */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmProtocols (pCD)
@@ -206,7 +199,7 @@ GetNormalHints(
  *  ------
  *  pCD = pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = (clientProtocols, clientProtocolCount, protocolFlags)
@@ -217,10 +210,14 @@ void ProcessWmProtocols (ClientData *pCD)
 {
     int rValue;
     Atom *property = NULL;
+#ifndef ICCC_COMPLIANT
     Atom actualType;
     int actualFormat;
     unsigned long leftover;
     unsigned long nitems;
+#else
+    int nitems;
+#endif /* ICCC_COMPLIANT */
     int i;
 
 
@@ -237,16 +234,30 @@ void ProcessWmProtocols (ClientData *pCD)
      * Read the WM_PROTOCOLS property.
      */
 
-    if (!HasProperty (pCD, wmGD.xa_WM_PROTOCOLS))
-	rValue = -1;
-    else
-    rValue = XGetWindowProperty (DISPLAY, pCD->client, wmGD.xa_WM_PROTOCOLS, 0L,
-		 (long)MAX_CLIENT_PROTOCOL_COUNT, False, AnyPropertyType,
-		 &actualType, &actualFormat, &nitems, &leftover,
-		 (unsigned char **)&property);
+#ifndef ICCC_COMPLIANT
+    if (!HasProperty (pCD, wmGD.xa_WM_PROTOCOLS)) {
+		rValue = -1;
+    } else {
+    	rValue = XGetWindowProperty(DISPLAY, pCD->client,
+			wmGD.xa_WM_PROTOCOLS, 0L,
+			(long)MAX_CLIENT_PROTOCOL_COUNT, False, AnyPropertyType,
+			&actualType, &actualFormat, &nitems, &leftover,
+			(unsigned char **)&property);
+	}
 
 
     if ((rValue != Success) || (actualType == None) || (actualFormat != 32))
+#else
+
+    if (!HasProperty (pCD, wmGD.xa_WM_PROTOCOLS)) {
+		rValue = -1;
+	} else {
+    	rValue = XGetWMProtocols (DISPLAY, pCD->client, 
+		 	(Atom **)&property, &nitems);
+	}
+
+    if (0 == rValue) 
+#endif /* ICCC_COMPLIANT */
     {
 	/*
 	 * WM_PROTOCOLS does not exist or it is an invalid type or size.
@@ -270,7 +281,7 @@ void ProcessWmProtocols (ClientData *pCD)
 
     	    pCD->clientProtocolCount = nitems;
 
-    	    for (i = 0; (unsigned long)i < nitems; i++)
+    	    for (i = 0; i < nitems; i++)
     	    {
 		pCD->clientProtocols[i] = property[i];
 		if (property[i] == wmGD.xa_WM_SAVE_YOURSELF)
@@ -303,7 +314,7 @@ void ProcessWmProtocols (ClientData *pCD)
 } /* END OF FUNCTION ProcessWmProtocols */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessMwmMessages (pCD)
@@ -319,7 +330,7 @@ void ProcessWmProtocols (ClientData *pCD)
  *  ------
  *  pCD = pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = (mwmMessagesCount, mwmMessages)
@@ -349,17 +360,19 @@ void ProcessMwmMessages (ClientData *pCD)
      * Read the _MWM_MESSAGES property.
      */
 
-    if (!HasProperty (pCD, wmGD.xa_MWM_MESSAGES))
+    if (!HasProperty (pCD, wmGD.xa_MWM_MESSAGES)) {
         rValue = ~Success;
-    else
-    rValue = XGetWindowProperty (DISPLAY, pCD->client, wmGD.xa_MWM_MESSAGES, 0L,
-		 (long)MAX_MWM_MESSAGES_COUNT, False, AnyPropertyType,
-		 &actualType, &actualFormat, &nitems, &leftover,
-		 (unsigned char **)&property);
+	} else {
+	    rValue = XGetWindowProperty (DISPLAY, pCD->client,
+			wmGD.xa_MWM_MESSAGES, 0L,
+			(long)MAX_MWM_MESSAGES_COUNT, False, AnyPropertyType,
+			&actualType, &actualFormat, &nitems, &leftover,
+			(unsigned char **)&property);
+	}
 
 
-    if ((rValue != Success) || (actualType == None) || (actualFormat != 32)
-	|| (nitems == 0))
+    if( (rValue != Success) || (actualType == None) ||
+		(actualFormat != 32) || (nitems == 0) )
     {
 	/*
 	 * _MWM_MESSAGES does not exist or it is an invalid type.
@@ -383,9 +396,9 @@ void ProcessMwmMessages (ClientData *pCD)
 
     	    pCD->mwmMessagesCount = nitems;
 
-    	    for (i = 0; (unsigned long)i < nitems; i++)
+    	    for (i = 0; i < nitems; i++)
     	    {
-		if ((Atom)(pCD->mwmMessages[i] = property[i]) == wmGD.xa_MWM_OFFSET)
+		if ((pCD->mwmMessages[i] = property[i]) == wmGD.xa_MWM_OFFSET)
 		{
 		    pCD->protocolFlags |= PROTOCOL_MWM_OFFSET;
 		}
@@ -403,7 +416,7 @@ void ProcessMwmMessages (ClientData *pCD)
 } /* END OF FUNCTION ProcessMwmMessages */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetMwmInfo (propWindow, flags, wmWindow)
@@ -423,7 +436,7 @@ void ProcessMwmMessages (ClientData *pCD)
  *
  *  wmWindow = motifWmInfo.wmWindow value
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  _MWM_INFO = this property is set on the specified window
@@ -447,6 +460,43 @@ void SetMwmInfo (Window propWindow, long flags, Window wmWindow)
 
 /*************************************<->*************************************
  *
+ *  SetMwmSaveSessionInfo (wmWindow)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the WM_SAVE_YOURSELF property on the wm window
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  wmWindow = motifWmInfo.wmWindow
+ *
+ * 
+ *  Outputs:
+ *  -------
+ *  WM_SAVE_YOURSELF = this property is set on the wm window
+ *
+ *************************************<->***********************************/
+
+void SetMwmSaveSessionInfo (Window wmWindow)
+{
+
+    Atom  property;
+    property = wmGD.xa_WM_SAVE_YOURSELF;
+    
+    XChangeProperty (DISPLAY, wmWindow, 
+		     wmGD.xa_WM_PROTOCOLS, XA_ATOM,
+		     32, PropModeReplace,
+		     (unsigned char *) &property, 1);
+    SetWMState(wmWindow, NORMAL_STATE, 0);
+    
+} /* END OF FUNCTION SetMwmSaveSessionInfo */
+
+
+
+/*************************************<->*************************************
+ *
  *  GetWMState (window)
  *
  *
@@ -460,7 +510,7 @@ void SetMwmInfo (Window propWindow, long flags, Window wmWindow)
  *  ------
  *  window = client window from which the WM_STATE property is to be retrieved
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  RETURN = a pointer to the WM_STATE property value (NULL if not defined)
@@ -470,7 +520,7 @@ void SetMwmInfo (Window propWindow, long flags, Window wmWindow)
  *  --------
  *  This function will eventually be superceded when WM_STATE support is
  *  added to the official X release.
- *
+ * 
  *************************************<->***********************************/
 
 PropWMState *
@@ -485,14 +535,14 @@ GetWMState(
     unsigned long leftover;
 
 
-    ret_val = XGetWindowProperty (DISPLAY, window, wmGD.xa_WM_STATE,
+    ret_val = XGetWindowProperty (DISPLAY, window, wmGD.xa_WM_STATE, 
 		  0L, PROP_WM_STATE_ELEMENTS,
-		  False, wmGD.xa_WM_STATE,
-		  &actual_type, &actual_format,
+		  False, wmGD.xa_WM_STATE, 
+		  &actual_type, &actual_format, 
 		  &nitems, &leftover, (unsigned char **)&property);
 
     if (!((ret_val == Success) && (actual_type == wmGD.xa_WM_STATE) &&
-         (actual_format == 32) && (nitems == PROP_WM_STATE_ELEMENTS)))
+         (nitems == PROP_WM_STATE_ELEMENTS)))
     {
         /*
          * The property could not be retrieved or is not correctly set up.
@@ -510,7 +560,7 @@ GetWMState(
 } /* END OF FUNCTION GetWMState */
 
 
-
+
 /*************************************<->*************************************
  *
  *  SetWMState (window, state, icon)
@@ -530,7 +580,7 @@ GetWMState(
  *
  *  icon = window manager's icon window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  WM_STATE = this property is set on the client window
@@ -540,7 +590,7 @@ GetWMState(
  *  --------
  *  This function will eventually be superceded when WM_STATE support is
  *  added to the official X release.
- *
+ * 
  *************************************<->***********************************/
 
 void SetWMState (Window window, int state, Window icon)
@@ -557,7 +607,7 @@ void SetWMState (Window window, int state, Window icon)
 } /* END OF FUNCTION SetWMState */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PropMwmHints *
@@ -566,13 +616,13 @@ void SetWMState (Window window, int state, Window icon)
  *
  *  Description:
  *  -----------
- *  This function reads any _MWM_HINTS property that is associated with a
+ *  This function reads any _MWM_HINTS property that is associated with a 
  *  client window.
  *
  *  Inputs:
  *  ------
  *  pCD = pointer to client data
- *
+ * 
  *  Outputs:
  *  -------
  *  RETURN = ptr to mwm hints property, or NULL ptr if failure
@@ -592,14 +642,15 @@ GetMwmHints(
     unsigned long leftover;
 
 
-    if (!HasProperty(pCD, wmGD.xa_MWM_HINTS))
-	ret_val = ~Success;
-    else
-    ret_val = XGetWindowProperty (DISPLAY, pCD->client, wmGD.xa_MWM_HINTS,
-		  0L, PROP_MWM_HINTS_ELEMENTS,
-		  False, wmGD.xa_MWM_HINTS,
-		  &actual_type, &actual_format,
-		  &nitems, &leftover, (unsigned char **)&property);
+    if (!HasProperty(pCD, wmGD.xa_MWM_HINTS)) {
+		ret_val = ~Success;
+    } else {
+		ret_val = XGetWindowProperty (DISPLAY, pCD->client, wmGD.xa_MWM_HINTS, 
+			0L, PROP_MWM_HINTS_ELEMENTS,
+			False, wmGD.xa_MWM_HINTS, 
+			&actual_type, &actual_format, 
+			&nitems, &leftover, (unsigned char **)&property);
+	}
 
     /*
      * Retrieve the property data.
@@ -617,24 +668,8 @@ GetMwmHints(
      *    since Mwm 1.1.n won't try to access the extra elements.
      */
 
-    if ((ret_val == Success) && (actual_type == wmGD.xa_MWM_HINTS) &&
-	(actual_format == 32) && (nitems >= 1))
+    if ((ret_val == Success) && (actual_type == wmGD.xa_MWM_HINTS))
     {
-	/*
-	 * The property may be shorter than PropMwmHints.  Drop the flags
-	 * for any field the client did not supply so that the caller
-	 * never reads past the end of the returned data.
-	 */
-
-	if (nitems < 2)
-	    property->flags &= ~MWM_HINTS_FUNCTIONS;
-	if (nitems < 3)
-	    property->flags &= ~MWM_HINTS_DECORATIONS;
-	if (nitems < 4)
-	    property->flags &= ~MWM_HINTS_INPUT_MODE;
-	if (nitems < 5)
-	    property->flags &= ~MWM_HINTS_STATUS;
-
 	return (property);			/* indicate success */
     }
 
@@ -654,7 +689,7 @@ GetMwmHints(
 } /* END OF FUNCTION GetMwmHints */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PropMwmInfo *
@@ -665,10 +700,10 @@ GetMwmHints(
  *  -----------
  *  This function reads the _MOTIF_WM_INFO property from the root window if
  *  it is setup.
- *
+ * 
  *  Inputs:
  *  ------
- *  pSD = pointer to screen data
+ *  pSD = pointer to screen data 
  *
  *  Outputs:
  *  -------
@@ -695,7 +730,7 @@ PropMwmInfo *GetMwmInfo (Window rootWindowOfScreen)
                                      (unsigned char **)&property);
 
     if ((ret_val == Success) && (actual_type == wmGD.xa_MWM_INFO) &&
-        (actual_format == 32) && (nitems == PROP_MWM_INFO_ELEMENTS))
+        (nitems == PROP_MWM_INFO_ELEMENTS)) 
     {
 	return (property);			/* indicate success */
     }
@@ -716,7 +751,7 @@ PropMwmInfo *GetMwmInfo (Window rootWindowOfScreen)
 } /* END OF FUNCTION GetMwmInfo */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ProcessWmColormapWindows (pCD)
@@ -732,7 +767,7 @@ PropMwmInfo *GetMwmInfo (Window rootWindowOfScreen)
  *  ------
  *  pCD = pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = (cmapWindows, clientCmapList, clientCmapCount, clientCmapIndex)
@@ -766,9 +801,6 @@ void ProcessWmColormapWindows (ClientData *pCD)
      * Read the WM_COLORMAP_WINDOWS property.
      */
 
-    if (!HasProperty (pCD, wmGD.xa_WM_COLORMAP_WINDOWS))
-	rValue = ~Success;
-    else
     rValue = XGetWindowProperty (DISPLAY, pCD->client,
 		 wmGD.xa_WM_COLORMAP_WINDOWS, 0L,
 		 (long)MAX_COLORMAP_WINDOWS_COUNT, False, AnyPropertyType,
@@ -783,26 +815,20 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	 * WM_COLORMAP_WINDOWS exists and is a valid type.
 	 */
 
-	/*
-	 * Allocate one extra element: the top-level client window is put at
-	 * the head of the list if the client did not include it.
-	 */
-
-        if (!(pWindows = (Window *)XtMalloc ((nitems + 1) * sizeof (Window))) ||
-            !(pColormaps = (Colormap *)XtMalloc ((nitems + 1) * sizeof (Colormap))))
+        if (!(pWindows = (Window *)XtCalloc (nitems + 1, sizeof (Window))) ||
+            !(pColormaps = (Colormap *)XtCalloc (nitems + 1, sizeof(Colormap))))
         {
 	    /* unable to allocate space */
 	    Warning (((char *)GETMESSAGE(54, 3, "Insufficient memory for window management data")));
-	    if (pWindows)
-	    {
-		XtFree ((char *)pWindows);
-	    }
+	    if (pWindows) XtFree ((char *)pWindows);
+
         }
-	else if ( ! (pCmapFlags = (int *)XtCalloc(nitems+1,sizeof(int)))) {
-			/* unable to allocate space */
-			Warning (((char *)GETMESSAGE(54, 4, "Insufficient memory for window manager flags")));
-			XtFree ((char *)pWindows); XtFree ((char *)pColormaps);
-	}
+		else if ( ! (pCmapFlags = (int *)XtCalloc(nitems+1,sizeof(int)))) {
+				/* unable to allocate space */
+				Warning (((char *)GETMESSAGE(54, 4, "Insufficient memory for window manager flags")));
+				XtFree ((char *)pWindows); XtFree ((char *)pColormaps);
+		}
+
 	else
 	{
 	    /*
@@ -810,7 +836,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	     * If it is not then add it to the head of the list.
 	     */
 
-    	    for (i = 0; (unsigned long)i < nitems; i++)
+    	    for (i = 0; i < nitems; i++)
 	    {
 		if (property[i] == pCD->client)
 		{
@@ -819,7 +845,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	    }
 
 	    colormapCount = 0;
-	    if ((unsigned long)i == nitems)
+	    if (i == nitems)
 	    {
 		/* add the client window to the colormap window list */
 		pWindows[0] = pCD->client;
@@ -828,16 +854,16 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	    }
 
 	    sAttributes.event_mask = (ColormapChangeMask);
-    	    for (i = 0; (unsigned long)i < nitems; i++)
+    	    for (i = 0; i < nitems; i++)
     	    {
-		if ((pColormaps[colormapCount] =
+		if ((pColormaps[colormapCount] = 
 		     FindColormap (pCD, property[i])) != None)
 		{
 		    pWindows[colormapCount] = property[i];
 		    colormapCount++;
 		}
 		else if (XFindContext (DISPLAY, property[i],
-		                                          wmGD.windowContextType, (char **)&pcd))
+		             wmGD.windowContextType, (XPointer*)&pcd))
 		{
 		    /*
 		     * The window is not a top level window or a window that
@@ -847,7 +873,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 
 		    XChangeWindowAttributes (DISPLAY, property[i], CWEventMask,
 			&sAttributes);
-
+		
 
 		    if (XGetWindowAttributes (DISPLAY, property[i],
 			    &wAttributes))
@@ -865,7 +891,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	     */
 
 	    ResetColormapData (pCD, pWindows, colormapCount);
-
+		
 
 	    /*
 	     * Set the colormap window data.
@@ -910,7 +936,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 } /* END OF FUNCTION ProcessWmColormapWindows */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FindColormap (pCD, window)
@@ -928,7 +954,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
  *
  *  window = get the colormap id for this window
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  RETURN = colormap id for window (NULL if no colormap information)
@@ -970,7 +996,7 @@ Colormap FindColormap (ClientData *pCD, Window window)
 } /* END OF FUNCTION FindColormap */
 
 
-
+
 /*************************************<->*************************************
  *
  *  GetMwmMenuItems (pCD)
@@ -987,7 +1013,7 @@ Colormap FindColormap (ClientData *pCD, Window window)
  *  ------
  *  pCD = pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = MenuItem list or NULL.
@@ -1007,9 +1033,6 @@ GetMwmMenuItems(
      */
 
     textProperty.value = (unsigned char *)NULL;
-    if (!HasProperty (pCD, wmGD.xa_MWM_MENU))
-	rValue = 0;
-    else
     rValue = XGetTextProperty(DISPLAY, pCD->client, &textProperty,
 			      wmGD.xa_MWM_MENU);
     if ((rValue == 0) || (textProperty.value == (unsigned char *)NULL))
@@ -1033,7 +1056,7 @@ GetMwmMenuItems(
 	{
 	    if(textList)
 	    {
-		menuItems = ParseClientMwmMenuStr (PSD_FOR_CLIENT(pCD),
+		menuItems = ParseMwmMenuStr (PSD_FOR_CLIENT(pCD),
 					 (unsigned char *)textList[0]);
 		XFreeStringList(textList);
 	    }
@@ -1047,6 +1070,491 @@ GetMwmMenuItems(
     return (menuItems);
 
 } /* END OF FUNCTION GetMwmMenuItems */
+
+#ifdef HP_VUE
+
+/*************************************<->*************************************
+ *
+ *  SetWorkspaceInfo (propWindow, pWsInfo, cInfo)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the _MWM_WORKSPACE_INFO property
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  propWindow = window on which the _MWM_WORKSPACE_INFO property is to be set
+ *  pWsInfo =  pointer to workspace info data
+ *  cInfo = size of workspace info data
+ * 
+ *
+ *************************************<->***********************************/
+
+void SetWorkspaceInfo (Window propWindow, WorkspaceInfo *pWsInfo, unsigned long cInfo)
+{
+    XChangeProperty (DISPLAY, propWindow, wmGD.xa_MWM_WORKSPACE_INFO, 
+	wmGD.xa_MWM_WORKSPACE_INFO,
+	32, PropModeReplace, (unsigned char *)pWsInfo,
+	(cInfo * sizeof(WorkspaceInfo))/sizeof(long));
+
+} /* END OF FUNCTION SetWorkspaceInfo */
+#endif /* HP_VUE */
+
+
+/*************************************<->*************************************
+ *
+ *  SetWorkspaceListProperty (pSD)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the _MWM_WORKSPACE_LIST property
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pSD = ptr to screen data
+ * 
+ *
+ *************************************<->***********************************/
+
+void
+SetWorkspaceListProperty (WmScreenData *pSD)
+{
+    WmWorkspaceData *pws;
+    Atom *pWsList;
+    int count;
+
+    pWsList = (Atom *) 
+	XtMalloc (pSD->numWorkspaces * sizeof(Atom));
+
+    pws = pSD->pWS;
+    for (count = 0; count < pSD->numWorkspaces; count++)
+    {
+	pWsList[count] = pws->id;
+	pws++;
+    }
+
+    XChangeProperty (DISPLAY, pSD->wmWorkspaceWin, 
+        wmGD.xa_MWM_WORKSPACE_LIST, 
+	XA_ATOM,
+	32, PropModeReplace, (unsigned char *)pWsList,
+	(pSD->numWorkspaces * sizeof(Atom))/sizeof(long));
+
+    XtFree ((char *) pWsList);
+
+} /* END OF FUNCTION SetWorkspaceListProperty */
+
+
+/*************************************<->*************************************
+ *
+ *  SetCurrentWorkspaceProperty (pSD)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the _MWM_WORKSPACE_CURRENT property
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pSD = ptr to screen data
+ * 
+ *
+ *************************************<->***********************************/
+
+void
+SetCurrentWorkspaceProperty (WmScreenData *pSD)
+{
+    Atom aCurrent;
+
+    aCurrent = pSD->pActiveWS->id;
+
+    XChangeProperty (DISPLAY, pSD->wmWorkspaceWin, 
+        wmGD.xa_MWM_WORKSPACE_CURRENT, 
+	XA_ATOM,
+	32, PropModeReplace, (unsigned char *)&aCurrent,
+	(sizeof(Atom))/sizeof(long));
+
+    XSync (DISPLAY, False);     /* XFlush didn't work here, why? */
+
+} /* END OF FUNCTION SetCurrentWorkspaceProperty */
+
+
+/*************************************<->*************************************
+ *
+ *  SetWorkspaceInfoProperty (pWS)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the _MWM_WORKSPACE_INFO_<name> property
+ *  for a particular workspace
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pWS = ptr to workspace data
+ * 
+ *
+ *************************************<->***********************************/
+#define WIP_NUMBER_SIZE		16
+
+void SetWorkspaceInfoProperty (WmWorkspaceData *pWS)
+{
+    char *pch;
+    Atom aProperty;
+    String sTitle;
+    char **ppchList;
+    int iNumStrings;
+    int count,  i, ix;
+    Status status;
+    XTextProperty tp;
+
+    /*
+     * Construct our property name
+     */
+    pch = WorkspacePropertyName (pWS);
+
+    aProperty = XmInternAtom (DISPLAY, pch, FALSE);
+
+    XtFree ((char *) pch);
+
+    /*
+     * Determine the number of strings in our vector. One for each of
+     *
+     *     workspace title
+     *     pixel set id
+     *     backdrop background
+     *     backdrop foreground
+     *     backdrop name
+     *     number of backdrop windows
+     *     list of backdrop windows
+     */
+    iNumStrings =  6;	/* number of fields minus backdrop window(s) */
+    count = 1;		/* number of backdrop windows */
+    iNumStrings += count;
+
+    /* allocate string vector */
+    ppchList = (char **) XtMalloc (iNumStrings * sizeof (char *));
+    pch = (char *) XtMalloc (iNumStrings * WIP_NUMBER_SIZE * sizeof(char));
+    
+    i = 0;
+
+    /* Convert workspace title to ascii */
+    sTitle = WmXmStringToString (pWS->title);
+	ppchList[i++] = (char *) sTitle;
+
+    /*  Pixel set id */
+    ix = (i * WIP_NUMBER_SIZE);
+    sprintf (&pch[ix], "%d", pWS->backdrop.colorSet);
+    ppchList[i++] = &pch[ix];
+
+    /* backdrop background */
+    ix = (i * WIP_NUMBER_SIZE);
+    sprintf (&pch[ix], "0x%lx", pWS->backdrop.background);
+    ppchList[i++] = &pch[ix];
+
+    /* backdrop foreground */
+    ix = (i * WIP_NUMBER_SIZE);
+    sprintf (&pch[ix], "0x%lx", pWS->backdrop.foreground);
+    ppchList[i++] = &pch[ix];
+
+    /* backdrop name */
+    ix = (i * WIP_NUMBER_SIZE);
+    sprintf (&pch[ix], "0x%lx", pWS->backdrop.nameAtom);
+    ppchList[i++] = &pch[ix];
+
+    /* number of backdrop windows */
+    ix = (i * WIP_NUMBER_SIZE);
+    if(pWS->backdrop.window == None)
+    {
+	strcpy (&pch[ix], "0");
+    }
+    else
+    {
+	sprintf (&pch[ix], "%d", count);
+    }
+    ppchList[i++] = &pch[ix];
+
+    /* backdrop windows */
+    /* 
+     * One or zero backdrop windows 
+     * (NULL written if zero)
+     */
+    ix = (i * WIP_NUMBER_SIZE);
+    sprintf (&pch[ix], "0x%lx", pWS->backdrop.window);
+    ppchList[i++] = &pch[ix];
+
+    /*
+     * Write out the property
+     */
+    status = XmbTextListToTextProperty (DISPLAY, ppchList, iNumStrings,
+					    XStdICCTextStyle, &tp);
+    if ((status == Success) || (status > 0))
+    {
+        /*
+         * Complete or partial conversion
+         */
+        XSetTextProperty (DISPLAY, pWS->pSD->wmWorkspaceWin, &tp, aProperty);
+        XFree (tp.value);
+    }
+
+    XtFree ((char *) ppchList);
+    XtFree (pch);
+    if (sTitle) XtFree ((char *)sTitle);
+
+} /* END OF FUNCTION SetWorkspaceInfoProperty */
+
+
+/*************************************<->*************************************
+ *
+ *  DeleteWorkspaceInfoProperty (pWS)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function deletes a _MWM_WORKSPACE_INFO_<name> property
+ *  for a particular workspace
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pWS = ptr to workspace data
+ * 
+ *
+ *************************************<->***********************************/
+
+void DeleteWorkspaceInfoProperty(WmWorkspaceData *pWS)
+{
+    char *pch;
+    Atom aProperty;
+
+    /*
+     * Get the atom for the workspace property.
+     */
+    pch = WorkspacePropertyName (pWS);
+
+    aProperty = XmInternAtom (DISPLAY, pch, FALSE);
+
+    XtFree ((char *) pch);
+
+    /*
+     * Do the property deletion
+     */
+    XDeleteProperty (DISPLAY, pWS->pSD->wmWorkspaceWin, aProperty);
+    XFlush (DISPLAY);
+
+
+} /* END OF FUNCTION DeleteWorkspaceInfoProperty */
+
+
+/*************************************<->*************************************
+ *
+ *  WorkspacePropertyName (pWS)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function returns a string containing the property name for a 
+ *  workspace.
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pWS = ptr to workspace data
+ *
+ *  Returns
+ *  -------
+ *  string containing the workspace property name (Free with XtFree)
+ *
+ *
+ *************************************<->***********************************/
+
+char *
+WorkspacePropertyName (WmWorkspaceData *pWS)
+{
+    char *pch;
+    char *pchName;
+    int len;
+
+    /*
+     * Construct our property name
+     */
+    pchName = pWS->name;
+    len = strlen(pchName) + strlen (_XA_MWM_WORKSPACE_INFO) + 4;
+
+    pch = (char *) XtMalloc (len);
+    strcpy (pch, _XA_MWM_WORKSPACE_INFO);
+    strcat (pch, "_");
+    strcat (pch, pchName);
+
+    return (pch);
+
+} /* END OF FUNCTION WorkspacePropertyName */
+
+
+/*************************************<->*************************************
+ *
+ *  SetWorkspacePresence (propWindow, pWsPresence, cPresence)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function sets up the _MWM_WORKSPACE_PRESENCE property
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  propWindow = window on which the _MWM_WORKSPACE_PRESENCE property 
+ *               is to be set
+ *  pWsPresence =  pointer to workspace presence data
+ *  cPresence = size of workspace presence data
+ * 
+ *
+ *************************************<->***********************************/
+
+void SetWorkspacePresence (Window propWindow, Atom *pWsPresence, unsigned long cPresence)
+{
+    XChangeProperty (DISPLAY, propWindow, wmGD.xa_MWM_WORKSPACE_PRESENCE, 
+	wmGD.xa_MWM_WORKSPACE_PRESENCE, 32, PropModeReplace, 
+	(unsigned char *)pWsPresence, cPresence);
+    XFlush (DISPLAY);
+
+} /* END OF FUNCTION SetWorkspacePresence */
+
+/*************************************<->*************************************
+ *
+ *  GetWmRequest (pSD, pszReq, pmore)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function returns the next request
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  pSD - pointer to screen data
+ *  psdReq - pointer to a char pointer
+ *
+ *
+ *  Outputs:
+ *  -------
+ *  *pszReq	- pointer to null terminated string containing next
+ *                request
+ *  *pmore	- set to true if more data is left in the property
+ *
+ *  Comments:
+ *  ---------
+ *  The data for pszReq is allocated in here. The caller must free up
+ *  this space using XtFree.
+ *
+ *
+ *************************************<->***********************************/
+
+void GetWmRequest(WmScreenData *pSD, char **pszReq, Boolean *pmore)
+{
+
+    int           rValue;
+    char	 *chRequest = NULL;
+    static char  *property = NULL;
+    static int    iNext = -1;
+    int 	  i;
+    Atom          actualType;
+    int           actualFormat;
+    unsigned long leftover;
+    static unsigned long nitems = 0;
+
+    
+    /*
+     * We need to read the property again if we have no data left
+     * over from last time;
+     */
+    if (property == NULL)
+    {
+	/*
+	 * Read the property and delete it.
+	 */
+	rValue = XGetWindowProperty (DISPLAY, pSD->wmWorkspaceWin,
+				     wmGD.xa_MWM_WM_REQUEST, 0L,
+				     (long)1000000, True, AnyPropertyType,
+				     &actualType, &actualFormat, &nitems,
+				     &leftover, (unsigned char **)&property);
+
+	/* 
+	 * Validate the property that we've read
+	 */
+	if ((rValue != Success) || 
+	    (actualType == None) || 
+	    (actualFormat != 8))
+	{
+	    /* The property does not exist or it is an invalid type. */
+	    property = NULL;
+	    iNext = -1;
+	    nitems = 0;
+	}
+	else
+	{
+	    /* the property is fine, set the index of the next char. */
+	    iNext = 0;
+	}
+    }
+
+
+    /* 
+     * If we've got something, then extract and return the next
+     * request.
+     */
+    if (property && iNext >= 0)
+    {
+	int len = 0;
+
+	for (i=iNext; i<nitems; i++)
+	{
+	    if (property [i] == '\0')
+	    {
+		break;
+	    }
+	}
+	if (i>=nitems) i=nitems;
+
+	len = i - iNext + 1 + ((property[i] == '\0') ? 0 : 1);
+
+        chRequest = (char *) XtMalloc (len);
+	if (chRequest == NULL)
+	{
+	    Warning ("Insufficient memory for window management data");
+	}
+	else
+	{
+	    /* dequeue the request */
+	    strncpy (chRequest, &property[iNext], len);
+	    if (property[i] != '\0')
+	    {
+		chRequest[len-1]='\0';
+	    }
+	    iNext = i+1;
+	}
+	
+	if (iNext >= nitems)
+	{
+	    /*
+	     * Extracted the last request, free up the storage
+	     * and reset for next time.
+	     */
+	    XFree ((char *)property);
+	    iNext = -1;
+	    property = NULL;
+	}
+    }
+    
+    *pmore = (property != NULL);
+    *pszReq = chRequest;
+
+} /* END OF FUNCTION GetWmRequest */
 
 
 /*************************************<->*************************************
@@ -1063,7 +1571,7 @@ GetMwmMenuItems(
  *  ------
  *  pCD		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD		- paInitialProperties member is updated
@@ -1072,7 +1580,7 @@ GetMwmMenuItems(
  *  Comments:
  *  --------
  *  The caller must XFree the paIntialialProperties member!
- *
+ * 
  *************************************<->***********************************/
 
 void
@@ -1096,7 +1604,7 @@ GetInitialPropertyList (ClientData *pCD)
 
 } /* END OF FUNCTION GetInitialPropertyList */
 
-
+
 /*************************************<->*************************************
  *
  *  DiscardIntialPropertyList (ClientData *)
@@ -1111,7 +1619,7 @@ GetInitialPropertyList (ClientData *pCD)
  *  ------
  *  pCD		- pointer to client data
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD		- paInitialProperties member is updated
@@ -1119,8 +1627,8 @@ GetInitialPropertyList (ClientData *pCD)
  *
  *  Comments:
  *  --------
- *
- *
+ *  
+ * 
  *************************************<->***********************************/
 
 void
@@ -1129,7 +1637,7 @@ DiscardInitialPropertyList (ClientData *pCD)
     if (pCD->paInitialProperties)
     {
 	/*
-	 * Free the initial property list.
+	 * Free the initial property list. 
 	 * (see HasProperty() function)
 	 */
 	XFree ((char *) pCD->paInitialProperties);
@@ -1138,7 +1646,7 @@ DiscardInitialPropertyList (ClientData *pCD)
     }
 } /* END OF FUNCTION DiscardInitialPropertyList */
 
-
+
 /*************************************<->*************************************
  *
  *  HasProperty (pCD, aProperty)
@@ -1154,7 +1662,7 @@ DiscardInitialPropertyList (ClientData *pCD)
  *  pCD		- pointer to client data
  *  aProperty	- atom of property to test for
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return	- True if this property was on the initial list for this
@@ -1163,7 +1671,7 @@ DiscardInitialPropertyList (ClientData *pCD)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 Boolean
@@ -1192,7 +1700,7 @@ HasProperty (
 	/*
 	 * The property list doesn't exist. Return
 	 * True to force a read of this property. The most likely
-	 * case is that this property was updated after the
+	 * case is that this property was updated after the 
 	 * window was managed and needs to be read.
 	 */
 	bFound = True;
@@ -1201,36 +1709,7 @@ HasProperty (
 
 } /* END OF FUNCTION HasProperty */
 
-/*************************************<->*************************************
- *
- *  SetMwmClientList (propWindow, wmWindowList, wmWindowCount)
- *
- *
- *  Description:
- *  -----------
- *  This function sets up the _MWM_CLIENT_LIST property on the specified
- *  (usually the root) window.
- *
- *
- *  Inputs:
- *  ------
- *  propWindow = window on which the _MWM_CLIENT_LIST property is to be set
- *
- *  wmWindowList = array of windows
- *
- *  count = number of windows
- *
- *
- *  Outputs:
- *  -------
- *  _MWM_CLIENT_LIST = this property is set on the specified window
- *
- *************************************<->***********************************/
 
-void SetMwmClientList (Window propWindow, Window *wmWindowList, unsigned int wmWindowCount)
-{
-    XChangeProperty (DISPLAY, propWindow, wmGD.xa_MWM_CLIENT_LIST, XA_WINDOW,
-    32, PropModeReplace, (unsigned char *)wmWindowList,
-    wmWindowCount);
 
-} /* END OF FUNCTION SetMwmClientList */
+
+

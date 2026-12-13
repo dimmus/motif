@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,20 +20,16 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.3
-*/
-
+*/ 
 
 /*
  * Included Files:
  */
 #include "WmGlobal.h"
 #include "WmResNames.h"
+#include "WmXmP.h"
 
-#define MWM_NEED_TIME16
-#define MWM_NEED_TIME32
+#define MWM_NEED_TIME_XBM
 #include "WmBitmap.h"
 
 #include <Xm/Xm.h>
@@ -42,7 +39,6 @@
 #include <Xm/BulletinB.h>
 #include <Xm/MessageB.h>
 
-#define MOVE_OUTLINE_WIDTH	2
 #define FEEDBACK_BEVEL		2
 
 #define DEFAULT_POSITION_STRING	"(0000x0000)"
@@ -58,7 +54,8 @@
 #include "WmManage.h"
 #include "WmColormap.h"
 #include "stdio.h"
-
+#include "WmError.h"
+#include "WmXinerama.h"
 
 /*
  * Global Variables:
@@ -67,29 +64,28 @@ static Cursor  waitCursor = (Cursor)0L;
 
 /* see WmGlobal.h for index defines: */
 
-#if XM_MSGCAT
+#ifndef NO_MESSAGE_CATALOG
 static char *confirm_mesg[4] = {"Switch to Default Behavior?",
 				"Switch to Custom Behavior?",
-                                "Restart Mwm?",
-                                "QUIT Mwm?"};
+                                "Restart Window Manager?",
+                                "QUIT Window Manager?"};
 
 
-static void
-initMesg(void)
+void initMesg()
 {
 
     char * tmpString;
 
     /*
      * catgets returns a pointer to an area that is over written
-     * on each call to catgets.
+     * on each call to catgets.  
      */
 
     tmpString = ((char *)GETMESSAGE(22, 12, "Switch to Default Behavior?"));
     if ((confirm_mesg[0] =
          (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
     {
-        XtWarning (((char *)GETMESSAGE(22, 2, "Insufficient memory for local message string")));
+        Warning (((char *)GETMESSAGE(22, 2, "Insufficient memory for local message string")));
 	confirm_mesg[0] = "Switch to Default Behavior?";
     }
     else
@@ -101,7 +97,7 @@ initMesg(void)
     if ((confirm_mesg[1] =
          (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
     {
-        XtWarning (((char *)GETMESSAGE(22, 2, "Insufficient memory for local message string")));
+        Warning (((char *)GETMESSAGE(22, 2, "Insufficient memory for local message string")));
 	confirm_mesg[1] = "Switch to Custom Behavior?";
     }
     else
@@ -109,66 +105,41 @@ initMesg(void)
 	strcpy(confirm_mesg[1], tmpString);
     }
 
-    if (MwmBehavior)
-    {
-	tmpString = ((char *)GETMESSAGE(22, 3, "Restart Mwm?"));
-    }
-    else
-    {
-	tmpString = ((char *)GETMESSAGE(22, 10, "Restart Workspace Manager?"));
-    }
+	tmpString = ((char *)GETMESSAGE(22, 3, "Restart Window Manager?"));
+
     if ((confirm_mesg[2] =
          (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
     {
-        XtWarning (((char *)GETMESSAGE(22, 5, "Insufficient memory for local message string")));
-	if (MwmBehavior)
-	{
-	    confirm_mesg[2] = "Restart Mwm?";
+        Warning (((char *)GETMESSAGE(22, 5, "Insufficient memory for local message string")));
+    
+	confirm_mesg[2] = "Restart Window Manager?";
+	
 	}
-	else
-	{
-	    confirm_mesg[2] = "Restart Workspace Manager?";
-	}
-    }
     else
     {
 	strcpy(confirm_mesg[2], tmpString);
     }
 
 
-
-    if (MwmBehavior)
-    {
-	tmpString = ((char *)GETMESSAGE(22, 6, "QUIT Mwm?"));
-    }
-    else
-    {
-	tmpString = ((char *)GETMESSAGE(22, 11, "QUIT Workspace Manager?"));
-    }
-
+	tmpString = ((char *)GETMESSAGE(22, 6, "QUIT Window Manager?"));
+    
     if ((confirm_mesg[3] =
          (char *)XtMalloc ((unsigned int) (strlen(tmpString) + 1))) == NULL)
     {
-        XtWarning (((char *)GETMESSAGE(22, 8, "Insufficient memory for local message string")));
-	if (MwmBehavior)
-	{
-	    confirm_mesg[3] = "QUIT Mwm?";
+        Warning (((char *)GETMESSAGE(22, 8, "Insufficient memory for local message string")));
+
+	    confirm_mesg[3] = "QUIT Window Manager?";
 	}
-	else
-	tmpString = ((char *)GETMESSAGE(22, 11, "QUIT Workspace Manager?"));
-    }
     else
     {
 	strcpy(confirm_mesg[3], tmpString);
     }
-
-
 }
 #else
 static char *confirm_mesg[4] = {"Toggle to Default Behavior?",
 				"Toggle to Custom Behavior?",
-                                "Restart Mwm?",
-                                "QUIT Mwm?"};
+                                "Restart Window Manager?",
+                                "QUIT Window Manager?"};
 
 #endif
 static char *confirm_widget[4] = {"confirmDefaultBehavior",
@@ -183,7 +154,7 @@ static ConfirmFunc confirm_func[4] = {Do_Set_Behavior,
 				      Do_Restart,
 				      Do_Quit_Mwm};
 
-
+
 /*************************************<->*************************************
  *
  *  ShowFeedbackWindow(pSD, x, y, width, height, style)
@@ -202,8 +173,8 @@ static ConfirmFunc confirm_func[4] = {Do_Set_Behavior,
  *  width 	- initial width value
  *  height	- initial height value
  *  style	- show size, position, or both
- *
- *
+ *  
+ * 
  *  Outputs:
  *  -------
  *
@@ -216,11 +187,11 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
     unsigned long        mask = 0;
     XSetWindowAttributes win_attribs;
     XWindowChanges       win_changes;
-    int                  direction, ascent, descent;
-    XCharStruct          xcsLocation;
     int                  winX, winY;
     int                  tmpX, tmpY;
-
+    static XmString      defaultPositionString = NULL;
+    static int           ascent, descent, fheight;
+    static Dimension     swidth, sheight;
     if ( (pSD->fbStyle = style) == FB_OFF)
 	return;
 
@@ -231,31 +202,35 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 
     /*
      * Derive the size and position of the window from the text extents
-     * Set starting position of each string
+     * Set starting position of each string 
      */
-    XTextExtents(pSD->feedbackAppearance.font, DEFAULT_POSITION_STRING,
-		 strlen(DEFAULT_POSITION_STRING), &direction, &ascent,
-		 &descent, &xcsLocation);
+	if(!defaultPositionString){
+		defaultPositionString = XmStringCreateLocalized(DEFAULT_POSITION_STRING);
+		XmRenderTableGetDefaultFontExtents(pSD->feedbackAppearance.renderTable,
+			&fheight,&ascent,&descent);
+		XmStringExtent(pSD->feedbackAppearance.renderTable,
+			defaultPositionString,&swidth,&sheight);
+	}
+    
+    pSD->fbWinWidth = swidth + 4*FEEDBACK_BEVEL;
 
-    pSD->fbWinWidth = xcsLocation.width + 4*FEEDBACK_BEVEL;
-
-    switch (pSD->fbStyle)
+    switch (pSD->fbStyle) 
     {
 	case FB_SIZE:
-	    pSD->fbSizeY = 2*FEEDBACK_BEVEL + ascent;
-	    pSD->fbWinHeight = (ascent + descent) + 4*FEEDBACK_BEVEL;
+	    pSD->fbSizeY = 2*FEEDBACK_BEVEL;
+	    pSD->fbWinHeight = sheight + 4*FEEDBACK_BEVEL;
 	    break;
 
 	case FB_POSITION:
-	    pSD->fbLocY = 2*FEEDBACK_BEVEL + ascent;
-	    pSD->fbWinHeight = (ascent + descent) + 4*FEEDBACK_BEVEL;
+	    pSD->fbLocY = 2*FEEDBACK_BEVEL;
+	    pSD->fbWinHeight = sheight + 4*FEEDBACK_BEVEL;
 	    break;
 
 	default:
 	case (FB_SIZE | FB_POSITION):
-	    pSD->fbLocY = 2*FEEDBACK_BEVEL + ascent;
-	    pSD->fbSizeY = pSD->fbLocY + ascent + descent;
-	    pSD->fbWinHeight = 2*(ascent + descent) + 4*FEEDBACK_BEVEL;
+	    pSD->fbLocY = 2*FEEDBACK_BEVEL;
+	    pSD->fbSizeY = pSD->fbLocY + sheight;
+	    pSD->fbWinHeight = 2*sheight + 4*FEEDBACK_BEVEL;
 	    break;
     }
 
@@ -269,18 +244,25 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 
     if (mask & (XValue|YValue))
     {
-	winX = (mask & XNegative) ?
-	    DisplayWidth(DISPLAY, pSD->screen)  + tmpX - (int)pSD->fbWinWidth : tmpX;
-	winY = (mask & YNegative) ?
-	    DisplayHeight(DISPLAY, pSD->screen) + tmpY - (int)pSD->fbWinHeight : tmpY;
+	winX = (mask & XNegative) ? 
+	    DisplayWidth(DISPLAY, pSD->screen)  + tmpX - pSD->fbWinWidth : tmpX;
+	winY = (mask & YNegative) ? 
+	    DisplayHeight(DISPLAY, pSD->screen) + tmpY -pSD->fbWinHeight : tmpY;
     }
     else
     {
-	winX = (DisplayWidth(DISPLAY, pSD->screen) - pSD->fbWinWidth)/2;
-	winY = (DisplayHeight(DISPLAY, pSD->screen) -pSD->fbWinHeight)/2;
+	XineramaScreenInfo xsi;
+	
+	if(GetXineramaScreenFromLocation(x,y,&xsi)){
+		winX=xsi.x_org+(xsi.width - pSD->fbWinWidth)/2;
+		winY=xsi.y_org+(xsi.height - pSD->fbWinHeight)/2;
+	}else{
+		winX = (DisplayWidth(DISPLAY, pSD->screen) - pSD->fbWinWidth)/2;
+		winY = (DisplayHeight(DISPLAY, pSD->screen) -pSD->fbWinHeight)/2;
     }
+	}
 
-    /*
+    /* 
      * Put new text into the feedback strings
      */
     UpdateFeedbackText (pSD, x, y, width, height);
@@ -296,7 +278,7 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 	pSD->fbBottom->used = 0;
 	BevelRectangle (pSD->fbTop,
 			pSD->fbBottom,
-			0, 0,
+			0, 0, 
 			pSD->fbWinWidth, pSD->fbWinHeight,
 			FEEDBACK_BEVEL, FEEDBACK_BEVEL,
 			FEEDBACK_BEVEL, FEEDBACK_BEVEL);
@@ -318,9 +300,9 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 	win_attribs.override_redirect = TRUE;
 	win_attribs.save_under = TRUE;
 
-	/*
+	/* 
 	 * Use background pixmap if one is specified, otherwise set the
-	 * appropriate background color.
+	 * appropriate background color. 
 	 */
 
 	if (pSD->feedbackAppearance.backgroundPixmap)
@@ -336,12 +318,12 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 				pSD->feedbackAppearance.background;
 	}
 
-	pSD->feedbackWin = XCreateWindow (DISPLAY, pSD->rootWindow,
+	pSD->feedbackWin = XCreateWindow (DISPLAY, pSD->rootWindow, 
 					  winX, winY,
-					  pSD->fbWinWidth,
+					  pSD->fbWinWidth, 
 					  pSD->fbWinHeight,
-					  0, CopyFromParent,
-					  InputOutput, CopyFromParent,
+					  0, CopyFromParent, 
+					  InputOutput, CopyFromParent, 
 					  mask, &win_attribs);
     }
     else
@@ -354,7 +336,7 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 
 	mask = CWX | CWY | CWWidth | CWHeight | CWStackMode;
 
-	XConfigureWindow(DISPLAY, pSD->feedbackWin, (unsigned int) mask,
+	XConfigureWindow(DISPLAY, pSD->feedbackWin, (unsigned int) mask, 
 	    &win_changes);
     }
 
@@ -374,7 +356,7 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
 } /* END OF FUNCTION ShowFeedbackWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  PaintFeedbackWindow(pSD)
@@ -388,7 +370,7 @@ void ShowFeedbackWindow (WmScreenData *pSD, int x, int y, unsigned int width, un
  *  Inputs:
  *  ------
  *  pSD		- pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *
@@ -400,54 +382,62 @@ void PaintFeedbackWindow (WmScreenData *pSD)
 {
     if (pSD->feedbackWin)
     {
-	/*
-	 * draw beveling
+	/* 
+	 * draw beveling 
 	 */
-	if (pSD->fbTop->used > 0)
+	if (pSD->fbTop->used > 0) 
 	{
-	    XFillRectangles (DISPLAY, pSD->feedbackWin,
+	    XFillRectangles (DISPLAY, pSD->feedbackWin, 
 			     pSD->feedbackAppearance.inactiveTopShadowGC,
 			     pSD->fbTop->prect, pSD->fbTop->used);
 	}
-	if (pSD->fbBottom->used > 0)
+	if (pSD->fbBottom->used > 0) 
 	{
-	    XFillRectangles (DISPLAY, pSD->feedbackWin,
+	    XFillRectangles (DISPLAY, pSD->feedbackWin, 
 			     pSD->feedbackAppearance.inactiveBottomShadowGC,
-			     pSD->fbBottom->prect,
+			     pSD->fbBottom->prect, 
 			     pSD->fbBottom->used);
 	}
 
 	/*
-	 * clear old text
+	 * clear old text 
 	 */
-	XClearArea (DISPLAY, pSD->feedbackWin,
+	XClearArea (DISPLAY, pSD->feedbackWin, 
 		    FEEDBACK_BEVEL, FEEDBACK_BEVEL,
-		    pSD->fbWinWidth-2*FEEDBACK_BEVEL,
+		    pSD->fbWinWidth-2*FEEDBACK_BEVEL, 
 		    pSD->fbWinHeight-2*FEEDBACK_BEVEL,
 		    FALSE);
 
 	/*
 	 * put up new text
 	 */
-	if (pSD->fbStyle & FB_POSITION)
+	if (pSD->fbStyle & FB_POSITION) 
 	{
-	    WmDrawString (DISPLAY, pSD->feedbackWin,
+	    XmStringDraw (DISPLAY, pSD->feedbackWin, 
+	    	 pSD->feedbackAppearance.renderTable,
+	    	 pSD->fbLocation,
 			 pSD->feedbackAppearance.inactiveGC,
 			 pSD->fbLocX, pSD->fbLocY,
-			 pSD->fbLocation, strlen(pSD->fbLocation));
+			 pSD->fbWinWidth,
+			 XmALIGNMENT_CENTER,
+			 XmSTRING_DIRECTION_L_TO_R,NULL);
 	}
-	if (pSD->fbStyle & FB_SIZE)
+	if (pSD->fbStyle & FB_SIZE) 
 	{
-	    WmDrawString (DISPLAY, pSD->feedbackWin,
+	    XmStringDraw (DISPLAY, pSD->feedbackWin, 
+	    	 pSD->feedbackAppearance.renderTable,
+	    	 pSD->fbSize,
 			 pSD->feedbackAppearance.inactiveGC,
 			 pSD->fbSizeX, pSD->fbSizeY,
-			 pSD->fbSize, strlen(pSD->fbSize));
+			 pSD->fbWinWidth,
+			 XmALIGNMENT_CENTER,
+			 XmSTRING_DIRECTION_L_TO_R,NULL);
 	}
     }
 }
 
 
-
+
 /*************************************<->*************************************
  *
  *  HideFeedbackWindow (pSD)
@@ -461,14 +451,14 @@ void PaintFeedbackWindow (WmScreenData *pSD)
  *  Inputs:
  *  ------
  *  pDS		- pointer to screen data
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void HideFeedbackWindow (WmScreenData *pSD)
 {
@@ -482,7 +472,7 @@ void HideFeedbackWindow (WmScreenData *pSD)
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  UpdateFeedbackInfo (pSD, x, y, width, height)
@@ -501,14 +491,14 @@ void HideFeedbackWindow (WmScreenData *pSD)
  *  width 	- width value
  *  height	- height value
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y, unsigned int width, unsigned int height)
 {
@@ -520,6 +510,13 @@ void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y, unsigned int width, un
      * configuration outline.
      */
 
+#ifdef NOTDONE
+    /* only update if something changed */
+    if (((pSD->fbStyle & FB_POSITION) &&
+	 ((pSD->fbLastX != x) || (pSD->fbLastY != y))) || 
+	((pSD->fbStyle & FB_SIZE) &&
+	 ((pSD->fbLastWidth != width) || (pSD->fbLastHeight != height))))
+#endif /* NOTDONE */
     {
 	pSD->fbLastX = x;
 	pSD->fbLastY = y;
@@ -534,7 +531,7 @@ void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y, unsigned int width, un
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  UpdateFeedbackText (pSD, x, y, width, height)
@@ -553,41 +550,41 @@ void UpdateFeedbackInfo (WmScreenData *pSD, int x, int y, unsigned int width, un
  *  width 	- width value
  *  height	- height value
  *
- *
+ * 
  *  Outputs:
  *  -------
  *
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 void UpdateFeedbackText (WmScreenData *pSD, int x, int y, unsigned int width, unsigned int height)
 {
-    int         direction, ascent, descent;
-    XCharStruct xcs;
+	Dimension  swidth, sheight;
+	char       buffer[20];
 
-    if (pSD->fbStyle & FB_POSITION)
+    if (pSD->fbStyle & FB_POSITION) 
     {
-	sprintf (pSD->fbLocation, "(%4d,%-4d)", x, y);
-	XTextExtents(pSD->feedbackAppearance.font, pSD->fbLocation,
-		 strlen(pSD->fbLocation), &direction, &ascent,
-		 &descent, &xcs);
-	pSD->fbLocX = (pSD->fbWinWidth - xcs.width)/2;
+	snprintf (buffer,20, "(%4d,%-4d)", x, y);
+	if(pSD->fbLocation) XmStringFree(pSD->fbLocation);
+	pSD->fbLocation = XmStringCreateLocalized(buffer);
+	XmStringExtent(pSD->feedbackAppearance.renderTable,
+		pSD->fbLocation,&swidth, &sheight);
     }
 
-    if (pSD->fbStyle & FB_SIZE)
+    if (pSD->fbStyle & FB_SIZE) 
     {
-	sprintf (pSD->fbSize,     "%4ux%-4u", width, height);
-	XTextExtents(pSD->feedbackAppearance.font, pSD->fbSize,
-		 strlen(pSD->fbSize), &direction, &ascent,
-		 &descent, &xcs);
-	pSD->fbSizeX = (pSD->fbWinWidth - xcs.width)/2;
+	snprintf (buffer,20,     "%4dx%-4d", width, height);
+	if(pSD->fbSize) XmStringFree(pSD->fbSize);
+	pSD->fbSize = XmStringCreateLocalized(buffer);
+	XmStringExtent(pSD->feedbackAppearance.renderTable,
+		pSD->fbSize, &swidth, &sheight);
     }
 }
 
 
-
+
 /*************************************<->*************************************
  *
  *  static void
@@ -603,7 +600,7 @@ void UpdateFeedbackText (WmScreenData *pSD, int x, int y, unsigned int width, un
  *  ------
  *  None.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  None.
@@ -612,7 +609,7 @@ void UpdateFeedbackText (WmScreenData *pSD, int x, int y, unsigned int width, un
  *  Comments:
  *  --------
  *  None.
- *
+ * 
  *************************************<->***********************************/
 
 static void OkCB(Widget w, XtPointer client_data, XtPointer call_data)
@@ -625,7 +622,7 @@ static void OkCB(Widget w, XtPointer client_data, XtPointer call_data)
 
 } /* END OF FUNCTION OkCB */
 
-
+
 /*************************************<->*************************************
  *
  *  static void
@@ -641,7 +638,7 @@ static void OkCB(Widget w, XtPointer client_data, XtPointer call_data)
  *  ------
  *  None.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  None.
@@ -650,7 +647,7 @@ static void OkCB(Widget w, XtPointer client_data, XtPointer call_data)
  *  Comments:
  *  --------
  *  None.
- *
+ * 
  *************************************<->***********************************/
 
 static void CancelCB(Widget w, XtPointer client_data, XtPointer call_data)
@@ -662,7 +659,7 @@ static void CancelCB(Widget w, XtPointer client_data, XtPointer call_data)
 } /* END OF FUNCTION CancelCB */
 
 
-
+
 /*************************************<->*************************************
  *
  *  void
@@ -681,7 +678,7 @@ static void CancelCB(Widget w, XtPointer client_data, XtPointer call_data)
  *  pSD->screen
  *  pSD->screenTopLevel
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  actionNbr = current QuestionBox widget index.
@@ -690,25 +687,24 @@ static void CancelCB(Widget w, XtPointer client_data, XtPointer call_data)
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void ConfirmAction (WmScreenData *pSD, int nbr)
 {
     Arg           args[8];
-    int  n;
-    int           x, y;
+    register int  n;
+    Position      x, y;
     Dimension     width, height;
     Widget        dialogShellW = NULL;
     XmString	  messageString;
     static XmString	  defaultMessageString = NULL;
-
-
+	
     /*
      * If there is a system modal window, don't post another
      * one.  We need to think about a way to let a new system
      * modal window be posted, and when unposted, restore the
-     * modal state of the current system modal window.
+     * modal state of the current system modal window.  
      */
 
     if(wmGD.systemModalActive)
@@ -719,35 +715,45 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
     if (pSD->confirmboxW[nbr] == NULL)
     /* First time for this one */
     {
-#if XM_MSGCAT
+		Bool have_xinerama;
+		XineramaScreenInfo xsi;
+#ifndef NO_MESSAGE_CATALOG
 	/*
 	 * Initialize messages
 	 */
 	initMesg();
 #endif
 
-        /*
+		have_xinerama=GetPrimaryXineramaScreen(&xsi);
+	
+		if(have_xinerama){
+			x=(xsi.x_org+xsi.width/2);
+			y=(xsi.y_org+xsi.height/2);
+		}else{
+			x=(DisplayWidth (DISPLAY, pSD->screen)/2);
+			y=(DisplayHeight (DISPLAY, pSD->screen)/2);
+		}
+		
+        /* 
          * Create a dialog popup shell with explicit keyboard policy.
          */
 
         n = 0;
-        XtSetArg(args[n], XmNx, (XtArgVal)
-	         (DisplayWidth (DISPLAY, pSD->screen)/2)); n++;
-        XtSetArg(args[n], XmNy, (XtArgVal)
-	         (DisplayHeight (DISPLAY, pSD->screen)/2)); n++;
+        XtSetArg(args[n], XmNx, x); n++;
+        XtSetArg(args[n], XmNy, y); n++;
         XtSetArg(args[n], XtNallowShellResize, (XtArgVal) TRUE);  n++;
         XtSetArg(args[n], XtNkeyboardFocusPolicy, (XtArgVal) XmEXPLICIT);  n++;
-        XtSetArg(args[n], XtNdepth,
+        XtSetArg(args[n], XtNdepth, 
 		(XtArgVal) DefaultDepth(DISPLAY, pSD->screen));  n++;
-        XtSetArg(args[n], XtNscreen,
+        XtSetArg(args[n], XtNscreen, 
 		(XtArgVal) ScreenOfDisplay(DISPLAY, pSD->screen));  n++;
 
         dialogShellW =
-    	        XtCreatePopupShell ((String) WmNfeedback,
+    	        XtCreatePopupShell ((String) WmNfeedback, 
 				    transientShellWidgetClass,
 		                    pSD->screenTopLevelW, args, n);
 
-        /*
+        /* 
          * Create a QuestionBox as a child of the popup shell.
 	 * Set traversalOn and add callbacks for the OK and CANCEL buttons.
 	 * Unmanage the HELP button.
@@ -766,7 +772,7 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
 	 * "Mwm*confirmRestart*messageString: restart it?").
 	 */
 
-        pSD->confirmboxW[nbr] =
+        pSD->confirmboxW[nbr] = 
 	    XtCreateManagedWidget (confirm_widget[nbr], xmMessageBoxWidgetClass,
                                    dialogShellW, args, n);
 
@@ -796,27 +802,31 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
 
         n = 0;
         XtSetArg (args[n], XmNtraversalOn, (XtArgVal) TRUE); n++;
-        XtSetArg (args[n], XmNhighlightThickness,
+        XtSetArg (args[n], XmNhighlightThickness, 
 		  (XtArgVal) CB_HIGHLIGHT_THICKNESS); n++;
-#if XM_MSGCAT
-	XtSetArg(args[n], XmNlabelString, wmGD.okLabel); n++;
+#ifndef NO_MESSAGE_CATALOG
+	    XtSetArg(args[n], XmNlabelString, wmGD.okLabel); n++;
 #endif
-        XtSetValues(XtNameToWidget(pSD->confirmboxW[nbr], "OK"), args, n);
-#if XM_MSGCAT
-	n--;
-	XtSetArg(args[n], XmNlabelString, wmGD.cancelLabel); n++;
+        XtSetValues ( XmMessageBoxGetChild (pSD->confirmboxW[nbr], 
+			    XmDIALOG_OK_BUTTON), args, n);
+#ifndef NO_MESSAGE_CATALOG
+	    n--;
+	    XtSetArg(args[n], XmNlabelString, wmGD.cancelLabel); n++;
 #endif
-        XtSetValues (XtNameToWidget(pSD->confirmboxW[nbr], "Cancel"),
-			    args, n);
-        XtAddCallback (pSD->confirmboxW[nbr], XmNokCallback,
-	    (XtCallbackProc)OkCB, (XtPointer)pSD);
-        XtAddCallback (pSD->confirmboxW[nbr], XmNcancelCallback,
-	    (XtCallbackProc)CancelCB, (XtPointer)NULL);
+        XtSetValues ( XmMessageBoxGetChild (pSD->confirmboxW[nbr], 
+			    XmDIALOG_CANCEL_BUTTON), args, n);
+        XtAddCallback (pSD->confirmboxW[nbr], XmNokCallback, 
+	    (XtCallbackProc)OkCB, (XtPointer)pSD); 
+        XtAddCallback (pSD->confirmboxW[nbr], XmNcancelCallback, 
+	    (XtCallbackProc)CancelCB, (XtPointer)NULL); 
 
-        XtUnmanageChild(XtNameToWidget(pSD->confirmboxW[nbr], "Help"));
+        XtUnmanageChild
+	    (XmMessageBoxGetChild (pSD->confirmboxW[nbr], 
+		XmDIALOG_HELP_BUTTON));
+
         XtRealizeWidget (dialogShellW);
 
-        /*
+        /* 
          * Center the DialogShell in the display.
          */
 
@@ -825,8 +835,14 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
         XtSetArg(args[n], XmNwidth, &width); n++;
         XtGetValues (dialogShellW, (ArgList) args, n);
 
-        x = (DisplayWidth (DISPLAY, pSD->screen) - ((int) width))/2;
-        y = (DisplayHeight (DISPLAY, pSD->screen) - ((int) height))/2;
+		if(have_xinerama){
+			x=(xsi.x_org+(xsi.width - (int)width)/2);
+			y=(xsi.y_org+(xsi.height - (int)height)/2);
+		}else{
+	        x = (DisplayWidth (DISPLAY, pSD->screen) - ((int) width))/2;
+    	    y = (DisplayHeight (DISPLAY, pSD->screen) - ((int) height))/2;
+		}
+	
         n = 0;
         XtSetArg(args[n], XmNx, (XtArgVal) x); n++;
         XtSetArg(args[n], XmNy, (XtArgVal) y); n++;
@@ -848,7 +864,7 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
 } /* END OF FUNCTION ConfirmAction */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ShowWaitState (flag)
@@ -863,7 +879,7 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
  *  ------
  *  flag = TRUE for Enter, FALSE for Leave.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  None.
@@ -872,7 +888,7 @@ void ConfirmAction (WmScreenData *pSD, int nbr)
  *  Comments:
  *  --------
  *  None.
- *
+ * 
  *************************************<->***********************************/
 
 void ShowWaitState (Boolean flag)
@@ -889,7 +905,7 @@ void ShowWaitState (Boolean flag)
 
     if (!waitCursor)
     {
-#ifdef LARGECURSORS
+
 	if (wmGD.useLargeCursors)
 	{
 	    width = time32_width;
@@ -900,8 +916,6 @@ void ShowWaitState (Boolean flag)
 	    yHotspot = time32_y_hot;
 	}
 	else
-#endif /* LARGECURSORS */
-
 	{
 	    width = time16_width;
 	    height = time16_height;
@@ -911,22 +925,21 @@ void ShowWaitState (Boolean flag)
 	    yHotspot = time16_y_hot;
 	}
 
-        pixmap = XCreateBitmapFromData (DISPLAY,
-		         DefaultRootWindow(DISPLAY), bits,
+        pixmap = XCreateBitmapFromData (DISPLAY, 
+		         DefaultRootWindow(DISPLAY), bits, 
 			 width, height);
 
-        maskPixmap = XCreateBitmapFromData (DISPLAY,
-		         DefaultRootWindow(DISPLAY), maskBits,
+        maskPixmap = XCreateBitmapFromData (DISPLAY, 
+		         DefaultRootWindow(DISPLAY), maskBits, 
 			 width, height);
 
         xcolors[0].pixel = BlackPixelOfScreen(DefaultScreenOfDisplay(DISPLAY));
         xcolors[1].pixel = WhitePixelOfScreen(DefaultScreenOfDisplay(DISPLAY));
 
-        XQueryColors (DISPLAY,
+        XQueryColors (DISPLAY, 
 		      DefaultColormapOfScreen(DefaultScreenOfDisplay
-					      (DISPLAY)),
-		      xcolors, 2);
-	waitCursor = XCreatePixmapCursor (DISPLAY, pixmap, maskPixmap,
+					      (DISPLAY)), xcolors, 2);
+        waitCursor = XCreatePixmapCursor (DISPLAY, pixmap, maskPixmap,
 	                                  &(xcolors[0]), &(xcolors[1]),
                                           xHotspot, yHotspot);
         XFreePixmap (DISPLAY, pixmap);
@@ -935,10 +948,10 @@ void ShowWaitState (Boolean flag)
 
     if (flag)
     {
-	XGrabPointer (DISPLAY, DefaultRootWindow(DISPLAY), FALSE,
-			0, GrabModeAsync, GrabModeAsync, None,
+	XGrabPointer (DISPLAY, DefaultRootWindow(DISPLAY), FALSE, 
+			0, GrabModeAsync, GrabModeAsync, None, 
 			waitCursor, CurrentTime);
-	XGrabKeyboard (DISPLAY, DefaultRootWindow(DISPLAY), FALSE,
+	XGrabKeyboard (DISPLAY, DefaultRootWindow(DISPLAY), FALSE, 
 			GrabModeAsync, GrabModeAsync, CurrentTime);
     }
     else
@@ -950,7 +963,7 @@ void ShowWaitState (Boolean flag)
 } /* END OF FUNCTION ShowWaitState */
 
 
-
+
 /*************************************<->*************************************
  *
  *  InitCursorInfo ()
@@ -965,7 +978,7 @@ void ShowWaitState (Boolean flag)
  *  Outputs:
  *  -------
  *  wmGD.useLargeCusors = set to True if larger cursors are supported.
- *
+ * 
  *************************************<->***********************************/
 
 void InitCursorInfo (void)
@@ -975,7 +988,7 @@ void InitCursorInfo (void)
 
     wmGD.useLargeCursors = False;
 
-    if (XQueryBestCursor (DISPLAY, DefaultRootWindow(DISPLAY),
+    if (XQueryBestCursor (DISPLAY, DefaultRootWindow(DISPLAY), 
 	32, 32, &cWidth, &cHeight))
     {
 	if ((cWidth >= 32) && (cHeight >= 32))
@@ -985,3 +998,9 @@ void InitCursorInfo (void)
     }
 
 } /* END OF FUNCTION InitCursorInfo */
+
+
+
+
+
+

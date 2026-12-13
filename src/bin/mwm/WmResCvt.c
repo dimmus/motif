@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,10 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
+*/ 
 
 /*
  * Included Files:
@@ -34,22 +32,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifndef MOTIF_ONE_DOT_ONE
 #include <Xm/XmosP.h>
+#endif
 
 /*
  * include extern functions
  */
 
 #include "WmResParse.h"
-
-/*
- * Function Declarations:
- */
-
-unsigned char *NextToken (unsigned char *pchIn, int *pLen, unsigned char **ppchNext);
-long           DecStrToL (unsigned char *str, unsigned char **ptr);
-
 #include "WmResCvt.h"
+
 
 /*************************************<->*************************************
  *
@@ -68,7 +61,7 @@ long           DecStrToL (unsigned char *str, unsigned char **ptr);
  *
  *  XXinput = ...
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  XXOutput = ...
@@ -77,35 +70,127 @@ long           DecStrToL (unsigned char *str, unsigned char **ptr);
  *  Comments:
  *  --------
  *  XXComments ...
- *
+ * 
  *************************************<->***********************************/
 
 void AddWmResourceConverters (void)
 {
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRCFocusPolicy,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRAbsentMapBehavior, 
+	(XtConverter)WmCvtStringToAMBehavior, NULL, 0);
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRCFocusPolicy, 
 	(XtConverter)WmCvtStringToCFocus, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRClientDecor,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRClientDecor, 
 	(XtConverter)WmCvtStringToCDecor, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRClientFunction,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRClientFunction, 
 	(XtConverter)WmCvtStringToCFunc, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRFrameStyle,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRFrameStyle, 
 	(XtConverter)WmCvtStringToFrameStyle, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRIconDecor,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRIconDecor, 
 	(XtConverter)WmCvtStringToIDecor, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRIconPlacement,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRIconPlacement, 
 	(XtConverter)WmCvtStringToIPlace, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRKFocusPolicy,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRKFocusPolicy, 
 	(XtConverter)WmCvtStringToKFocus, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRSize,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRSize, 
 	(XtConverter)WmCvtStringToSize, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRShowFeedback,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRShowFeedback, 
 	(XtConverter)WmCvtStringToShowFeedback, NULL, 0);
-    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRUsePPosition,
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRUsePPosition, 
 	(XtConverter)WmCvtStringToUsePPosition, NULL, 0);
+    XtAppAddConverter (wmGD.mwmAppContext, XtRString, WmRXineramaScreenFocus, 
+	(XtConverter)WmCvtStringToXRSFocus, NULL, 0);
 
 } /* END OF FUNCTION AddWmResourceConverters */
 
+
+/*************************************<->*************************************
+ *
+ *  WmCvtStringToAMBehavior (args, numArgs, fromVal, toVal)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function converts a string to an absent map behavior description.
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  args = additional XrmValue arguments to the converter - NULL here
+ *
+ *  numArgs = number of XrmValue arguments - 0 here
+ *
+ *  fromVal = resource value to convert
+ *
+ * 
+ *  Outputs:
+ *  -------
+ *  toVal = descriptor to use to return converted value
+ *
+ *************************************<->***********************************/
 
+void WmCvtStringToAMBehavior (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, XrmValue *toVal)
+{
+    unsigned char      *pch = (unsigned char *) (fromVal->addr);
+    unsigned char      *pchNext;
+    int        len;
+    static int cval;
+    Boolean    fHit = False;
+
+/*
+ * Absent map behavior policies:
+ */
+#define AMAP_BEHAVIOR_ADD_STR           (unsigned char *)"add"
+#define AMAP_BEHAVIOR_MOVE_STR          (unsigned char *)"move"
+#define AMAP_BEHAVIOR_IGNORE_STR        (unsigned char *)"ignore"
+
+    /*
+     * Convert the absent map behavior policy resource value:
+     */
+
+    if (*pch && NextToken (pch, &len, &pchNext))
+    {
+	if ((*pch == 'A') || (*pch == 'a'))
+	{
+	    if (StringsAreEqual (pch, AMAP_BEHAVIOR_ADD_STR, len))
+	    {
+	        cval = AMAP_BEHAVIOR_ADD;
+	        fHit = True;
+	    }
+	}
+
+	else if ((*pch == 'M') || (*pch == 'm'))
+	{
+	    if (StringsAreEqual (pch, AMAP_BEHAVIOR_MOVE_STR, len))
+	    {
+	        cval = AMAP_BEHAVIOR_MOVE;
+	        fHit = True;
+	    }
+	}
+
+	else if ((*pch == 'I') || (*pch == 'i'))
+	{
+	    if (StringsAreEqual (pch, AMAP_BEHAVIOR_IGNORE_STR, len))
+	    {
+	        cval = AMAP_BEHAVIOR_IGNORE;
+	        fHit = True;
+	    }
+        }
+    }
+
+    if (!fHit)
+    {
+	cval =  AMAP_BEHAVIOR_ADD;
+    }
+
+
+    (*toVal).size = sizeof (int);
+    (*toVal).addr = (XtPointer)&cval;
+
+
+} /* END OF FUNCTION WmCvtStringToAMBehavior */
+
+
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToCFocus (args, numArgs, fromVal, toVal)
@@ -124,7 +209,7 @@ void AddWmResourceConverters (void)
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -195,7 +280,7 @@ void WmCvtStringToCFocus (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 } /* END OF FUNCTION WmCvtStringToCFocus */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToCDecor (args, numArgs, fromVal, toVal)
@@ -215,7 +300,7 @@ void WmCvtStringToCFocus (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -232,8 +317,8 @@ void WmCvtStringToCFocus (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *    decor_spec ::= [sign] decor_name
  *
  *    decor_name ::=  "all" | "none" | "title" | "titlebar" |
- *                     "menu" | "minimize" | "maximize" | "resize"
- *
+ *                     "menu" | "minimize" | "maximize" | "resize" 
+ * 
  *************************************<->***********************************/
 
 void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, XrmValue *toVal)
@@ -263,11 +348,11 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
      * Check first token. If '-' we subtract from all decoration.
      * Otherwise, we start with no decoration and add things in.
      */
-    if (*pch &&
-	(NextToken (pch, &len, &pchNext)) &&
+    if (*pch && 
+	(NextToken (pch, &len, &pchNext)) && 
 	(*pch == '-'))
     {
-	cval = WM_DECOR_ALL;
+	cval = WM_DECOR_ALL;   
 	fHit = True;
     }
     else
@@ -276,7 +361,7 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
     }
 
 
-    while (*pch && NextToken(pch, &len, &pchNext))
+    while (*pch && NextToken(pch, &len, &pchNext)) 
     {
 	   /*
 	    * Strip off "sign" if prepended to another token, and process
@@ -294,7 +379,7 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 
 	else if (*pch == '-')
 	{
-	    if (len != 1)
+	    if (len != 1) 
 	    {
 	        pchNext = pch + 1;
 	    }
@@ -303,14 +388,14 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 
 	else if ((*pch == 'A') || (*pch == 'a'))
 	{
-	    if (StringsAreEqual(pch, WM_DECOR_ALL_STR,len))
+	    if (StringsAreEqual(pch, WM_DECOR_ALL_STR,len))  
 	    {
-	        cval = fAddNext ? (cval | WM_DECOR_ALL) :
+	        cval = fAddNext ? (cval | WM_DECOR_ALL) : 
 				 (cval & ~WM_DECOR_ALL);
 	        fHit = True;
 	    }
 	}
-
+	       
 	else if ((*pch == 'N') || (*pch == 'n'))
 	{
 	    if (StringsAreEqual(pch, WM_DECOR_NONE_STR,len))
@@ -324,35 +409,35 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 	{
 	    if (StringsAreEqual(pch, WM_DECOR_TITLE_STR,len))
 	    {
-	        cval = fAddNext ? (cval | WM_DECOR_TITLE) :
+	        cval = fAddNext ? (cval | WM_DECOR_TITLE) : 
 	    	                  (cval & ~WM_DECOR_TITLEBAR);
 		fHit = True;
     	    }
-	    else if (StringsAreEqual(pch, WM_DECOR_TITLEBAR_STR,len))
+	    else if (StringsAreEqual(pch, WM_DECOR_TITLEBAR_STR,len))  
 	    {
-		cval = fAddNext ? (cval | WM_DECOR_TITLEBAR) :
+		cval = fAddNext ? (cval | WM_DECOR_TITLEBAR) : 
 		  	          (cval & ~WM_DECOR_TITLEBAR);
 		fHit = True;
 	    }
 	}
-
+	       
 	else if ((*pch == 'M') || (*pch == 'm'))
 	{
-	    if (StringsAreEqual(pch, WM_DECOR_MINIMIZE_STR,len))
+	    if (StringsAreEqual(pch, WM_DECOR_MINIMIZE_STR,len)) 
 	    {
-		cval = fAddNext ? (cval | WM_DECOR_MINIMIZE) :
+		cval = fAddNext ? (cval | WM_DECOR_MINIMIZE) : 
 				  (cval & ~MWM_DECOR_MINIMIZE);
 		fHit = True;
 	    }
-	    else if (StringsAreEqual(pch, WM_DECOR_MAXIMIZE_STR,len))
+	    else if (StringsAreEqual(pch, WM_DECOR_MAXIMIZE_STR,len))  
 	    {
-		cval = fAddNext ? (cval | WM_DECOR_MAXIMIZE) :
+		cval = fAddNext ? (cval | WM_DECOR_MAXIMIZE) : 
 				  (cval & ~MWM_DECOR_MAXIMIZE);
 		fHit = True;
 	    }
 	    else if (StringsAreEqual(pch, WM_DECOR_MENU_STR,len))
 	    {
-		cval = fAddNext ? (cval | WM_DECOR_SYSTEM) :
+		cval = fAddNext ? (cval | WM_DECOR_SYSTEM) : 
 				  (cval & ~MWM_DECOR_MENU);
 		fHit = True;
 	    }
@@ -361,19 +446,19 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 	else if ((*pch == 'R') || (*pch == 'r'))
 	{
 	    if (StringsAreEqual(pch, WM_DECOR_RESIZE_STR,len) ||
-	        StringsAreEqual(pch, WM_DECOR_RESIZEH_STR,len))
+	        StringsAreEqual(pch, WM_DECOR_RESIZEH_STR,len)) 
 	    {
-		cval = fAddNext ? (cval | WM_DECOR_RESIZEH) :
+		cval = fAddNext ? (cval | WM_DECOR_RESIZEH) : 
 				  (cval & ~MWM_DECOR_RESIZEH);
 		fHit = True;
 	    }
 	}
-
+	       
 	else if ((*pch == 'B') || (*pch == 'b'))
 	{
 	    if (StringsAreEqual(pch, WM_DECOR_BORDER_STR,len))
 	    {
-		cval = fAddNext ? (cval | WM_DECOR_BORDER) :
+		cval = fAddNext ? (cval | WM_DECOR_BORDER) : 
 				  (cval & ~WM_DECOR_BORDER);
 		fHit = True;
 	    }
@@ -390,7 +475,7 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 } /* END OF FUNCTION WmCvtStringToCDecor */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToCFunc (args, numArgs, fromVal, toVal)
@@ -410,7 +495,7 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -427,8 +512,8 @@ void WmCvtStringToCDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *    func_spec ::= [sign] func_name
  *
  *    func_name ::=  "all" | "none" | "resize" | "move" | "minimize" |
- *                   "maximize" | "close"
- *
+ *                   "maximize" | "close" 
+ * 
  *************************************<->***********************************/
 
 void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, XrmValue *toVal)
@@ -457,11 +542,11 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
      * Otherwise, we start with no functions and add things in.
      */
 
-    if (*pch &&
-	(NextToken (pch, &len, &pchNext)) &&
+    if (*pch && 
+	(NextToken (pch, &len, &pchNext)) && 
 	(*pch == '-'))
     {
-	cval = WM_FUNC_ALL;
+	cval = WM_FUNC_ALL;   
 	fHit = True;
     }
     else
@@ -470,7 +555,7 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
     }
 
 
-    while (*pch && NextToken(pch, &len, &pchNext))
+    while (*pch && NextToken(pch, &len, &pchNext)) 
     {
 	   /*
 	    * Strip off "sign" if prepended to another token, and process
@@ -488,7 +573,7 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
 
 	else if (*pch == '-')
 	{
-	    if (len != 1)
+	    if (len != 1) 
 	    {
 	        pchNext = pch + 1;
 	    }
@@ -497,14 +582,14 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
 
 	else if ((*pch == 'A') || (*pch == 'a'))
 	{
-	    if (StringsAreEqual(pch, WM_FUNC_ALL_STR,len))
+	    if (StringsAreEqual(pch, WM_FUNC_ALL_STR,len))  
 	    {
-	        cval = fAddNext ? (cval | WM_FUNC_ALL) :
+	        cval = fAddNext ? (cval | WM_FUNC_ALL) : 
 				  (cval & ~WM_FUNC_ALL);
 	        fHit = True;
 	    }
 	}
-
+	       
 	else if ((*pch == 'N') || (*pch == 'n'))
 	{
 	    if (StringsAreEqual(pch, WM_FUNC_NONE_STR,len))
@@ -518,39 +603,39 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
 	{
 	    if (StringsAreEqual(pch, WM_FUNC_RESIZE_STR,len))
 	    {
-	        cval = fAddNext ? (cval | MWM_FUNC_RESIZE) :
+	        cval = fAddNext ? (cval | MWM_FUNC_RESIZE) : 
 	    	                  (cval & ~MWM_FUNC_RESIZE);
 		fHit = True;
     	    }
 	}
-
+	       
 	else if ((*pch == 'M') || (*pch == 'm'))
 	{
-	    if (StringsAreEqual(pch, WM_FUNC_MINIMIZE_STR,len))
+	    if (StringsAreEqual(pch, WM_FUNC_MINIMIZE_STR,len)) 
 	    {
-		cval = fAddNext ? (cval | MWM_FUNC_MINIMIZE) :
+		cval = fAddNext ? (cval | MWM_FUNC_MINIMIZE) : 
 				  (cval & ~MWM_FUNC_MINIMIZE);
 		fHit = True;
 	    }
-	    else if (StringsAreEqual(pch, WM_FUNC_MAXIMIZE_STR,len))
+	    else if (StringsAreEqual(pch, WM_FUNC_MAXIMIZE_STR,len))  
 	    {
-		cval = fAddNext ? (cval | MWM_FUNC_MAXIMIZE) :
+		cval = fAddNext ? (cval | MWM_FUNC_MAXIMIZE) : 
 				  (cval & ~MWM_FUNC_MAXIMIZE);
 		fHit = True;
 	    }
-	    else if (StringsAreEqual(pch, WM_FUNC_MOVE_STR,len))
+	    else if (StringsAreEqual(pch, WM_FUNC_MOVE_STR,len))  
 	    {
-		cval = fAddNext ? (cval | MWM_FUNC_MOVE) :
+		cval = fAddNext ? (cval | MWM_FUNC_MOVE) : 
 				  (cval & ~MWM_FUNC_MOVE);
 		fHit = True;
 	    }
 	}
-
+	       
 	else if ((*pch == 'C') || (*pch == 'c'))
 	{
 	    if (StringsAreEqual(pch, WM_FUNC_CLOSE_STR,len))
 	    {
-		cval = fAddNext ? (cval | MWM_FUNC_CLOSE) :
+		cval = fAddNext ? (cval | MWM_FUNC_CLOSE) : 
 				  (cval & ~MWM_FUNC_CLOSE);
 		fHit = True;
 	    }
@@ -566,7 +651,7 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
 
 } /* END OF FUNCTION WmCvtStringToCFunc */
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToFrameStyle (args, numArgs, fromVal, toVal)
@@ -585,7 +670,7 @@ void WmCvtStringToCFunc (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xr
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -637,7 +722,7 @@ void WmCvtStringToFrameStyle (XrmValue *args, Cardinal numArgs, XrmValue *fromVa
 } /* END OF FUNCTION WmCvtStringToFrameStyle */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToIDecor (args, numArgs, fromVal, toVal)
@@ -656,7 +741,7 @@ void WmCvtStringToFrameStyle (XrmValue *args, Cardinal numArgs, XrmValue *fromVa
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -734,7 +819,7 @@ void WmCvtStringToIDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 } /* END OF FUNCTION WmCvtStringToIDecor */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToIPlace (args, numArgs, fromVal, toVal)
@@ -753,7 +838,7 @@ void WmCvtStringToIDecor (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -902,7 +987,7 @@ void WmCvtStringToIPlace (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 } /* END OF FUNCTION WmCvtStringToIPlace */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToKFocus (args, numArgs, fromVal, toVal)
@@ -921,7 +1006,7 @@ void WmCvtStringToIPlace (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -982,7 +1067,7 @@ void WmCvtStringToKFocus (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
 } /* END OF FUNCTION WmCvtStringToKFocus */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToSize (args, numArgs, fromVal, toVal)
@@ -1001,7 +1086,7 @@ void WmCvtStringToKFocus (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, X
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -1084,7 +1169,7 @@ void WmCvtStringToSize (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xrm
 
 } /* END OF FUNCTION WmCvtStringToSize */
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToShowFeedback (args, numArgs, fromVal, toVal)
@@ -1103,7 +1188,7 @@ void WmCvtStringToSize (XrmValue *args, Cardinal numArgs, XrmValue *fromVal, Xrm
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -1285,7 +1370,7 @@ void WmCvtStringToShowFeedback (XrmValue *args, Cardinal numArgs, XrmValue *from
 } /* END OF FUNCTION WmCvtStringToShowFeedback */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmCvtStringToUsePPosition (args, numArgs, fromVal, toVal)
@@ -1304,7 +1389,7 @@ void WmCvtStringToShowFeedback (XrmValue *args, Cardinal numArgs, XrmValue *from
  *
  *  fromVal = resource value to convert
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  toVal = descriptor to use to return converted value
@@ -1363,6 +1448,69 @@ void WmCvtStringToUsePPosition (XrmValue *args, Cardinal numArgs, XrmValue *from
 
 /*************************************<->*************************************
  *
+ *  WmCvtStringToXRSFocus (args, numArgs, fromVal, toVal)
+ *
+ *
+ *  Description:
+ *  -----------
+ *  This function converts a string to a Xinerama screen focus policy.
+ *
+ *
+ *  Inputs:
+ *  ------
+ *  args = additional XrmValue arguments to the converter - NULL here
+ *
+ *  numArgs = number of XrmValue arguments - 0 here
+ *
+ *  fromVal = resource value to convert
+ *
+ * 
+ *  Outputs:
+ *  -------
+ *  toVal = descriptor to use to return converted value
+ *
+ *************************************<->***********************************/
+void WmCvtStringToXRSFocus(XrmValue *args, Cardinal numArgs, XrmValue *fromVal, XrmValue *toVal)
+{
+	unsigned char *pch = (unsigned char *) (fromVal->addr);
+	unsigned char *pchNext;
+	int len;
+	static int cval;
+	Boolean fHit = False;
+	unsigned char sz_keyboard[] = "keyboard";
+	unsigned char sz_pointer[] = "pointer";
+	unsigned char sz_primary[] = "primary";
+
+	if (*pch && NextToken(pch, &len, &pchNext))
+	{
+		if ((*pch == 'P') || (*pch == 'p')) {
+			if(StringsAreEqual(pch, sz_pointer, len)) {
+				cval = XRS_FOCUS_POINTER;
+				fHit = True;
+			} else if(StringsAreEqual(pch, sz_primary, len)) {
+				cval = XRS_FOCUS_PRIMARY;
+				fHit = True;
+			}
+		}else if((*pch == 'K') || (*pch == 'k')) {
+			if (StringsAreEqual(pch, sz_keyboard, len)) {
+				cval = XRS_FOCUS_KEYBOARD;
+				fHit = True;
+			}
+		}
+	}
+
+	if (!fHit) {
+		cval =  XRS_FOCUS_KEYBOARD;
+	}
+
+	(*toVal).size = sizeof (int);
+	(*toVal).addr = (XtPointer)&cval;
+
+}
+
+
+/*************************************<->*************************************
+ *
  *  NextToken (pchIn, pLen, ppchNext)
  *
  *
@@ -1375,7 +1523,7 @@ void WmCvtStringToUsePPosition (XrmValue *args, Cardinal numArgs, XrmValue *from
  *  ------
  *  pchIn = pointer to start of next token
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pLen  =    pointer to integer containing number of characters in next token
@@ -1387,15 +1535,15 @@ void WmCvtStringToUsePPosition (XrmValue *args, Cardinal numArgs, XrmValue *from
  *  Comments:
  *  --------
  *  None.
- *
+ * 
  *************************************<->***********************************/
 
-unsigned char *NextToken (unsigned char *pchIn, int *pLen,
+unsigned char *NextToken (unsigned char *pchIn, int *pLen, 
 	unsigned char **ppchNext)
 {
     unsigned char *pchR = pchIn;
-    int   i;
-    int   chlen;
+    register int   i;
+    register int   chlen;
 
     for (i = 0;
 	 ((chlen = mblen((char *)pchIn, MB_CUR_MAX)) > 0) && (pchIn[0] != '\0');
@@ -1423,10 +1571,10 @@ unsigned char *NextToken (unsigned char *pchIn, int *pLen,
        return(NULL);
     }
 
-} /* END OF FUNCTION NextToken */
+} /* END OF FUNCTION NextToken */   
 
 
-
+
 /*************************************<->*************************************
  *
  *  StringsAreEqual (pch1, pch2, len)
@@ -1443,7 +1591,7 @@ unsigned char *NextToken (unsigned char *pchIn, int *pLen,
  *  pch2 =
  *  len  =
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Return = (Boolean) True iff strings match (case insensitive)
@@ -1452,7 +1600,7 @@ unsigned char *NextToken (unsigned char *pchIn, int *pLen,
  *  Comments:
  *  --------
  *  None.
- *
+ * 
  *************************************<->***********************************/
 
 Boolean StringsAreEqual (unsigned char *pch1, unsigned char *pch2, int len)
@@ -1462,7 +1610,7 @@ Boolean StringsAreEqual (unsigned char *pch1, unsigned char *pch2, int len)
     wchar_t   wch1;
     wchar_t   wch2;
 
-    while (len  &&
+    while (len  && 
 	   ((chlen1 = mbtowc (&wch1, (char *) pch1, MB_CUR_MAX)) > 0) &&
            ((chlen2 = mbtowc (&wch2, (char *) pch2, MB_CUR_MAX)) == chlen1) )
     {
@@ -1488,8 +1636,9 @@ Boolean StringsAreEqual (unsigned char *pch1, unsigned char *pch2, int len)
         len--;
     }
 
-    return !len;
-} /* END OF StringsAreEqual */
+    return (len == 0);
+
+} /* END OF StringsAreEqual */   
 
 /*************************************<->*************************************
  *
@@ -1506,7 +1655,7 @@ Boolean StringsAreEqual (unsigned char *pch1, unsigned char *pch2, int len)
  *  ------
  *  str = character string
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  *ptr = pointer to character terminating str or str
@@ -1519,7 +1668,7 @@ Boolean StringsAreEqual (unsigned char *pch1, unsigned char *pch2, int len)
  *  Returns long value with *ptr pointing at character terminating the decimal
  *    string.
  *  Returns 0 with *ptr == str if no integer can be formed.
- *
+ * 
  *************************************<->***********************************/
 
 long DecStrToL (unsigned char *str, unsigned char **ptr)
@@ -1527,7 +1676,8 @@ long DecStrToL (unsigned char *str, unsigned char **ptr)
     long  val = 0;
 
     *ptr = str;
-    while ((mblen((char *)str, MB_CUR_MAX) == 1) && isspace(*str))
+
+    while ((mblen ((char *)str, MB_CUR_MAX) == 1) && isspace (*str))
     /* Ignore leading whitespace */
     {
         str++;
@@ -1548,3 +1698,4 @@ long DecStrToL (unsigned char *str, unsigned char **ptr)
     return (val);
 
 } /* END OF FUNCTION DecStrToL */
+

@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -31,15 +28,13 @@
 
 #include "WmGlobal.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include "WmXSMP.h"
 
 /*
  * Function Declarations:
  */
 #include "WmError.h"
-
-/* Forward declaration for WmXtWarning */
-void WmXtWarning (char *message);
 
 #ifdef DEBUG
 
@@ -52,11 +47,11 @@ void WmXtWarning (char *message);
 #define NUM_E_STRINGS		5
 
 static char *pchErrorFormatNames [NUM_E_STRINGS] = {
-    "MajorCode",
-    "MinorCode",
-    "ResourceID",
-    "ErrorSerial",
-    "CurrentSerial"
+    "MajorCode", 
+    "MinorCode", 
+    "ResourceID", 
+    "ErrorSerial", 
+    "CurrentSerial" 
 };
 
 static char *pchDefaultErrorFormat [NUM_E_STRINGS] = {
@@ -71,9 +66,13 @@ static char *pchErrorFormat [NUM_E_STRINGS];
 
 #endif /* DEBUG */
 
+static int WmXErrorHandler (Display *display, XErrorEvent *errorEvent);
+static int WmXIOErrorHandler (Display *display);
+static _X_NORETURN void WmXtErrorHandler (char *message);
+static void WmXtWarningHandler (char *message);
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmInitErrorHandler (display)
@@ -103,13 +102,13 @@ WmInitErrorHandler (Display *display)
      */
     for (i = 0; i< NUM_E_STRINGS; i++)
     {
-	XGetErrorDatabaseText (display, "XlibMessage",
-			       pchErrorFormatNames[i],
+	XGetErrorDatabaseText (display, "XlibMessage", 
+			       pchErrorFormatNames[i], 
 			       pchDefaultErrorFormat[i], buffer, BUFSIZ);
 
 	if ((pchErrorFormat[i] = (char *) XtMalloc (1+strlen(buffer))) == NULL)
 	{
-	    XtWarning ("Insufficient memory for error message initialization.");
+	    Warning ("Insufficient memory for error message initialization.");
 	    ExitWM (1);
 	}
 
@@ -126,7 +125,7 @@ WmInitErrorHandler (Display *display)
 
 } /* END OF FUNCTION WmInitErrorHandler */
 
-
+
 /*************************************<->*************************************
  *
  *  WmXErrorHandler (display, errorEvent)
@@ -144,7 +143,7 @@ WmInitErrorHandler (Display *display)
  *
  *  errorEvent = pointer to a block of information describing the error
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  wmGD.errorFlag = set to True
@@ -153,7 +152,7 @@ WmInitErrorHandler (Display *display)
  *
  *************************************<->***********************************/
 
-int
+static int
 WmXErrorHandler (Display *display, XErrorEvent *errorEvent)
 {
     ClientData *pCD;
@@ -163,12 +162,12 @@ WmXErrorHandler (Display *display, XErrorEvent *errorEvent)
     char message[BUFSIZ];
 
     XGetErrorText (display, errorEvent->error_code, buffer, BUFSIZ);
-    XtWarning ("X error occurred during window management operation");
+    Warning ("X error occurred during window management operation");
     fprintf (stderr, "Description = '%s'\n  ", buffer);
 
     fprintf (stderr, pchErrorFormat[E_MAJOR_CODE], errorEvent->request_code);
     sprintf(message, "%d", errorEvent->request_code);
-    XGetErrorDatabaseText (display, "XRequest", message,
+    XGetErrorDatabaseText (display, "XRequest", message, 
 	" ", buffer, BUFSIZ);
     fprintf (stderr, " (%s)\n  ", buffer);
     fprintf (stderr, pchErrorFormat[E_MINOR_CODE], errorEvent->minor_code);
@@ -177,7 +176,7 @@ WmXErrorHandler (Display *display, XErrorEvent *errorEvent)
     fprintf (stderr, "\n  ");
     fprintf (stderr, pchErrorFormat[E_ERROR_SERIAL], errorEvent->serial);
     fprintf (stderr, "\n  ");
-    fprintf (stderr, pchErrorFormat[E_CURRENT_SERIAL],
+    fprintf (stderr, pchErrorFormat[E_CURRENT_SERIAL], 
 			LastKnownRequestProcessed(display));
     fprintf (stderr, "\n");
 #endif /* DEBUG */
@@ -190,7 +189,7 @@ WmXErrorHandler (Display *display, XErrorEvent *errorEvent)
 
     if ((errorEvent->error_code == BadWindow) &&
 	!XFindContext (DISPLAY, errorEvent->resourceid, wmGD.windowContextType,
-	                  (char **)&pCD))
+	     (XPointer*)&pCD))
     {
 	if (errorEvent->resourceid == pCD->client)
 	{
@@ -207,7 +206,7 @@ WmXErrorHandler (Display *display, XErrorEvent *errorEvent)
 } /* END OF FUNCTION WmXErrorHandler */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmXIOErrorHandler (display)
@@ -222,16 +221,16 @@ WmXErrorHandler (Display *display, XErrorEvent *errorEvent)
  *  Inputs:
  *  ------
  *  display = X display on which the X IO error occurred
- *
+ * 
  *************************************<->***********************************/
 
-int
+static int
 WmXIOErrorHandler (Display *display)
 {
   char  err[100];
-
+ 
   sprintf (err, "%s: %s\n", "I/O error on display:", XDisplayString(display));
-  XtWarning(err);
+  Warning(err);
 
   ExitWM (WM_ERROR_EXIT_VALUE);
 
@@ -240,7 +239,7 @@ WmXIOErrorHandler (Display *display)
 } /* END OF FUNCTIONS WmXIOErrorHandler */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmXtErrorHandler (message)
@@ -257,16 +256,17 @@ WmXIOErrorHandler (Display *display)
  *
  *************************************<->***********************************/
 
-_X_NORETURN void
+static _X_NORETURN void
 WmXtErrorHandler (char *message)
 {
 
-    XtWarning (message);
+    Warning (message);
     ExitWM (WM_ERROR_EXIT_VALUE);
+
 } /* END OF FUNCTION WmXtErrorHandler */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WmXtWarningHandler (message)
@@ -280,23 +280,23 @@ WmXtErrorHandler (char *message)
  *  Inputs:
  *  ------
  *  message = pointer to a warning message
- *
+ * 
  *************************************<->***********************************/
 
-void
+static void
 WmXtWarningHandler (char *message)
 {
 
 #ifdef DEBUG
-    WmXtWarning (message);
+    Warning (message);
 #endif /* DEBUG */
 
 } /* END OF FUNCTIONS WmXtWarningHandler */
 
-
+
 /*************************************<->*************************************
  *
- *  XtWarning (message)
+ *  Warning (message)
  *
  *
  *  Description:
@@ -307,70 +307,46 @@ WmXtWarningHandler (char *message)
  *  Inputs:
  *  ------
  *  message = pointer to a message string
- *
- *************************************<->***********************************/
-
-void
-WmXtWarning (char *message)
-{
-    fprintf (stderr, "%s: %s\n", wmGD.mwmName, message);
-    fflush (stderr);
-
-} /* END OF FUNCTION WmXtWarning */
-
-/*************************************<->*************************************
- *
- *  Warning (message)
- *
- *
- *  Description:
- *  -----------
- *  This function is a simple wrapper around XtWarning.
- *
- *
- *  Inputs:
- *  ------
- *  message = pointer to a message string
- *
+ * 
  *************************************<->***********************************/
 
 void
 Warning (char *message)
 {
-    XtWarning (message);
+    fprintf (stderr, "%s: %s\n", wmGD.mwmName, message);
+    fflush (stderr);
+
 } /* END OF FUNCTION Warning */
 
-/*************************************<->*************************************
+#ifdef DEBUGGER
+
+/******************************<->*************************************
  *
- *  MWarning (format, message)
+ *  PrintFormatted (format, message, message, ...)
  *
  *
  *  Description:
  *  -----------
- *  This function is a simple wrapper around XtWarning that formats
- *  a message using sprintf.
- *
+ *  This function lists several messages to stderr using fprinf()
+ *  formatting capabilities.
  *
  *  Inputs:
  *  ------
- *  format = pointer to a format string
- *  message = pointer to a message string
- *
- *************************************<->***********************************/
+ *  s0-s9 = pointers to message strings
+ * 
+ *  Comments:
+ *  ------
+ *  Caller must provide his/her own argv[0] to this function.
+ ******************************<->***********************************/
 
+/*VARARGS1*/
 void
-MWarning (char *format, char *message)
+PrintFormatted(char *f, char *s0, char *s1, char *s2, char *s3, char *s4, char *s5, char *s6, char *s7, char *s8, char *s9)
+/* limit of ten args */
 {
-    char pch[MAXWMPATH+1];
-    
-    if (strlen(format) + strlen(message) < (size_t) MAXWMPATH)
-    {
-        snprintf (pch, sizeof(pch), format, message);
-        XtWarning (pch);
-    }
-    else
-    {
-        XtWarning (message);
-    }
-} /* END OF FUNCTION MWarning */
+    fprintf( stderr, f, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9);
+    fflush (stderr);
+} /* END OF FUNCTION PrintFormatted */
 
+/************************    eof   **************************/
+#endif /* DEBUGGER */

@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,13 +20,13 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
- */
+ */ 
+
+
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
-#include <fcntl.h>
-#include <unistd.h>
 #include <sys/param.h>
 #include <X11/Intrinsic.h>
 #include <X11/Shell.h>
@@ -34,6 +35,9 @@
 #include <Xm/XmP.h>
 #include "WmGlobal.h"
 #include "WmXSMP.h"
+# include "WmWrkspace.h"
+
+#define FIX_1193
 
 typedef struct _ProxyClientInfo
 {
@@ -49,7 +53,7 @@ typedef struct _ProxyClientInfo
 
 #define MAX_RESOURCE_LEN 1024
 
-static char *dtwmFileName = ".mwmclientdb";
+static char *wmFileName = ".mwmclientdb";
 # define EXTRA_FN_CHARS 20
 
 /* Fully-qualified resource names/classes. */
@@ -61,15 +65,17 @@ static char *initialStateStr = "%s.initialState";
 static char *wmCommandStr = "%s.wmCommand";
 static char *wmClientMachineStr = "%s.wmClientMachine";
 static char *screenStr = "%s.screen";
-static char *iconXPosStr = "%s.iconPos.x";
-static char *iconYPosStr = "%s.iconPos.y";
+static char *workspacesStr = "%s.workspaces";
+static char *iconXPosStr = "%s.iconPos.x.%s";
+static char *iconYPosStr = "%s.iconPos.y.%s";
+
 
 /* Header for private database. */
 static char *dbHeader = "\
 ! %s\n\
 !\n\
 .version: %s\n\
-.dtwmID: %s\n";
+.mwmID: %s\n";
 
 /* Format for client entries in database. */
 static char *dbClientFormat = "\
@@ -97,7 +103,8 @@ static void smSaveYourselfCallback(Widget, XtPointer, XtPointer);
 static void smDieCallback(Widget, XtPointer, XtPointer);
 
 /* Build client database file name. */
-static Boolean buildDBFileName(char [MAXPATHLEN], Boolean);
+static void buildDBFileName(char [MAXPATHLEN], Boolean);
+
 /*
  *Get clientDB name according to argv; set according to dbFileName.
  */
@@ -105,6 +112,10 @@ static void getClientDBName(void);
 static void setClientDBName(void);
 static char **getNewRestartCmd(void);
 static void freeNewRestartCmd(char **);
+
+
+/* Get string of client's workspaces. */
+static char *getClientWorkspaces(ClientData *);
 
 /* List-of-clients utilities. */
 static Boolean addClientToList(ClientData ***, int *, ClientData *);
@@ -125,7 +136,6 @@ static Boolean findProxyClientDBMatch(ClientData *, char **);
 static Boolean saveXSMPClient(FILE *, ClientData *);
 static Boolean saveProxyClient(FILE *, ClientData *, int);
 static void dbRemoveProxyClientEntry(char *);
-static void dbPutStrArg(FILE *, const char *);
 
 static void
 smSaveYourselfCallback(Widget w, XtPointer clientData, XtPointer callData)
@@ -197,6 +207,7 @@ smSaveYourselfCallback(Widget w, XtPointer clientData, XtPointer callData)
 
 	    freeNewRestartCmd(newRestartCmd);
 	}
+
     }
 }
 
@@ -207,23 +218,12 @@ smDieCallback(Widget w, XtPointer clientData, XtPointer callData)
     ExitWM(0);
 }
 
-static Boolean
+static void
 buildDBFileName(char fileNameBuf[MAXPATHLEN], Boolean doingSave)
 {
-
-    const char *fileName = (wmGD.dbFileName == (char *)NULL) ?
-	dtwmFileName : wmGD.dbFileName;
-
-    /* The name comes from -session or the sessionClientDB resource. */
-    if (strlen(fileName) >= MAXPATHLEN)
-	return False;
-
-    memcpy(fileNameBuf, fileName, strlen(fileName) + 1);
-
-
-    return True;
+    strcpy(fileNameBuf, (wmGD.dbFileName == (char *)NULL) ?
+	   wmFileName : wmGD.dbFileName);
 }
-
 
 /*
  *  See if dbFileArgStr specified on command line.  Save subsequent arg;
@@ -231,8 +231,7 @@ buildDBFileName(char fileNameBuf[MAXPATHLEN], Boolean doingSave)
  *  NOTE: we allocate extra space for the filename so we can append numbers
  *  without reallocating in setClientDBName.
  */
-static void
-getClientDBName(void)
+static void getClientDBName(void)
 {
     char **argP;
 
@@ -252,7 +251,7 @@ getClientDBName(void)
 					   EXTRA_FN_CHARS) *
 					  sizeof(char)))
 			!= (char *)NULL)
-			memcpy(wmGD.dbFileName, *argP, strlen(*argP) + 1);
+			strcpy(wmGD.dbFileName, *argP);
 		}
 		break;
 	    }
@@ -276,20 +275,19 @@ getClientDBName(void)
     if (wmGD.dbFileName == (char *)NULL)
     {
 	char *homeDir = XmeGetHomeDirName();
-	size_t size = strlen(homeDir) + strlen(dtwmFileName) + 2 +
-	    EXTRA_FN_CHARS;
 
-	if ((wmGD.dbFileName = (char *)XtMalloc(size * sizeof(char)))
+	if ((wmGD.dbFileName =
+	     (char *)XtMalloc((strlen(homeDir) + strlen(wmFileName) + 2 +
+			       EXTRA_FN_CHARS) * sizeof(char)))
 	    != (char *)NULL)
-	    snprintf(wmGD.dbFileName, size, "%s/%s", homeDir, dtwmFileName);
+	    sprintf(wmGD.dbFileName, "%s/%s", homeDir, wmFileName);
     }
 }
 
 /*
  *  See comments above in getClientDBName.
  */
-static void
-setClientDBName(void)
+static void setClientDBName(void)
 {
     char *ptr;
 
@@ -303,8 +301,7 @@ setClientDBName(void)
 
 	for (p1 = ++ptr; *p1 != '\0'; p1++)
 	{
-	    if (!isdigit(*p1))
-		break;
+	    if (!isdigit((int)*p1))	break;
 	}
 
 	if (*p1 == '\0')
@@ -323,8 +320,7 @@ setClientDBName(void)
     strcat(wmGD.dbFileName, ".0");
 }
 
-static char **
-getNewRestartCmd(void)
+static char** getNewRestartCmd(void)
 {
     char **argP;
     int argc, i;
@@ -379,9 +375,9 @@ getNewRestartCmd(void)
     return newRestartCmd;
 }
 
-static void
-freeNewRestartCmd(char **restartCmd)
+static void freeNewRestartCmd(char **restartCmd)
 {
+#ifdef FIX_1193
     if(restartCmd)
     {
 	char **tmp = restartCmd;
@@ -390,11 +386,65 @@ freeNewRestartCmd(char **restartCmd)
 
 	XtFree((char *)tmp);
     }
+#else
+    while (*restartCmd != (char *)NULL)
+	XtFree(*(restartCmd++));
+
+    XtFree((char *)restartCmd);
+#endif
 }
 
 
-static Boolean
-addClientToList(ClientData ***cdList, int *nClients, ClientData *pCD)
+static char * getClientWorkspaces(ClientData *pCD)
+{
+    WmScreenData *pSD = pCD->pSD;
+    WmWorkspaceData *pWS;
+
+    /* Easy but slow way to do this would be to use XGetAtomName(). */
+    /* To avoid XServer round trips (and to weed out invalid WS names) */
+    /* we look through workspaces attached to this screen for ID matches. */
+    char *cwsP = NULL;
+	char *tmpP, *wsNameP;
+    int pLen = 0;
+    int i;
+
+    for (i = 0; i < pCD->numInhabited; i++)
+    {
+	if ((pWS = GetWorkspaceData(pSD, pCD->pWsList[i].wsID))
+	    != (WmWorkspaceData *)NULL)
+	{
+	    wsNameP = pWS->name;
+	    if (pLen == 0)
+	    {
+		pLen = strlen(wsNameP) + 1;  /* 1 for null termination */
+		if ((cwsP = (char *)XtMalloc(pLen * sizeof(char)))
+		    == (char *)NULL)
+		    return (char *)NULL;
+
+		strcpy(cwsP, wsNameP);
+	    }
+	    else
+	    {
+		pLen += strlen(wsNameP) + 1;  /* 1 for space */
+		if ((tmpP = (char *)XtRealloc(cwsP, pLen * sizeof(char)))
+		    == (char *)NULL)
+		{
+		    XtFree((char *)cwsP);
+		    return (char *)NULL;
+		}
+		cwsP = tmpP;
+		strcat(cwsP, " ");
+		strcat(cwsP, wsNameP);
+	    }
+	}
+    }
+
+    return cwsP;
+}
+
+
+static Boolean addClientToList(ClientData ***cdList,
+	int *nClients, ClientData *pCD)
 {
     ClientData **newPtr = (ClientData **)
 	XtRealloc((char *)*cdList, (*nClients + 1) * sizeof(ClientData *));
@@ -413,8 +463,7 @@ addClientToList(ClientData ***cdList, int *nClients, ClientData *pCD)
     return True;
 }
 
-static int
-clientWorkspaceCompare(const void *ppCD1, const void *ppCD2)
+static int clientWorkspaceCompare(const void *ppCD1, const void *ppCD2)
 {
     ClientData *pCD1 = *(ClientData **)ppCD1;
     ClientData *pCD2 = *(ClientData **)ppCD2;
@@ -424,27 +473,24 @@ clientWorkspaceCompare(const void *ppCD1, const void *ppCD2)
     if ((screenDiff = pCD1->pSD->screen - pCD2->pSD->screen) != 0)
 	return screenDiff;
 
-
-    /* If no WSM, must be in same workspace if screen is same! */
-    return 0;
-
+    /* If same screen, sort by workspace id. */
+    /* How do we handle clients that live in more than one workspace? */
+    /* For now, pick the "current" one - if not in active workspace, */
+    /* this will simply be the first one in the client's list. */
+    return (int)(pCD1->pWsList[pCD1->currentWsc].wsID -
+		 pCD2->pWsList[pCD2->currentWsc].wsID);
 }
 
 /*
  *  Assumes: wmGD.clientResourceDB is non-NULL
  */
-static char *
-getClientResource(char *clientID, char *fmtStr)
+static char* getClientResource(char *clientID, char *fmtStr)
 {
     char resourceBuf[MAX_RESOURCE_LEN];
     char *resourceType;
     XrmValue resourceValue;
-    int len;
 
-    len = snprintf(resourceBuf, sizeof(resourceBuf), fmtStr, clientID);
-    if ((len < 0) || (len >= (int)sizeof(resourceBuf)))
-	return (char *)NULL;
-
+    sprintf(resourceBuf, fmtStr, clientID);
     if (XrmGetResource(wmGD.clientResourceDB, resourceBuf, resourceBuf,
 		       &resourceType, &resourceValue))
 	return (char *)resourceValue.addr;
@@ -456,8 +502,7 @@ getClientResource(char *clientID, char *fmtStr)
  *  Assumes: pCD has non-NULL smClientID;
  *           wmGD.clientResourceDB is non-NULL
  */
-static char *
-getXSMPResource(ClientData *pCD, int resourceFlag, char *fmtStr)
+static char* getXSMPResource(ClientData *pCD, int resourceFlag, char *fmtStr)
 {
     if (RESTORE_RESOURCE(pCD, resourceFlag))
 	return getClientResource(pCD->smClientID, fmtStr);
@@ -468,8 +513,7 @@ getXSMPResource(ClientData *pCD, int resourceFlag, char *fmtStr)
 /*
  *  Return True if client is XSMP, False otherwise.
  */
-static Boolean
-findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
+static Boolean findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 {
     if (pCD->smClientID != (String)NULL)
     {
@@ -533,6 +577,13 @@ findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		pCD->clientFlags |= SM_CLIENT_STATE;
 	    }
 
+	    if ((workSpaceNamesP != (char **)NULL) &&
+		((resourcePtr = getXSMPResource(pCD, WMSAVE_WORKSPACES,
+						workspacesStr))
+		 != (char *)NULL))
+	    {
+		*workSpaceNamesP = XtNewString(resourcePtr);
+	    }
 	}
 
 	/* Always return True for XSMP clients. */
@@ -542,8 +593,8 @@ findXSMPClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
     return False;
 }
 
-static Boolean
-getProxyClientInfo(ClientData *pCD, ProxyClientInfo *proxyClientInfo)
+static Boolean getProxyClientInfo(ClientData *pCD,
+	ProxyClientInfo *proxyClientInfo)
 {
     XTextProperty textProperty;
     unsigned long i;
@@ -586,20 +637,18 @@ getProxyClientInfo(ClientData *pCD, ProxyClientInfo *proxyClientInfo)
 
 /*
  *  IMPORTANT: This function is called by XrmEnumerateDatabase().
- *  It calls other Xrm*() functions - if dtwm is threaded, THIS
- *  WILL HANG.  For now, dtwm is NOT threaded, so no problem.
+ *  It calls other Xrm*() functions, which is not thread safe!
  */
-static Bool
-cmpProxyClientProc(XrmDatabase *clientDB, XrmBindingList bindingList,
-		   XrmQuarkList quarkList, XrmRepresentation *reps,
-		   XrmValue *value, XPointer uData)
+static Bool cmpProxyClientProc(XrmDatabase *clientDB,
+	XrmBindingList bindingList, XrmQuarkList quarkList,
+	XrmRepresentation *reps, XrmValue *value, XPointer uData)
 {
     char *clientScreen;
     char *wmCommand;
     char *wmClientMachine;
     char *clientID = (char *)value->addr;
     ProxyClientInfo *proxyClientInfo = (ProxyClientInfo *)uData;
-
+	
     if (((wmCommand =
 	  getClientResource(clientID, wmCommandStr)) == (char *)NULL) ||
 	(strcmp(wmCommand, proxyClientInfo->wmCommand) != 0) ||
@@ -622,8 +671,7 @@ cmpProxyClientProc(XrmDatabase *clientDB, XrmBindingList bindingList,
     return FALSE;
 }
 
-static char *
-findProxyClientID(ClientData *pCD)
+static char* findProxyClientID(ClientData *pCD)
 {
     ProxyClientInfo proxyClientInfo;
     char *clientID = (char *)NULL;
@@ -660,8 +708,7 @@ findProxyClientID(ClientData *pCD)
  *  Return True if client is *not* XSMP and is listed in the resource DB
  *  and no checkpoint done yet.  Also remove entry from DB if found.
  */
-static Boolean
-findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
+static Boolean findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 {
     if ((pCD->smClientID == (String)NULL) &&
 	(wmGD.clientResourceDB != (XrmDatabase)NULL) &&
@@ -690,22 +737,6 @@ findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 	    }
 
 	    if ((resourcePtr =
-		 getClientResource(proxyClientID, iconXPosStr))
-		!= (char *)NULL)
-	    {
-		ICON_X(pCD) = atoi(resourcePtr);
-		pCD->clientFlags |= SM_ICON_X;
-	    }
-
-	    if ((resourcePtr =
-		 getClientResource(proxyClientID, iconYPosStr))
-		!= (char *)NULL)
-	    {
-		ICON_Y(pCD) = atoi(resourcePtr);
-		pCD->clientFlags |= SM_ICON_Y;
-	    }
-
-	    if ((resourcePtr =
 		 getClientResource(proxyClientID, widthSizeStr))
 		!= (char *)NULL)
 	    {
@@ -731,8 +762,13 @@ findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 		pCD->clientFlags |= SM_CLIENT_STATE;
 	    }
 
-	    /* This is done in LoadClientIconPositions() if WSM defined. */
-	    dbRemoveProxyClientEntry(proxyClientID);
+	    if ((workSpaceNamesP != (char **)NULL) &&
+		((resourcePtr =
+		  getClientResource(proxyClientID, workspacesStr))
+		 != (char *)NULL))
+	    {
+		*workSpaceNamesP = XtNewString(resourcePtr);
+	    }
 
 	    return True;
 	}
@@ -744,8 +780,7 @@ findProxyClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 /*
  *  Translate the client geometry into what's needed on restore.
  */
-static void
-getClientGeometry(ClientData *pCD, int *clientX, int *clientY,
+static void getClientGeometry(ClientData *pCD, int *clientX, int *clientY,
 		  unsigned int *clientWd, unsigned int *clientHt)
 {
     *clientX = pCD->clientX;
@@ -761,8 +796,7 @@ getClientGeometry(ClientData *pCD, int *clientX, int *clientY,
 /*
  *  Assumes: pCD->smClientID is not NULL
  */
-static Boolean
-saveXSMPClient(FILE *fp, ClientData *pCD)
+static Boolean saveXSMPClient(FILE *fp, ClientData *pCD)
 {
     int clientX, clientY;
     unsigned int clientWd, clientHt;
@@ -786,16 +820,28 @@ saveXSMPClient(FILE *fp, ClientData *pCD)
 
     if (!pCD->pSD->useIconBox)
     {
-	if (SAVE_RESOURCE(pCD, WMSAVE_ICON_X))
-	{
-	    fprintf(fp, iconXPosStr, clientID);
-	    fprintf(fp, intArg, ICON_X(pCD));
-	}
 
-	if (SAVE_RESOURCE(pCD, WMSAVE_ICON_Y))
+	WmScreenData *pSD = pCD->pSD;
+	WmWorkspaceData *pWS;
+	int i;
+
+	for (i = 0; i < pCD->numInhabited; i++)
 	{
-	    fprintf(fp, iconYPosStr, clientID);
-	    fprintf(fp, intArg, ICON_Y(pCD));
+	    if ((pWS = GetWorkspaceData(pSD, pCD->pWsList[i].wsID))
+		!= (WmWorkspaceData *)NULL)
+	    {
+		if (SAVE_RESOURCE(pCD, WMSAVE_ICON_X))
+		{
+		    fprintf(fp, iconXPosStr, clientID, pWS->name);
+		    fprintf(fp, intArg, pCD->pWsList[i].iconX);
+		}
+
+		if (SAVE_RESOURCE(pCD, WMSAVE_ICON_Y))
+		{
+		    fprintf(fp, iconYPosStr, clientID, pWS->name);
+		    fprintf(fp, intArg, pCD->pWsList[i].iconY);
+		}
+	    }
 	}
     }
 
@@ -815,11 +861,24 @@ saveXSMPClient(FILE *fp, ClientData *pCD)
     {
 	int clientState;
 
-	clientState = pCD->clientState;
+	clientState = pCD->clientState & ~UNSEEN_STATE;
 
 	fprintf(fp, initialStateStr, clientID);
 	fprintf(fp, strArg, (clientState == NORMAL_STATE) ?
 		normalStateStr : iconicStateStr);
+    }
+
+
+    if (SAVE_RESOURCE(pCD, WMSAVE_WORKSPACES))
+    {
+	char *clientWorkspaces = getClientWorkspaces(pCD);
+
+	if (clientWorkspaces != (char *)NULL)
+	{
+	    fprintf(fp, workspacesStr, clientID);
+	    fprintf(fp, strArg, clientWorkspaces);
+	    XtFree(clientWorkspaces);
+	}
     }
 
     return True;
@@ -836,6 +895,7 @@ saveProxyClient(FILE *fp, ClientData *pCD, int clientIDNum)
     ProxyClientInfo proxyClientInfo;
     int clientX, clientY;
     unsigned int clientWd, clientHt;
+    char *clientWorkspaces;
 
     if (!getProxyClientInfo(pCD, &proxyClientInfo))
 	return False;
@@ -847,13 +907,13 @@ saveProxyClient(FILE *fp, ClientData *pCD, int clientIDNum)
     fprintf(fp, intArg, proxyClientInfo.screen);
 
     fprintf(fp, wmCommandStr, clientID);
-    dbPutStrArg(fp, proxyClientInfo.wmCommand);
+    fprintf(fp, strArg, proxyClientInfo.wmCommand);
     free(proxyClientInfo.wmCommand);
 
     if (proxyClientInfo.wmClientMachine != (char *)NULL)
     {
 	fprintf(fp, wmClientMachineStr, clientID);
-	dbPutStrArg(fp, proxyClientInfo.wmClientMachine);
+	fprintf(fp, strArg, proxyClientInfo.wmClientMachine);
 	free(proxyClientInfo.wmClientMachine);
     }
 
@@ -867,11 +927,24 @@ saveProxyClient(FILE *fp, ClientData *pCD, int clientIDNum)
 
     if (!pCD->pSD->useIconBox)
     {
-	fprintf(fp, iconXPosStr, clientID);
-	fprintf(fp, intArg, ICON_X(pCD));
 
-	fprintf(fp, iconYPosStr, clientID);
-	fprintf(fp, intArg, ICON_Y(pCD));
+	WmScreenData *pSD = pCD->pSD;
+	WmWorkspaceData *pWS;
+	int i;
+
+	for (i = 0; i < pCD->numInhabited; i++)
+	{
+	    if ((pWS = GetWorkspaceData(pSD, pCD->pWsList[i].wsID))
+		!= (WmWorkspaceData *)NULL)
+	    {
+		fprintf(fp, iconXPosStr, clientID, pWS->name);
+		fprintf(fp, intArg, pCD->pWsList[i].iconX);
+
+		fprintf(fp, iconYPosStr, clientID, pWS->name);
+		fprintf(fp, intArg, pCD->pWsList[i].iconY);
+	    }
+	}
+
     }
 
     fprintf(fp, widthSizeStr, clientID);
@@ -880,11 +953,19 @@ saveProxyClient(FILE *fp, ClientData *pCD, int clientIDNum)
     fprintf(fp, heightSizeStr, clientID);
     fprintf(fp, intArg, clientHt);
 
-    clientState = pCD->clientState;
+    clientState = pCD->clientState & ~UNSEEN_STATE;
 
     fprintf(fp, initialStateStr, clientID);
     fprintf(fp, strArg, (clientState == NORMAL_STATE) ?
 	    normalStateStr : iconicStateStr);
+
+    clientWorkspaces = getClientWorkspaces(pCD);
+    if (clientWorkspaces != (char *)NULL)
+    {
+	fprintf(fp, workspacesStr, clientID);
+	fprintf(fp, strArg, clientWorkspaces);
+	XtFree(clientWorkspaces);
+    }
 
     return True;
 }
@@ -893,50 +974,18 @@ static void
 dbRemoveProxyClientEntry(char *proxyClientID)
 {
     char resourceBuf[MAX_RESOURCE_LEN];
-    int len;
 
     /* Remove entry from DB.  Since Xrm does not provide a means */
     /* of removing something from the DB, we blank out key info. */
-    len = snprintf(resourceBuf, sizeof(resourceBuf), wmCommandStr,
-		   proxyClientID);
-    if ((len < 0) || (len >= (int)sizeof(resourceBuf) - 1))
-	return;
-    resourceBuf[len] = ':';
-    resourceBuf[len + 1] = '\0';
+    sprintf(resourceBuf, wmCommandStr, proxyClientID);
+    strcat(resourceBuf, ":");
     XrmPutLineResource(&wmGD.clientResourceDB, resourceBuf);
-}
-
-/*
- *  Write ": <value>\n" to the client database.  The value comes from
- *  client properties (WM_COMMAND, WM_CLIENT_MACHINE), so escape it in
- *  resource file syntax: otherwise an embedded newline would let a
- *  client add arbitrary lines (resources) to the database.  Xrm turns
- *  the escapes back into the original characters when the file is read.
- */
-static void
-dbPutStrArg(FILE *fp, const char *str)
-{
-    const unsigned char *p;
-
-    fputs(": ", fp);
-    for (p = (const unsigned char *)str; *p != '\0'; p++)
-    {
-	if (*p == '\\')
-	    fputs("\\\\", fp);
-	else if ((*p < ' ') || (*p == 0x7f) ||
-		 ((p == (const unsigned char *)str) && (*p == ' ')))
-	    fprintf(fp, "\\%03o", (unsigned int)*p);
-	else
-	    putc(*p, fp);
-    }
-    putc('\n', fp);
 }
 
 /*
  *  Add callbacks used in session management.
  */
-void
-AddSMCallbacks(void)
+void AddSMCallbacks(void)
 {
     XtAddCallback(wmGD.topLevelW, XtNsaveCallback,
 		  smSaveYourselfCallback, (XtPointer)NULL);
@@ -947,8 +996,7 @@ AddSMCallbacks(void)
 /*
  *  Resign from session management, closing any connections made.
  */
-void
-ResignFromSM(void)
+void ResignFromSM(void)
 {
     if (wmGD.topLevelW)
     {
@@ -961,8 +1009,7 @@ ResignFromSM(void)
 /*
  *  Exit the WM, being polite by first resigning from session mgmt.
  */
-_X_NORETURN void
-ExitWM(int exitCode)
+_X_NORETURN void ExitWM(int exitCode)
 {
     ResignFromSM();
     exit(exitCode);
@@ -971,14 +1018,12 @@ ExitWM(int exitCode)
 /*
  *  Read our private database of client resources.
  */
-XrmDatabase
-LoadClientResourceDB(void)
+XrmDatabase LoadClientResourceDB(void)
 {
     char dbFileName[MAXPATHLEN];
 
     getClientDBName();
-    if (!buildDBFileName(dbFileName, False))
-	return (XrmDatabase)NULL;
+    buildDBFileName(dbFileName, False);
 
     return XrmGetFileDatabase(dbFileName);
 }
@@ -986,13 +1031,11 @@ LoadClientResourceDB(void)
 /*
  *  Write our private database of client resources.
  */
-XrmDatabase
-SaveClientResourceDB(void)
+XrmDatabase SaveClientResourceDB(void)
 {
     String mySessionID;
     char dbFileName[MAXPATHLEN];
     FILE *fp;
-    int fd;
     int scr;
     WmScreenData *pSD;
     ClientData *pCD;
@@ -1002,21 +1045,15 @@ SaveClientResourceDB(void)
     /* Iterate through client list, saving */
     /* appropriate resources for each. */
     setClientDBName();
-    if (!buildDBFileName(dbFileName, True))
+
+    buildDBFileName(dbFileName, True);
+    if ((fp = fopen(dbFileName, "w")) == (FILE *)NULL)
 	return (XrmDatabase)NULL;
-    /* Per-user session state: keep it private. */
-    if ((fd = open(dbFileName, O_WRONLY | O_CREAT | O_TRUNC, 0600)) < 0)
-	return (XrmDatabase)NULL;
-    if ((fp = fdopen(fd, "w")) == (FILE *)NULL)
-    {
-	close(fd);
-	return (XrmDatabase)NULL;
-    }
 
     XtVaGetValues(wmGD.topLevelW,
 		  XtNsessionID, &mySessionID,
 		  NULL);
-    fprintf(fp, dbHeader, dtwmFileName, "dtwm Version XSMP1.0",
+    fprintf(fp, dbHeader, wmFileName, "mwm Version XSMP1.0",
 	    (mySessionID != (String)NULL) ? mySessionID : "");
 
     for (scr = 0; scr < wmGD.numScreens; scr++)
@@ -1052,19 +1089,17 @@ SaveClientResourceDB(void)
 }
 
 /*
- *  As with FindDtSessionMatch(), sets properties and then returns
+ *  As with FindSessionMatch(), sets properties and then returns
  *  an allocated string of workspace names.  This string must be
  *  freed by the caller using XtFree().
  */
-Boolean
-FindClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
+Boolean FindClientDBMatch(ClientData *pCD, char **workSpaceNamesP)
 {
     return (findXSMPClientDBMatch(pCD, workSpaceNamesP) ||
 	    findProxyClientDBMatch(pCD, workSpaceNamesP));
 }
 
-Boolean
-GetSmClientIdClientList(ClientData ***clients, int *nClients)
+Boolean GetSmClientIdClientList(ClientData ***clients, int *nClients)
 {
     int scr;
     WmScreenData *pSD;
@@ -1099,8 +1134,7 @@ GetSmClientIdClientList(ClientData ***clients, int *nClients)
     return True;
 }
 
-void
-SortClientListByWorkspace(ClientData **clients, int nClients)
+void SortClientListByWorkspace(ClientData **clients, int nClients)
 {
     if (nClients > 0)
     {
@@ -1109,3 +1143,79 @@ SortClientListByWorkspace(ClientData **clients, int nClients)
     }
 }
 
+
+void LoadClientIconPositions(ClientData *pCD)
+{
+    char resourceBuf[MAX_RESOURCE_LEN];
+    WmScreenData *pSD = pCD->pSD;
+    WmWorkspaceData *pWS;
+    int i;
+    char *resourcePtr;
+
+    if (wmGD.clientResourceDB == (XrmDatabase)NULL)
+	return;
+
+    if (pCD->smClientID != (String)NULL)
+    {
+	for (i = 0; i < pCD->numInhabited; i++)
+	{
+	    if ((pWS = GetWorkspaceData(pSD, pCD->pWsList[i].wsID))
+		!= (WmWorkspaceData *)NULL)
+	    {
+		sprintf(resourceBuf, iconXPosStr, "%s", pWS->name);
+		if ((resourcePtr =
+		     getXSMPResource(pCD, WMSAVE_ICON_X, resourceBuf))
+		    != (char *)NULL)
+		{
+		    pCD->pWsList[i].iconX = atoi(resourcePtr);
+		    pCD->clientFlags |= SM_ICON_X;
+		}
+
+		sprintf(resourceBuf, iconYPosStr, "%s", pWS->name);
+		if ((resourcePtr =
+		     getXSMPResource(pCD, WMSAVE_ICON_Y, resourceBuf))
+		    != (char *)NULL)
+		{
+		    pCD->pWsList[i].iconY = atoi(resourcePtr);
+		    pCD->clientFlags |= SM_ICON_Y;
+		}
+	    }
+	}
+	return;
+    }
+
+    /* Proxy client */
+    if (!smClientDBCheckpointed)
+    {
+	char *proxyClientID;
+
+	if ((proxyClientID = findProxyClientID(pCD)) != (char *)NULL)
+	{
+	    for (i = 0; i < pCD->numInhabited; i++)
+	    {
+		if ((pWS = GetWorkspaceData(pSD, pCD->pWsList[i].wsID))
+		    != (WmWorkspaceData *)NULL)
+		{
+		    sprintf(resourceBuf, iconXPosStr, "%s", pWS->name);
+		    if ((resourcePtr =
+			 getClientResource(proxyClientID, resourceBuf))
+			!= (char *)NULL)
+		    {
+			pCD->pWsList[i].iconX = atoi(resourcePtr);
+			pCD->clientFlags |= SM_ICON_X;
+		    }
+
+		    sprintf(resourceBuf, iconYPosStr, "%s", pWS->name);
+		    if ((resourcePtr =
+			 getClientResource(proxyClientID, resourceBuf))
+			!= (char *)NULL)
+		    {
+			pCD->pWsList[i].iconY = atoi(resourcePtr);
+			pCD->clientFlags |= SM_ICON_Y;
+		    }
+		}
+	    }
+	    dbRemoveProxyClientEntry(proxyClientID);
+	}
+    }
+}

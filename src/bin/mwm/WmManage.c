@@ -1,7 +1,8 @@
-/*
+/* 
  * Motif
  *
  * Copyright (c) 1987-2012, The Open Group. All rights reserved.
+ * Copyright (c) 2018-2026, alx@fastestcode.org
  *
  * These libraries and programs are free software; you can
  * redistribute them and/or modify them under the terms of the GNU
@@ -19,11 +20,7 @@
  * License along with these librararies and programs; if not, write
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
-*/
-/*
- * Motif Release 1.2.4
-*/
-
+*/ 
 
 /*
  * Included Files:
@@ -52,21 +49,11 @@
 #include "WmWinInfo.h"
 #include "WmWinList.h"
 #include "WmWinState.h"
+#include "WmPresence.h"
+#include "WmWrkspace.h"
 #include "WmXSMP.h"
 
-
-
-/*
- * Function Declarations:
- */
-
-
-/*
- * Global Variables:
- */
-
-
-
+
 /*************************************<->*************************************
  *
  *  AdoptInitialClients (pSD)
@@ -78,7 +65,7 @@
  *
  *  Description:
  *  -----------
- *  This function is called to find client windows that were mapped prior to
+ *  This function is called to find client windows that were mapped prior to 
  *  starting (or restarting) the window manager.  These windows are included
  *  in the set of windows managed by the window manager.
  *
@@ -89,12 +76,37 @@ void AdoptInitialClients (WmScreenData *pSD)
     Window  root;
     Window  parent;
     Window *clients;
+    int nAncillaries, iAnc;
+    Window *pAncillaryWindows, *pWin1;
+    WmWorkspaceData *pWS0;
     unsigned int     nclients;
     ClientData *pcd = NULL;
     PropWMState *wmStateProp;
     Boolean manageOnRestart;
     int i,j;
     long manageFlags;
+
+    /* 
+     * Generate list of ancillary windows (not to be managed)
+     */
+    nAncillaries = 2 + pSD->numWorkspaces;
+    pAncillaryWindows = (Window *) XtMalloc (sizeof(Window)*(nAncillaries));
+    if (!pAncillaryWindows)
+    {
+	Warning (((char *)GETMESSAGE(46, 1, "Insufficient memory to adopt initial clients")));
+	ExitWM (WM_ERROR_EXIT_VALUE);
+    }
+    pWS0 = pSD->pWS;
+    pWin1 = pAncillaryWindows;
+    for (iAnc = 0; iAnc < pSD->numWorkspaces; iAnc++)
+    {
+	*pWin1 = XtWindow((pWS0)->workspaceTopLevelW);
+	pWin1++;
+	pWS0++;
+    }
+    *pWin1++ = XtWindow (pSD->screenTopLevelW);
+    *pWin1 = pSD->activeIconTextWin;
+
 
     /*
      * Look for mapped top-level windows and start managing them:
@@ -105,15 +117,15 @@ void AdoptInitialClients (WmScreenData *pSD)
     {
 	/*
 	 * Filter out icon windows so they don't get managed as a client
-	 * window.  Icon windows will be process in SetupClientIconWindow().
+	 * window.  Icon windows will be processed in SetupClientIconWindow().
 	 */
 	XWMHints *tmphint;
 
-	for (i = 0; (unsigned int)i < nclients; i++) {
+	for (i = 0; i < nclients; i++) {
 	    if (clients[i]) {
 		if ((tmphint = XGetWMHints (DISPLAY, clients[i])) != NULL) {
 		    if (tmphint->flags & IconWindowHint) {
-			for (j = 0; (unsigned int)j < nclients; j++) {
+			for (j = 0; j < nclients; j++) {
 			    if (clients[j] == tmphint->icon_window) {
 				clients[j] = None;
 				break;
@@ -125,20 +137,19 @@ void AdoptInitialClients (WmScreenData *pSD)
 	    }
 	}
 
-	for (i = 0; (unsigned int)i < nclients; i++)
+	for (i = 0; i < nclients; i++)
 	{
 	    /* determine if the client window should be managed by wm */
-            if ((clients[i] == XtWindow (pSD->screenTopLevelW)) ||
-		(clients[i] == XtWindow (pSD->pActiveWS->workspaceTopLevelW)) ||
-		(clients[i] == pSD->activeIconTextWin))
-            {
+
+        if (InWindowList (clients[i], pAncillaryWindows, nAncillaries))
+        {
 		/* don't manage ancillary window manager windows */
                 continue;
 	    }
 	    if (!XFindContext (DISPLAY, clients[i], wmGD.windowContextType,
-	                        (char **)&pcd))
+	        (XPointer*)&pcd)) 
 	    {
-		/* don't manage a window we've already established a
+		/* don't manage a window we've already established a 
 		   context for (e.g. icon windows) */
 		continue;
 	    }
@@ -172,7 +183,7 @@ void AdoptInitialClients (WmScreenData *pSD)
 		    }
 		    XFree ((char *)wmStateProp);
 		}
-		else
+		else 
 		{
 		    manageOnRestart = False;
 		}
@@ -199,10 +210,15 @@ void AdoptInitialClients (WmScreenData *pSD)
 	}
     }
 
+    if (pAncillaryWindows)
+    {
+	XtFree ((char *) pAncillaryWindows);
+    }
+
 } /* END OF FUNCTION AdoptInitialClients */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ManageWindow (pSD, clientWindow, manageFlags)
@@ -222,23 +238,23 @@ void AdoptInitialClients (WmScreenData *pSD)
  *  ------
  *  clientWindow = window of the client that we should manage
  *
- *  manageFlags	= additional control information
+ *  manageFlags	= additional control information 
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  pCD = initialized client data
  *
  *************************************<->***********************************/
 
-void
+void 
 ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 {
     ClientData *pCD;
     int initialState;
     int i;
     Boolean sendConfigNotify;
-    Time focusTime = CurrentTime;
+    WmWorkspaceData *pwsi;
 
     /*
      * Get client information including window attributes and window
@@ -252,6 +268,17 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	return;
     }
 
+    if (pCD->inputMode == MWM_INPUT_SYSTEM_MODAL)
+    {
+	/*
+	 * Put system modal windows in all workspaces to
+	 * avoid the race condition of the window coming up
+	 * just as the user switches workspaces.
+	 */
+	pCD->wsmFunctions |= WSM_FUNCTION_OCCUPY_WS;
+	F_AddToAllWorkspaces(0, pCD, 0);
+	pCD->wsmFunctions &= ~WSM_FUNCTION_OCCUPY_WS;
+    }
 
     if (manageFlags & MANAGEW_WM_RESTART)
     {
@@ -308,10 +335,8 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
      *   3. There is a client offset to report.
      */
     if ((pCD->protocolFlags & PROTOCOL_MWM_OFFSET) &&
-	(wmGD.positionIsFrame) &&
-	((pCD->clientOffset.x != 0) ||
-	 (pCD->clientOffset.y != 0)))
-    {
+	((pCD->clientOffset.x != 0) || (pCD->clientOffset.y != 0)))
+    { 
 	SendClientOffsetMessage (pCD);
     }
 
@@ -319,43 +344,103 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
      * Make an icon for the client window if it is not a valid transient
      * window.
      */
-
     if ((pCD->clientFunctions & MWM_FUNC_MINIMIZE) &&
-        (pCD->transientLeader == NULL) &&
-	  !MakeIcon (pCD->pSD->pActiveWS, pCD))
+	(pCD->transientLeader == NULL))
     {
-	/*
-	 * Error in making an icon for the client window; clean up the wm
-	 * resources; do not manage the client window.
+	/* 
+	 * Make icons frames 
+	 * Only make one icon frame for root icons.
+	 * Make one per workspace for icon box icons.
 	 */
+	for (i = 0; i < pCD->numInhabited; i++)
+	{
+	    if( (pwsi = GetWorkspaceData(pCD->pSD, pCD->pWsList[i].wsID)) )
+	    {
 
-	UnManageWindow (pCD);
-	return;
+		if ((pCD->pSD->useIconBox && 
+                     !(manageFlags & MANAGEW_WM_CLIENTS)) || (i == 0))
+		{
+		    /*
+		     *   Make icon inside an icon box for non-root case
+		     */
+		    if (!MakeIcon (pwsi, pCD)) 
+		    { 
+			/*
+			 * Error in making an icon for the client window; 
+			 * clean up the wm resources; do not manage the 
+			 * client window.
+			 */
+
+			UnManageWindow (pCD);
+			return;
+		    }
+		    else 
+		    {
+			XSaveContext (DISPLAY, pCD->pWsList[i].iconFrameWin, 
+				wmGD.windowContextType, (XPointer)pCD);
+
+			if (pCD->iconWindow && pCD->pWsList[i].iconFrameWin)
+			{
+			    XGrabButton (DISPLAY, AnyButton, AnyModifier, 
+				pCD->pWsList[i].iconFrameWin, True,
+				ButtonPressMask|ButtonReleaseMask|
+				    ButtonMotionMask,
+				GrabModeAsync, GrabModeAsync, None, 
+				wmGD.workspaceCursor);
+			}
+		    }
+		}
+		else 
+		{
+		    /* 
+		     *  Make root icons for a client
+		     */
+ 		    if ((pCD->clientFunctions & MWM_FUNC_MINIMIZE) &&
+ 			(pCD->transientLeader == NULL))
+ 		    {
+ 			if ((i == 0) &&
+ 			    (!MakeIcon (pwsi, pCD)))
+ 			{
+ 			    /*
+ 			     * Error in making an icon for the client 
+ 			     * window; clean up the wm resources; do 
+ 			     * not manage the client window.
+ 			     */
+ 
+ 			    UnManageWindow (pCD);
+ 			    return;
+ 			}
+ 			else
+ 			{
+ 			    /* copy root icon frame reference to other 
+ 			     * workspaces
+			     */
+ 			    pCD->pWsList[i].iconFrameWin = 
+ 				    pCD->pWsList[0].iconFrameWin;
+ 			}
+ 		    }
+		}
+	    }
+	}
     }
-
 
     /*
      * Register window contexts to facilitate event handling:
      */
 
-    XSaveContext (DISPLAY, pCD->clientFrameWin, wmGD.windowContextType,
-	(XtPointer)pCD);
+    XSaveContext (DISPLAY, pCD->clientFrameWin,
+		wmGD.windowContextType, (XPointer)pCD);
 
-    XSaveContext (DISPLAY, pCD->clientBaseWin, wmGD.windowContextType,
-	(XtPointer)pCD);
+    XSaveContext (DISPLAY, pCD->clientBaseWin,
+		wmGD.windowContextType, (XPointer)pCD);
 
     if (DECOUPLE_TITLE_APPEARANCE(pCD) && pCD->clientTitleWin)
     {
-	/*
+	/* 
 	 * handle exposures on title bar if it has its own appearance
 	 */
-	XSaveContext (DISPLAY, pCD->clientTitleWin, wmGD.windowContextType,
-	    (XtPointer)pCD);
-    }
-    if (pCD->iconFrameWin)
-    {
-	XSaveContext (DISPLAY, pCD->iconFrameWin, wmGD.windowContextType,
-	    (XtPointer)pCD);
+	XSaveContext (DISPLAY, pCD->clientTitleWin,
+		wmGD.windowContextType, (XPointer)pCD);
     }
 
     if (pCD->clientCmapCount > 0)
@@ -364,7 +449,7 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	{
 	    if (pCD->cmapWindows[i] != pCD->client)
 	    {
-		AddColormapWindowReference(pCD, pCD->cmapWindows[i]);
+			AddColormapWindowReference(pCD, pCD->cmapWindows[i]);
 	    }
 	}
     }
@@ -382,13 +467,6 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	SetupCButtonBindings (pCD->clientBaseWin, BUTTON_SPECS(pCD));
     }
 
-    if (pCD->iconWindow && pCD->iconFrameWin)
-    {
-	XGrabButton (DISPLAY, AnyButton, AnyModifier, pCD->iconFrameWin, True,
-	    ButtonPressMask | ButtonReleaseMask | ButtonMotionMask,
-	    GrabModeAsync, GrabModeAsync, None, wmGD.workspaceCursor);
-    }
-
     /*
      * Setup key binding handling for system menu accelerators.
      */
@@ -398,21 +476,29 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
     {
 	SetupKeyBindings (pCD->systemMenuSpec->accelKeySpecs,
 			  pCD->clientFrameWin, GrabModeSync, F_CONTEXT_ALL);
-	if (!pCD->pIconBox && pCD->iconFrameWin)
+
+	for (i = 0; i < pCD->numInhabited; i++)
 	{
-	    SetupKeyBindings (pCD->systemMenuSpec->accelKeySpecs,
-			      pCD->iconFrameWin, GrabModeSync, F_CONTEXT_ALL);
+	    if (!pCD->pWsList[i].pIconBox && pCD->pWsList[i].iconFrameWin)
+	    {
+		SetupKeyBindings (pCD->systemMenuSpec->accelKeySpecs,
+			      pCD->pWsList[i].iconFrameWin, GrabModeSync, 
+			      F_CONTEXT_ALL);
+	    }
 	}
     }
 
-    if (!pCD->pIconBox && pCD->iconFrameWin)
+  for (i = 0; i < pCD->numInhabited; i++)
+  {
+    if (!pCD->pWsList[i].pIconBox && pCD->pWsList[i].iconFrameWin)
     {
 	static int iconKeySpec = 1;
 	static int iconAccelSpec = 1;
 
         if ((iconKeySpec != 0) && KEY_SPECS(pCD))
         {
-	    iconKeySpec = SetupKeyBindings (KEY_SPECS(pCD), pCD->iconFrameWin,
+	    iconKeySpec = SetupKeyBindings (KEY_SPECS(pCD), 
+				pCD->pWsList[i].iconFrameWin,
 				GrabModeSync, F_CONTEXT_ICON);
         }
 
@@ -421,16 +507,16 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	    int n;
 
 	    iconAccelSpec = 0;
-	    for (n= 0; (unsigned int)n < pSD->acceleratorMenuCount; n++)
+	    for (n= 0; n < pSD->acceleratorMenuCount; n++)
 	    {
 	        iconAccelSpec += SetupKeyBindings (
 			    ACCELERATOR_MENU_SPECS(pCD)[n]->accelKeySpecs,
-			    pCD->iconFrameWin, GrabModeSync,
+			    pCD->pWsList[i].iconFrameWin, GrabModeSync,
 			    F_CONTEXT_ICON);
 	    }
 	}
     }
-
+  }
 
     /*
      * Setup keyboard focus handling if policy is "explicit".
@@ -441,17 +527,16 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	DoExplicitSelectGrab (pCD->clientBaseWin);
     }
 
+    UpdateWorkspacePresenceProperty(pCD);
+
 
     /*
-     * Make sure the client window has been reparented ...  Reading the
-     * server time is a round trip, like XSync, after which an error that
-     * says the window is gone has been handled; the time serves to give
-     * the window the focus below.
+     * Make sure the client window has been reparented ...
      */
 
     if (!(manageFlags & MANAGEW_WM_CLIENTS))
     {
-        focusTime = GetTimestamp ();
+        XSync (DISPLAY, False);
 
         if (pCD->clientFlags & CLIENT_DESTROYED)
         {
@@ -465,17 +550,23 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
      */
 
     initialState = pCD->clientState;
+
+    if (!ClientInWorkspace (pSD->pActiveWS, pCD))
+    {
+	initialState |= UNSEEN_STATE;
+    }
+
     pCD->clientState = WITHDRAWN_STATE;
     pCD->clientFlags &= ~WM_INITIALIZATION;
 
-    AddClientToList (pSD->pActiveWS, pCD, True /*on top*/);
-
-    /*
-     * SetClientState uses the time only to move the focus when a window
-     * leaves the normal or the minimized state; this one is withdrawn,
-     * so a timestamp would cost a round trip for nothing.
+    /* 
+     * Add to stacking list using the client's zero'th workspace
+     * instead of the current one because it may not be in 
+     * the current one.
      */
-    SetClientState (pCD, initialState, CurrentTime);
+    AddClientToList (GetWorkspaceData (pSD, pCD->pWsList[0].wsID),
+	pCD, True /*on top*/);
+    SetClientState (pCD, initialState, GetTimestamp());
 
     /*
      * Set the keyboard input focus to the newly managed window if appropriate:
@@ -498,17 +589,15 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	  !(manageFlags &
 	    (MANAGEW_WM_STARTUP | MANAGEW_WM_RESTART | MANAGEW_WM_CLIENTS)) &&
 	  (pCD->clientState != MINIMIZED_STATE) &&
-	  (pCD->inputFocusModel ||
+	  !(pCD->clientState & UNSEEN_STATE) && (pCD->inputFocusModel ||
 	   (pCD->protocolFlags & PROTOCOL_WM_TAKE_FOCUS)))))
     {
-	Do_Focus_Key (pCD, (focusTime != CurrentTime) ? focusTime :
-		      GetTimestamp (), ALWAYS_SET_FOCUS);
+	Do_Focus_Key (pCD, GetTimestamp() , ALWAYS_SET_FOCUS);
     }
     else if ((pCD->inputMode == MWM_INPUT_SYSTEM_MODAL) ||
 	     (wmGD.keyboardFocus && IS_APP_MODALIZED(wmGD.keyboardFocus)))
     {
-	Do_Focus_Key ((ClientData *)NULL, (focusTime != CurrentTime) ?
-		      focusTime : GetTimestamp (), ALWAYS_SET_FOCUS);
+	Do_Focus_Key ((ClientData *)NULL, GetTimestamp() , ALWAYS_SET_FOCUS);
     }
 
     /*
@@ -521,7 +610,7 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 } /* END OF FUNCTION ManageWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  UnManageWindow (pCD)
@@ -530,7 +619,7 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
  *  Description:
  *  -----------
  *  This function removes a top-level client window and it's transients
- *  from the set of windows that is managed by the window manager.
+ *  from the set of windows that is managed by the window manager.  
  *
  *
  *  Inputs:
@@ -545,7 +634,7 @@ void UnManageWindow (ClientData *pCD)
      * Withdraw all the transient children of this window.
      */
 
-    if (pCD->transientChildren != NULL)
+    if (pCD->transientChildren != NULL) 
     {
 	WithdrawTransientChildren (pCD);
     }
@@ -579,7 +668,7 @@ void UnManageWindow (ClientData *pCD)
 } /* END OF FUNCTION UnManageWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WithdrawTransientChildren (pCD)
@@ -593,7 +682,7 @@ void UnManageWindow (ClientData *pCD)
  *  Inputs:
  *  ------
  *  pCD = pointer to client data of the leader of the transient tree.
- *
+ * 
  *************************************<->***********************************/
 
 void WithdrawTransientChildren (ClientData *pCD)
@@ -618,7 +707,7 @@ void WithdrawTransientChildren (ClientData *pCD)
 } /* END OF FUNCTION WithdrawTransientChildren */
 
 
-
+
 /*************************************<->*************************************
  *
  *  WithdrawWindow (pCD)
@@ -635,7 +724,7 @@ void WithdrawTransientChildren (ClientData *pCD)
  *  Inputs:
  *  ------
  *  pCD 	- pointer to client data of window to withdraw
- *
+ * 
  *************************************<->***********************************/
 
 void WithdrawWindow (ClientData *pCD)
@@ -653,6 +742,7 @@ void WithdrawWindow (ClientData *pCD)
      * - make sure the input focus no longer is associted with the window
      * - free the icon placement (if necessary)
      */
+    SetClientWsIndex (pCD);
 
     if (!(pCD->clientFlags & WM_INITIALIZATION))
     {
@@ -665,10 +755,21 @@ void WithdrawWindow (ClientData *pCD)
 	{
 	    if (wmGD.iconAutoPlace && (!(P_ICON_BOX(pCD))))
 	    {
-		if (ICON_PLACE(pCD) != NO_ICON_PLACE)
+		WsClientData *pWsc;
+		int j;
+
+		/* 
+		 * Clean up icon placement data in all inhabited
+		 * workspaces
+		 */
+		for (j = 0; j< pCD->numInhabited; j++)
 		{
-		pCD->pSD->pActiveWS->IPData.placeList[ICON_PLACE(pCD)].pCD
-		    = NULL;
+			pWsc = &(pCD->pWsList[j]);
+
+			if (pWsc->iconPlace != NO_ICON_PLACE)
+			{
+				pWsc->IPData->placeList[pWsc->iconPlace].pCD = NULL;
+			}
 		}
 	    }
 	    if (ICON_FRAME_WIN(pCD))
@@ -683,6 +784,19 @@ void WithdrawWindow (ClientData *pCD)
 	    XUnmapWindow (DISPLAY, pCD->clientFrameWin);
 	    XFlush (DISPLAY);
 	}
+    }
+    /* 
+     * Clean up the workspace presence dialog if it's
+     * connected to this client.
+     */
+    if ((pCD->pSD->presence.shellW) &&
+	(pCD->pSD->presence.pCDforClient == pCD))
+    {
+	if (pCD->pSD->presence.onScreen)
+	{
+	    HidePresenceBox (pCD->pSD, True);
+	}
+	pCD->pSD->presence.pCDforClient = NULL;
     }
 
     /*
@@ -711,7 +825,8 @@ void WithdrawWindow (ClientData *pCD)
     if ((pCD->clientFlags & CLIENT_REPARENTED) &&
         !(pCD->clientFlags & CLIENT_DESTROYED))
     {
-	SetWMState (pCD->client, WithdrawnSTATE, ICON_FRAME_WIN(pCD));
+	SetWMState (pCD->client, WithdrawnSTATE, 
+		pCD->pWsList[0].iconFrameWin);
 
 	if (pCD->maxConfig)
 	{
@@ -720,19 +835,11 @@ void WithdrawWindow (ClientData *pCD)
 	}
 	else
 	{
-	    int xoff, yoff;
-
-	    if(wmGD.positionIsFrame)
-            {
-	      CalculateGravityOffset (pCD, &xoff, &yoff);
-	      x = pCD->clientX - xoff;
-	      y = pCD->clientY - yoff;
-	    }
-	    else
-	      {
-	    x = pCD->clientX;
-	    y = pCD->clientY;
-	    }
+		int xoff, yoff;
+		
+		CalculateGravityOffset (pCD, &xoff, &yoff);
+		x = pCD->clientX - xoff;
+		y = pCD->clientY - yoff;
 	}
 
 	XUnmapWindow (DISPLAY, pCD->client);
@@ -745,8 +852,8 @@ void WithdrawWindow (ClientData *pCD)
 	if (pCD->iconWindow && (pCD->clientFlags & ICON_REPARENTED))
 	{
 	    XUnmapWindow (DISPLAY, pCD->iconWindow);
-	    XReparentWindow (DISPLAY, pCD->iconWindow, ROOT_FOR_CLIENT(pCD),
-			     ICON_X(pCD), ICON_Y(pCD));
+	    XReparentWindow (DISPLAY, pCD->iconWindow, ROOT_FOR_CLIENT(pCD), 
+			     pCD->pWsList[0].iconX, pCD->pWsList[0].iconY);
 	}
     }
 
@@ -782,12 +889,12 @@ void WithdrawWindow (ClientData *pCD)
      * Free the icon associated with the client window:
      */
 
-    if (PIXMAP_IS_VALID( pCD->iconPixmap ))
+    if (PIXMAP_IS_VALID( pCD->iconPixmap )) 
     {
 	XFreePixmap (DISPLAY, pCD->iconPixmap);
     }
 
-    if (ICON_FRAME_WIN(pCD))
+    if ((pCD->numInhabited > 0) && ICON_FRAME_WIN(pCD))
     {
         FreeIcon (pCD);
     }
@@ -821,10 +928,26 @@ void WithdrawWindow (ClientData *pCD)
 
 
     /*
-     * Free up window context associations.
+     * Free up window context associations.  
      */
     DeleteClientContext (pCD);
 
+
+    /* 
+     * Count backward for efficiency  --  
+     *     removes from end of list.
+     */
+    for (i = pCD->numInhabited - 1; i >= 0; i--)
+    {
+		WmWorkspaceData *wsData = GetWorkspaceData(
+			pCD->pSD, pCD->pWsList[i].wsID);
+	
+		if(wsData->keyFocus == pCD) wsData->keyFocus = NULL;
+
+		if(wsData->nextKeyFocus == pCD) wsData->nextKeyFocus = NULL;
+
+		TakeClientOutOfWorkspace(wsData, pCD);
+    }
 
     /*
      * Free up window manager resources:
@@ -858,7 +981,7 @@ void WithdrawWindow (ClientData *pCD)
 	{
 	    if (pCD->cmapWindows[i] != pCD->client)
 	    {
-		RemoveColormapWindowReference(pCD, pCD->cmapWindows[i]);
+			RemoveColormapWindowReference(pCD, pCD->cmapWindows[i]);
 	    }
 	}
 	XtFree ((char *) (pCD->cmapWindows));
@@ -870,6 +993,29 @@ void WithdrawWindow (ClientData *pCD)
      * Insure list of initial properties has been freed.
      */
     DiscardInitialPropertyList (pCD);
+
+    /* 
+     * free up list of workspace specific data
+     */
+    if ((pCD)->pWsList)
+    {
+	XtFree ((char *) (pCD->pWsList));
+    }
+
+    /*
+     * free up workspace hints
+     */
+    if (pCD->pWorkspaceHints)
+    {
+	XtFree ((char *)pCD->pWorkspaceHints);
+    }
+
+	/*
+	 * Free up EWMH data
+	 */
+	if(pCD->ewmhClientTitle) XmStringFree(pCD->ewmhClientTitle);
+	if(pCD->ewmhIconTitle) XmStringFree(pCD->ewmhIconTitle);
+	if(pCD->ewmhIconPixmap) XFreePixmap(DISPLAY,pCD->ewmhIconPixmap);
 
     if (pCD->smClientID)
 	XFree (pCD->smClientID);
@@ -896,7 +1042,7 @@ void WithdrawWindow (ClientData *pCD)
 	wmGD.keyboardFocus = NULL;
 
 /*
- * Fix for 5325 - Delete reference by dirty stack
+ * Fix for 5325 - Delete reference by dirty stack 
  */
     ClearDirtyStackEntry(pCD);
 
@@ -906,7 +1052,7 @@ void WithdrawWindow (ClientData *pCD)
 } /* END OF FUNCTION WithdrawWindow */
 
 
-
+
 /*************************************<->*************************************
  *
  *  DeleteClientContext (pCD)
@@ -915,18 +1061,18 @@ void WithdrawWindow (ClientData *pCD)
  *  Description:
  *  -----------
  *  This function deletes the client from the X context manager
- *
+ *  
  *
  *  Inputs:
  *  ------
- *  pCD 	- pointer to client data
- *
+ *  pCD 	- pointer to client data 
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void DeleteClientContext (ClientData *pCD)
@@ -946,10 +1092,15 @@ void DeleteClientContext (ClientData *pCD)
 	    XDeleteContext (DISPLAY, pCD->clientTitleWin,
 		wmGD.windowContextType);
 	}
-	if (ICON_FRAME_WIN(pCD))
+	if (ICON_FRAME_WIN(pCD)) 
 	{
-	    XDeleteContext (DISPLAY, pCD->iconFrameWin,
-	                     wmGD.windowContextType);
+		int k;
+
+	    for (k=0; k < pCD->numInhabited; k++)
+	    {
+		XDeleteContext (DISPLAY, pCD->pWsList[k].iconFrameWin, 
+				 wmGD.windowContextType);
+	    }
 	}
 	pCD->clientFlags &= ~CLIENT_CONTEXT_SAVED;
     }
@@ -957,7 +1108,7 @@ void DeleteClientContext (ClientData *pCD)
 } /* END OF FUNCTION DeleteClientContext */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ResetWitdrawnFocii (pCD)
@@ -967,19 +1118,19 @@ void DeleteClientContext (ClientData *pCD)
  *  -----------
  *  This function resets the various types of focus if they are set to a
  *  window being withdrawn.
- *
+ *  
  *
  *
  *  Inputs:
  *  ------
- *  pCD 	- pointer to client data
- *
+ *  pCD 	- pointer to client data 
+ * 
  *  Outputs:
  *  -------
  *
  *  Comments:
  *  --------
- *
+ * 
  *************************************<->***********************************/
 
 void ResetWithdrawnFocii (ClientData *pCD)
@@ -995,21 +1146,21 @@ void ResetWithdrawnFocii (ClientData *pCD)
 	    (wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_EXPLICIT))
 	{
 	    /* local hack: if we've already received a map for a new
-	    ** focus window, be sure to use wmGD.nextKeyboardFocus; otherwise
-	    ** AutoResetKeyFocus chooses an essentially arbitrary window to
-	    ** set focus to.
+	    ** focus window, be sure to use wmGD.nextKeyboardFocus; otherwise 
+	    ** AutoResetKeyFocus chooses an essentially arbitrary window to 
+	    ** set focus to. 
 	    */
 	    if (wmGD.nextKeyboardFocus == pCD)
 		    AutoResetKeyFocus (pCD, GetTimestamp());
 	    else
-	        Do_Focus_Key ((ClientData *)wmGD.nextKeyboardFocus,
+	        Do_Focus_Key ((ClientData *)wmGD.nextKeyboardFocus, 
 				GetTimestamp(), ALWAYS_SET_FOCUS);
 	}
 	else
 	{
 	    /*
 	     * Set the focus to the default state if the focus is not in
-	     * the process of being set (i.e. a FocusIn event will be
+	     * the process of being set (i.e. a FocusIn event will be 
 	     * comming along shortly.
 	     */
 
@@ -1027,7 +1178,7 @@ void ResetWithdrawnFocii (ClientData *pCD)
 	(wmGD.keyboardFocusPolicy == KEYBOARD_FOCUS_POINTER))
     {
 	/*
-	 * Repair the focus if an application modal dialog went
+	 * Repair the focus if an application modal dialog went 
 	 * away. We may not see an enter event and have the focus
 	 * set to the wrong place.
 	 */
@@ -1047,7 +1198,7 @@ void ResetWithdrawnFocii (ClientData *pCD)
 } /* END OF FUNCTION ResetWithdrawnFocii */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FreeClientFrame (pCD)
@@ -1106,7 +1257,7 @@ void FreeClientFrame (ClientData *pCD)
 } /* END OF FUNCTION FreeClientFrame */
 
 
-
+
 /*************************************<->*************************************
  *
  *  FreeIcon (pCD)
@@ -1120,11 +1271,13 @@ void FreeClientFrame (ClientData *pCD)
  *  Inputs:
  *  ------
  *  pCD		- pointer to client data
- *
+ * 
  *************************************<->***********************************/
 
 void FreeIcon (ClientData *pCD)
 {
+    WmWorkspaceData *pWsTmp;
+    int i;
 
     if (pCD->piconTopShadows) {
 	FreeRList (pCD->piconTopShadows);
@@ -1135,24 +1288,39 @@ void FreeIcon (ClientData *pCD)
 	pCD->piconBottomShadows = NULL;
     }
 
-    /*
-     * destroy frame window & all children
+    /* 
+     * destroy frame window & all children 
      */
 
-    if (pCD->pSD->useIconBox && P_ICON_BOX(pCD))
+    if ((pCD->pSD->useIconBox) && pCD->pWsList[0].pIconBox)
     {
-	DeleteIconFromBox (pCD->pSD->pActiveWS->pIconBox, pCD);
+	/* 
+	 * We're using icon boxes and it's in at least one ...
+	 * Delete from all workspaces we live in
+	 */
+	for (i = 0; i< pCD->numInhabited; i++)
+	{
+	    if( (pWsTmp = GetWorkspaceData(pCD->pSD, pCD->pWsList[i].wsID)) )
+	    {
+		DeleteIconFromBox (pWsTmp->pIconBox, pCD);
+	    }
+	}
     }
     else
     {
-	XDestroyWindow (DISPLAY, pCD->iconFrameWin);
+	/* only one window, so destroying its first reference will
+	 * clean it up adequately
+	 */
+	if (pCD->pWsList[0].iconFrameWin)
+	{
+	    XDestroyWindow (DISPLAY, pCD->pWsList[0].iconFrameWin);
+	}
     }
-
 } /* END OF FUNCTION FreeIcon */
 
 
 
-
+
 /*************************************<->*************************************
  *
  *  WithdrawDialog (dialogboxW)
@@ -1160,22 +1328,23 @@ void FreeIcon (ClientData *pCD)
  *
  *  Description:
  *  -----------
- *  This function removes a DialogBox widget "client" from the set of windows
+ *  This function removes a DialogBox widget "client" from the set of windows 
  *  that are managed by the window manager.
  *
  *
  *  Inputs:
  *  ------
  *  dialogboxW = DialogBox widget to withdraw.
- *
+ * 
  *  Comments:
  *  --------
  *  Does not maintain the WM_STATE property on the dialog "client".
- *
+ * 
  *************************************<->***********************************/
 
 void WithdrawDialog (Widget dialogboxW)
 {
+    int i;
     ClientData *pCD = NULL;
 
     /*
@@ -1183,18 +1352,30 @@ void WithdrawDialog (Widget dialogboxW)
      */
 
     if (XFindContext (DISPLAY, XtWindow (XtParent (dialogboxW)),
-		      wmGD.windowContextType, (char **)&pCD))
+		      wmGD.windowContextType, (XPointer*)&pCD))
       return;
 
     XtUnmanageChild (dialogboxW);
     DeleteClientFromList (ACTIVE_WS, pCD);
+    /* TakeClientOutOfWorkspace (ACTIVE_WS, pCD); */
+
+    /* 
+     * Count backward for efficiency  --  
+     *     removes from end of list.
+     */
+    for (i = pCD->numInhabited - 1; i >= 0; i--)
+    {
+	TakeClientOutOfWorkspace (
+	    GetWorkspaceData(pCD->pSD, pCD->pWsList[i].wsID),
+	    pCD);
+    }
     ResetWithdrawnFocii (pCD);
     XUnmapWindow (DISPLAY, pCD->clientFrameWin);
 
 } /* END OF FUNCTION WithdrawDialog */
 
 
-
+
 /*************************************<->*************************************
  *
  *  ReManageDialog (pSD, dialogboxW)
@@ -1202,7 +1383,7 @@ void WithdrawDialog (Widget dialogboxW)
  *
  *  Description:
  *  -----------
- *  This function remanages a DialogBox "client" that was unmanaged via
+ *  This function remanages a DialogBox "client" that was unmanaged via 
  *  WithdrawDialog ().
  *
  *
@@ -1211,7 +1392,7 @@ void WithdrawDialog (Widget dialogboxW)
  *  pSD = pointer to screen data
  *  dialogboxW = DialogBox widget to remanage.
  *
- *
+ * 
  *  Outputs:
  *  -------
  *  Does not maintain the WM_STATE property on the dialog "client".
@@ -1227,12 +1408,27 @@ void ReManageDialog (WmScreenData *pSD, Widget dialogboxW)
      */
 
     if (XFindContext (DISPLAY, XtWindow (XtParent (dialogboxW)),
-		      wmGD.windowContextType, (char **)&pCD))
+		      wmGD.windowContextType, (XPointer*)&pCD))
       return;
 
     /*
      * The order is important here:
      */
+
+    /*
+     * Put system modal windows in all workspaces to
+     * avoid the race condition of the window coming up
+     * just as the user switches workspaces OR when
+     * the window is up and a user switces workspaces
+     * with a key binding.  We may want to eventually short 
+     * circuit F_Functions any time there is a modal
+     * window up, but for now, we will just make sure
+     * the modal window appears in all workspaces 
+     */
+
+    pCD->wsmFunctions |= WSM_FUNCTION_OCCUPY_WS;
+    F_AddToAllWorkspaces(0, pCD, 0);
+    pCD->wsmFunctions &= ~WSM_FUNCTION_OCCUPY_WS;
 
     if (pSD->clientList)
     {
@@ -1250,4 +1446,3 @@ void ReManageDialog (WmScreenData *pSD, Widget dialogboxW)
 
 
 } /* END OF FUNCTION ReManageDialog */
-
