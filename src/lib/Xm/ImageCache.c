@@ -36,6 +36,11 @@
 #endif
 #include <X11/Xlibint.h>
 #include <X11/Xresource.h>
+#if HAVE_XSHM
+#  include <X11/extensions/XShm.h>
+#  include <sys/ipc.h>
+#  include <sys/shm.h>
+#endif
 #include <Xm/XpmP.h>
 #include <strings.h>
 #if XM_WITH_JPEG
@@ -1735,25 +1740,63 @@ static void render_image(Screen *screen,
   XColor bg, xc;
   XGCValues gcv;
   int psz, x, y, ox, oy, r, g, b, a;
+  Boolean is_shared = False;
+#if HAVE_XSHM
+  XShmSegmentInfo shminfo;
+#endif
   psz = depth > 16 ? 32 : depth < 16 ? 8 : 16;
   if (dw <= 0 || dh <= 0)
     return;
   vis = DefaultVisualOfScreen(screen);
+#if HAVE_XSHM
+  /**
+   * Prefer an MIT-SHM segment for the destination image: writing the
+   * pixels there and putting the image with XShmPutImage spares a copy
+   * of the whole rectangle.  Anything that fails falls back to client
+   * memory below.
+   */
+  if (XShmQueryExtension(display) &&
+      (dest_image = XShmCreateImage(display, vis, depth, ZPixmap, NULL, &shminfo, dw, dh)) !=
+          NULL &&
+      dest_image->bytes_per_line > 0)
+  {
+    shminfo.readOnly = False;
+    shminfo.shmid = shmget(IPC_PRIVATE, (size_t)dest_image->bytes_per_line * dh, IPC_CREAT | 0600);
+    if (shminfo.shmid != -1) {
+      if ((shminfo.shmaddr = shmat(shminfo.shmid, NULL, 0)) != (void *)-1) {
+        dest_image->data = shminfo.shmaddr;
+        XShmAttach(display, &shminfo);
+        /* The server must have attached before the segment is marked
+         * for deletion below. */
+        XSync(display, False);
+        is_shared = True;
+      }
+      /* The segment dies when both sides have detached */
+      shmctl(shminfo.shmid, IPC_RMID, NULL);
+    }
+    if (!is_shared) {
+      XDestroyImage(dest_image);
+      dest_image = NULL;
+    }
+  }
+#endif
   /**
    * Let Xlib pick the server's bits per pixel for this depth (e.g. 16
    * for depth 15, which psz would undersize) and size the data from it.
    * XPutPixel() computes y * bytes_per_line in int, so stay below INT_MAX.
    */
-  if (!(dest_image = XCreateImage(display, vis, depth, ZPixmap, 0, NULL, dw, dh, psz, 0)) ||
-      dest_image->bytes_per_line <= 0 || dest_image->bytes_per_line > INT_MAX / dh ||
-      !(data = Xmalloc((size_t)dest_image->bytes_per_line * dh)))
-  {
-    if (dest_image)
-      XDestroyImage(dest_image);
-    XmeWarning(NULL, "render_image: Out of memory");
-    return;
+  if (!is_shared) {
+    if (!(dest_image = XCreateImage(display, vis, depth, ZPixmap, 0, NULL, dw, dh, psz, 0)) ||
+        dest_image->bytes_per_line <= 0 || dest_image->bytes_per_line > INT_MAX / dh ||
+        !(data = Xmalloc((size_t)dest_image->bytes_per_line * dh)))
+    {
+      if (dest_image)
+        XDestroyImage(dest_image);
+      XmeWarning(NULL, "render_image: Out of memory");
+      return;
+    }
+    dest_image->data = data;
   }
-  dest_image->data = data;
   gcv.foreground = ULONG_MAX;
   gcv.background = ULONG_MAX;
   XGetGCValues(display, gc, GCBackground | GCForeground, &gcv);
@@ -1835,12 +1878,25 @@ static void render_image(Screen *screen,
       xc.green = g * 257;
       xc.blue = b * 257;
       pixel = gcv.foreground;
-      /* Slowly interrogate the colormap for Pixel values */
-      if (XAllocColor(display, screen->cmap, &xc))
+      /* Interrogate the color cache, falling back to the colormap */
+      if (GetCacheColor(display, screen->cmap, NULL, &xc, NULL))
         pixel = xc.pixel;
       XPutPixel(dest_image, x, y, pixel);
     }
   }
+#if HAVE_XSHM
+  if (is_shared) {
+    XShmPutImage(display, d, gc, dest_image, 0, 0, dx, dy, dw, dh, False);
+    /* Detach before the image is destroyed: the server processes the
+     * detach after the queued XShmPutImage, and the segment dies when
+     * the client below and the server have both let go of it. */
+    XShmDetach(display, &shminfo);
+    dest_image->data = NULL; /* the data is shared memory, not heap */
+    XDestroyImage(dest_image);
+    shmdt(shminfo.shmaddr);
+    return;
+  }
+#endif
   XPutImage(display, d, gc, dest_image, 0, 0, dx, dy, dw, dh);
   XDestroyImage(dest_image);
 }

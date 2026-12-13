@@ -175,6 +175,20 @@ upstream release (December 2017).  The git history has the details.
   `_XmSetThicknessDefault0` and the four `_XmTabBoxGet*` accessors.
   They were static, not part of the API, and the compiler had already
   inlined their callers away.
+- Every `WITH_*` option combination builds without warnings now.  With
+  `WITH_PRINTING`, `PrintS.c` compiled with five (an unannotated
+  fall-through, an unused variable, unchecked `write` and `read` where
+  a short read left the print status uninitialized, and three signedness
+  comparisons); with `WITH_UIL_DEBUG`, `dump_token` kept two variables
+  whose uses the dead-code removal had stripped; and with
+  `WITH_FUZZERS`, the shared libraries failed to link, because the
+  sanitizer-coverage calls of the instrumentation had no runtime — the
+  coverage runtime is now linked into every target, the fuzz targets
+  carry the full libFuzzer runtime, and the known-crash replay tests
+  are registered for ASan builds alone, whose sanitizers detect the
+  memory errors the reproducers carry.  A TSan run of the test suite
+  found one race — in the test harness itself (an unsynchronized
+  XSendEvent marker counter), which is atomic now.
 
 ### Documentation
 
@@ -214,6 +228,11 @@ upstream release (December 2017).  The git history has the details.
 
 ### Performance
 
+- When the MIT-SHM extension is available (checked at build time, and
+  per server at runtime), `_XmPutScaledImage` renders scaled and
+  converted images into a shared-memory segment and puts it with
+  `XShmPutImage`, which spares a copy of the whole rectangle; per-pixel
+  color lookups go through the color cache instead of the colormap.
 - A small program's startup makes 43 round trips to the server instead
   of 80: the virtual key bindings no longer fetch the keyboard mapping
   of every binding (34 round trips), and reads of the drag window's

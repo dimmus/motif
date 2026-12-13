@@ -11,6 +11,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR AND NOT WITH_IN_SOURCE_BUILD)
 endif()
 
 include(CheckIncludeFile)
+include(CheckIncludeFiles)
 include(CheckFunctionExists)
 include(CheckSymbolExists)
 include(CheckCSourceCompiles)
@@ -320,6 +321,17 @@ if(HAVE_XICPROC)
   list(APPEND MOTIF_CONFIG_DEFINITIONS HAVE_XICPROC=1)
 else()
   list(APPEND MOTIF_CONFIG_DEFINITIONS HAVE_XICPROC=0)
+endif()
+
+# MIT-SHM: ImageCache.c renders scaled images through a shared-memory
+# segment when the system headers and the X server (checked at runtime)
+# provide the extension.  XShm.h needs Xlib types, hence the list.
+check_include_file(sys/shm.h HAVE_SYS_SHM_H)
+check_include_files("X11/Xlib.h;X11/extensions/XShm.h" HAVE_X11_EXTENSIONS_XSHM_H)
+if(HAVE_SYS_SHM_H AND HAVE_X11_EXTENSIONS_XSHM_H)
+  list(APPEND MOTIF_CONFIG_DEFINITIONS HAVE_XSHM=1)
+else()
+  list(APPEND MOTIF_CONFIG_DEFINITIONS HAVE_XSHM=0)
 endif()
 unset(CMAKE_REQUIRED_INCLUDES)
 
