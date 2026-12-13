@@ -33,7 +33,12 @@
 #include <Xm/RowColumn.h>
 #include <Xm/ToggleB.h>
 
-#define WATCHDOG_SECONDS 300
+/* The watchdog detects a true deadlock, where no progress is ever made.
+ * On slow emulated CI machines (qemu s390x) the workload legitimately
+ * takes longer than on native hardware: MOTIF_TEST_WATCHDOG scales the
+ * deadline there (see .github/workflows/build.yml). */
+#define WATCHDOG_SECONDS_DEFAULT 300
+static long watchdog_seconds = WATCHDOG_SECONDS_DEFAULT;
 
 static Widget form;
 static int iterations = 3000;
@@ -130,6 +135,13 @@ int main(int argc, char **argv)
 	pthread_t t1, t2;
 	struct timespec deadline;
 	int rc = 0;
+	const char *env;
+
+	if ((env = getenv("MOTIF_TEST_WATCHDOG")) != NULL) {
+		long v = atol(env);
+		if (v > 0)
+			watchdog_seconds = v;
+	}
 
 	if (argc > 1)
 		iterations = atoi(argv[1]);
@@ -160,15 +172,16 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	clock_gettime(CLOCK_REALTIME, &deadline);
-	deadline.tv_sec += WATCHDOG_SECONDS;
+	deadline.tv_sec += watchdog_seconds;
 	pthread_mutex_lock(&state_lock);
 	while (threads_done < 2 && rc != ETIMEDOUT)
 		rc = pthread_cond_timedwait(&state_cond, &state_lock, &deadline);
 	pthread_mutex_unlock(&state_lock);
 	if (rc == ETIMEDOUT) {
 		/* The threads hold the locks: do not try to clean up. */
-		fprintf(stderr, "sharedapp: the threads did not finish in %d s: deadlock\n",
-			WATCHDOG_SECONDS);
+		fprintf(stderr,
+			"sharedapp: the threads did not finish in %ld s: deadlock\n",
+			watchdog_seconds);
 		_exit(1);
 	}
 	pthread_join(t1, NULL);
