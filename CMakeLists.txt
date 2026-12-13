@@ -524,6 +524,42 @@ if(MOTIF_SANITIZE_FLAGS)
   add_link_options(${MOTIF_SANITIZE_FLAGS})
 endif()
 
+# WITH_FUZZERS instruments every target with sanitizer coverage, so that
+# libFuzzer can steer through the libraries (src/tests/fuzz).  The
+# coverage callbacks need their runtime on every link: each executable
+# and shared library pulls the objects that define the callbacks it
+# calls from the libFuzzer runtime without main, and the fuzz targets
+# add the full runtime themselves (-fsanitize=fuzzer).  Clang only.
+if(WITH_FUZZERS)
+  if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "WITH_FUZZERS requires Clang (libFuzzer)")
+  endif()
+  execute_process(COMMAND ${CMAKE_C_COMPILER} -print-resource-dir
+      OUTPUT_VARIABLE MOTIF_FUZZER_RESOURCE_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
+  file(GLOB MOTIF_FUZZER_NO_MAIN
+      "${MOTIF_FUZZER_RESOURCE_DIR}/lib/*/libclang_rt.fuzzer_no_main-${CMAKE_SYSTEM_PROCESSOR}.a")
+  file(GLOB MOTIF_FUZZER_FULL
+      "${MOTIF_FUZZER_RESOURCE_DIR}/lib/*/libclang_rt.fuzzer-${CMAKE_SYSTEM_PROCESSOR}.a")
+  if(NOT MOTIF_FUZZER_NO_MAIN OR NOT MOTIF_FUZZER_FULL)
+    message(FATAL_ERROR "WITH_FUZZERS: the libFuzzer runtimes "
+        "libclang_rt.fuzzer_no_main-${CMAKE_SYSTEM_PROCESSOR}.a and "
+        "libclang_rt.fuzzer-${CMAKE_SYSTEM_PROCESSOR}.a were not found in "
+        "${MOTIF_FUZZER_RESOURCE_DIR}/lib")
+  endif()
+  add_compile_options(-fsanitize=fuzzer-no-link)
+  # The coverage callbacks live in the C++ libFuzzer runtime, so its
+  # archive is linked whole into every target, followed by the C++ and
+  # math libraries that the runtime needs (link flags are placed before
+  # the objects, which is why the archive is whole).  src/tests/fuzz
+  # clears these flags: its targets link the full runtime instead.
+  set(_motif_fuzz_link
+      "-Wl,--whole-archive ${MOTIF_FUZZER_NO_MAIN} -Wl,--no-whole-archive -lm -lstdc++")
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${_motif_fuzz_link}")
+  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${_motif_fuzz_link}")
+  set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} ${_motif_fuzz_link}")
+  unset(_motif_fuzz_link)
+endif()
+
 # The build runs some of the programs it builds (makestrs, mkcatdefs, wml,
 # wmluiltok, uil).  These short-lived generators do not free all their
 # memory, so keep LeakSanitizer from failing the build because of them;

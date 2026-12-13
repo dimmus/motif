@@ -4308,7 +4308,7 @@ static void _render(Display *d,
                     XRectangle *clip)
 {
   Position base_x = x, draw_x;
-  Dimension line_width, line_height, ascender = 0, descender = 0;
+  Dimension line_width = 0, line_height = 0, ascender = 0, descender = 0;
   _XmStringEntry line;
   int i;
   int restore_clip = FALSE;

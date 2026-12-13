@@ -16,6 +16,13 @@ if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "WITH_FUZZERS requires Clang (libFuzzer)")
 endif()
 
+# The global WITH_FUZZERS block links the sanitizer coverage runtime
+# into every target; the fuzz targets link the full libFuzzer runtime
+# (with main) through -fsanitize=fuzzer instead.
+set(CMAKE_EXE_LINKER_FLAGS "")
+set(CMAKE_SHARED_LINKER_FLAGS "")
+set(CMAKE_MODULE_LINKER_FLAGS "")
+
 include(CheckCSourceCompiles)
 set(CMAKE_REQUIRED_FLAGS "-fsanitize=fuzzer")
 set(CMAKE_REQUIRED_LINK_OPTIONS -fsanitize=fuzzer)
@@ -30,12 +37,9 @@ if(NOT MOTIF_HAVE_LIBFUZZER)
     message(FATAL_ERROR "WITH_FUZZERS: ${CMAKE_C_COMPILER} cannot link with -fsanitize=fuzzer")
 endif()
 
-# Coverage feedback from the libraries under test
-foreach(_lib Xm Mrm Uil UilCompiler)
-    if(TARGET ${_lib})
-        target_compile_options(${_lib} PRIVATE -fsanitize=fuzzer-no-link)
-    endif()
-endforeach()
+# The libraries are instrumented for coverage by the top-level
+# WITH_FUZZERS block (CMakeLists.txt), which also links the sanitizer
+# coverage runtime everywhere it is needed.
 
 set(MOTIF_FUZZ_CORPUS ${CMAKE_CURRENT_SOURCE_DIR}/corpus)
 set(MOTIF_FUZZ_CRASHES ${CMAKE_CURRENT_SOURCE_DIR}/crashes)
@@ -103,7 +107,13 @@ function(motif_fuzzer name)
 
     # Fuzz.<name>.crashes: reproducers of library bugs that are not fixed
     # yet (see crashes/README); the test passes while they still fail.
+    # The reproducers are memory errors and leaks, which only a
+    # sanitizer-instrumented build detects, so they are registered for
+    # ASan builds alone.
     if(EXISTS ${MOTIF_FUZZ_CRASHES}/${name})
+        if(NOT WITH_COMPILER_ASAN)
+            return()
+        endif()
         # No leak suppressions here: some reproducers are leaks.
         set(_crash_env ${F_CRASH_ENV})
         if(F_NO_LEAKS)

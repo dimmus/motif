@@ -2437,10 +2437,8 @@ static void	dump_token(lex_buffer_type *az_current_lex_buffer,
 {
     unsigned char    c_buffer[l_max_lex_buffer_pos +2];
     lex_buffer_type *az_lex_buffer;
-    int		    i;
     int		    last;
     int		    last_buffer;
-    unsigned char   c_char;
 
 
     _debug_output

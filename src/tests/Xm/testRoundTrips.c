@@ -12,6 +12,7 @@
 #define _GNU_SOURCE /* RTLD_NEXT */
 #endif
 #include <dlfcn.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <X11/Intrinsic.h>
@@ -59,18 +60,24 @@ Status XQueryTree(Display *display, Window w, Window *root, Window *parent, Wind
 	return real(display, w, root, parent, children, n);
 }
 
-/* The serials of the markers that the ScrollBar autorepeat sends. */
+/* The serials of the markers that the ScrollBar autorepeat sends.  The
+ * drag test reads the X server from a second thread, so both the count
+ * and the serials are atomic. */
 static unsigned long markers[64];
-static int n_markers;
+static atomic_int n_markers;
 
 Status XSendEvent(Display *display, Window w, Bool propagate, long mask, XEvent *event)
 {
 	static Status (*real)(Display *, Window, Bool, long, XEvent *);
+	int n;
 
 	if (!real)
 		*(void **)&real = dlsym(RTLD_NEXT, "XSendEvent");
-	if (event->type == ClientMessage && n_markers < 64)
-		markers[n_markers++] = NextRequest(display);
+	n = atomic_load(&n_markers);
+	if (event->type == ClientMessage && n < 64) {
+		markers[n] = NextRequest(display);
+		atomic_store(&n_markers, n + 1);
+	}
 	return real(display, w, propagate, mask, event);
 }
 

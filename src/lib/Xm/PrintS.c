@@ -317,8 +317,9 @@ static void PrintNotifyHandler(Widget w,
       print_shell->print.last_page = False;
       pr_cbs.reason = XmCR_START_JOB;
       pr_cbs.last_page = False;
+      /* Call both callbacks if present. */
       XtCallCallbackList(w, print_shell->print.start_job_callback, &pr_cbs);
-      /* fall thru : call both callbacks if present */
+      __attribute__((fallthrough));
     case XPEndPageNotify:
       /* if last end page, no need to call pagesetup again */
       if (!print_shell->print.last_page) {
@@ -380,7 +381,6 @@ static void AttributesNotifyHandler(Widget w,
                                     Boolean *continue_to_dispatch)
 {
   XPAttributeEvent *xatrev = (XPAttributeEvent *)event;
-  XmPrintShellWidget print_shell = (XmPrintShellWidget)w;
   Dimension width = w->core.width, height = w->core.height;
   /* For now, blindly update resolution and sizes */
   ResourcesUpdate(w, xatrev->context, &width, &height);
@@ -654,8 +654,10 @@ static void FinishProc(Display *display,
     remove(file_desc->file_name);
   else
     fclose(file_desc->file);
-  /* write the status to the parent */
-  (void)write(file_desc->pipe, &status, sizeof(XPGetDocStatus));
+  /* write the status to the parent; a failure means it is gone */
+  if (write(file_desc->pipe, &status, sizeof(XPGetDocStatus)) != (ssize_t)sizeof(XPGetDocStatus)) {
+    _exit(0);
+  }
   /* we don't do any free's or close's, as we are just
        going to exit, in fact, get out without calling any C++
        destructors, etc., as we don't want anything funny to happen
@@ -666,9 +668,11 @@ static void FinishProc(Display *display,
 static void FilePipeCB(XtPointer client_data, int *source, XtInputId *id)
 {
   FileCallbackRec *cb = (FileCallbackRec *)client_data;
-  XPGetDocStatus status;
-  /* read the status from the child */
-  (void)read(cb->pipe, &status, sizeof(XPGetDocStatus));
+  XPGetDocStatus status = XPGetDocFinished;
+  ssize_t n;
+  /* read the status from the child; a short read leaves the default */
+  n = read(cb->pipe, &status, sizeof(XPGetDocStatus));
+  (void)n;
   XtRemoveInput(cb->input_id);
   close(cb->pipe);
   if (cb->finish_proc) {
@@ -780,11 +784,11 @@ static void PDMPhase2Handler(Widget w, XtPointer data, XEvent *event, Boolean *c
   XInternAtoms(XtDisplay(print_shell), atom_names, XtNumber(atom_names), False, atoms);
   if (xevent->type == ClientMessage && xevent->message_type == atoms[XmAPDM_REPLY]) {
     /* check for the exit status of the PDM */
-    if (xevent->data.l[0] == atoms[XmAPDM_EXIT_OK])
+    if (xevent->data.l[0] == (long)atoms[XmAPDM_EXIT_OK])
       pr_cbs.reason = XmCR_PDM_OK;
-    else if (xevent->data.l[0] == atoms[XmAPDM_EXIT_CANCEL])
+    else if (xevent->data.l[0] == (long)atoms[XmAPDM_EXIT_CANCEL])
       pr_cbs.reason = XmCR_PDM_CANCEL;
-    else if (xevent->data.l[0] == atoms[XmAPDM_EXIT_ERROR])
+    else if (xevent->data.l[0] == (long)atoms[XmAPDM_EXIT_ERROR])
       pr_cbs.reason = XmCR_PDM_EXIT_ERROR;
     /* some error message might have been logged */
     XtCallCallbackList(w, print_shell->print.pdm_notification_callback, &pr_cbs);
