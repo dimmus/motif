@@ -74,6 +74,10 @@ target_link_libraries(mwm
     PkgConfig::MOTIF_XEXT
     PkgConfig::MOTIF_XRANDR
     PkgConfig::MOTIF_XINERAMA
+    # WmEwmh.c uses floorf()/ceilf(); the distributions still ship libm
+    # separately from libc and enforce listing it (DSO missing from
+    # command line).
+    m
 )
 
 install(TARGETS mwm

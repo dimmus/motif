@@ -107,6 +107,7 @@ rm -rf %{buildroot}%{_datadir}/doc/motif %{buildroot}%{_datadir}/Xm
 %{_libdir}/libUil.so.6{,.*}
 %{_libdir}/libXm.so.6{,.*}
 %{_datadir}/X11/bindings/
+%{_datadir}/X11/app-defaults/Mwm
 %{_mandir}/man1/mwm.1*
 %{_mandir}/man1/uil.1*
 %{_mandir}/man1/xmbind.1*
