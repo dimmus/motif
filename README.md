@@ -1,4 +1,4 @@
-4# Motif
+# Motif
 
 [![Build](https://github.com/dimmus/motif/actions/workflows/build.yml/badge.svg)](https://github.com/dimmus/motif/actions/workflows/build.yml)
 [![CodeQL](https://github.com/dimmus/motif/actions/workflows/codeql.yml/badge.svg)](https://github.com/dimmus/motif/actions/workflows/codeql.yml)
@@ -6,6 +6,11 @@
 [![License: LGPL-2.1-or-later](https://img.shields.io/badge/license-LGPL--2.1--or--later-blue.svg)](LICENSE)
 
 ![CDE: full featured Motif-powered desktop](doc/CDE_desktop.png)
+
+The desktop above is CDE, the Common Desktop Environment — the flagship
+application built on this toolkit.  The companion
+[CDE](https://github.com/dimmus/cde) project carries our highly
+modernized version of it.
 
 Motif is the X11 user interface toolkit (libXm), with the Motif Resource
 Manager (libMrm), the User Interface Language compiler (uil, libUil) and
